@@ -137,8 +137,33 @@ function App() {
     [files, upload] = state({}),
     [accent, color] = state(localStorage.accent || "#5eb8ff");
   const p = projects.find((a) => a.id === projectID) || projects[0];
-  const patch = (obj) =>
-      set((arr) => arr.map((a) => (a.id === p.id ? { ...a, ...obj } : a))),
+  const historyByProject = useRef(new Map());
+  const stack = historyByProject.current.get(p.id) || { past: [], future: [] };
+  function apply(obj) {
+    set((arr) => arr.map((a) => (a.id === p.id ? { ...a, ...obj } : a)));
+  }
+  function snapshot() {
+    return { tasks: p.tasks, sections: p.sections };
+  }
+  function undoPlan(redo = false) {
+    const from = redo ? stack.future : stack.past,
+      to = redo ? stack.past : stack.future;
+    if (!from.length) return;
+    to.push(snapshot());
+    apply(from.pop());
+    say(redo ? "Redone" : "Undone");
+  }
+  const patch = (obj) => {
+      if (obj.tasks || obj.sections) {
+        if (mode === "studio") {
+          stack.past.push(snapshot());
+          if (stack.past.length > 50) stack.past.shift();
+          stack.future = [];
+          historyByProject.current.set(p.id, stack);
+        } else historyByProject.current.delete(p.id);
+      }
+      apply(obj);
+    },
     close = () => show(""),
     field = (key, value) => edit({ ...draft, [key]: value });
   useEffect(() => {
@@ -154,7 +179,10 @@ function App() {
   useEffect(() => {
     if (!location.search) history.replaceState(null, "", "?layout=" + mode);
     const sync = (e) => {
-      if (e.key === activeKey && e.newValue) set(JSON.parse(e.newValue));
+      if (e.key === activeKey && e.newValue) {
+        historyByProject.current.clear();
+        set(JSON.parse(e.newValue));
+      }
     };
     const pop = () => {
       layout(getLayout());
@@ -349,6 +377,9 @@ function App() {
               modal,
               mode,
               switchLayout,
+              undoPlan,
+              canUndo: !!stack.past.length,
+              canRedo: !!stack.future.length,
               query,
               q,
             }}
@@ -736,10 +767,10 @@ function App() {
             {modal === "Connections" && (
               <>
                 <p>
-                  Project shortcuts open in a new tab. Paste a channel,
-                  repository or to-do list URL.
+                  Project shortcuts open in a new tab. Paste a repository or
+                  to-do list URL.
                 </p>
-                {["Discord", "GitHub", "To-do list"].map((n) => (
+                {["GitHub", "To-do list"].map((n) => (
                   <label key={n}>
                     {n}{" "}
                     {p.links[n] && (

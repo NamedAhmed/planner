@@ -18,8 +18,10 @@ import {
   Globe,
   Maximize2,
   Minimize2,
-  MessageCircle,
-  ArrowUpRight,
+  ListTodo,
+  Undo2,
+  Redo2,
+  LockKeyhole,
   NotebookPen,
   PencilRuler,
   ListChecks,
@@ -33,16 +35,17 @@ import {
   sectionOf,
   toggleTask,
   moveSection,
-  channelID,
+  reorderTask,
 } from "./studioModel";
-import { uid, pretty } from "./plan";
+import { NextUp, Selection } from "./PlanTools";
+import { uid, pretty, day } from "./plan";
 import Sketch from "./Sketch";
 import "./studio.css";
 
 const tools = {
   sketch: ["Whiteboard", PencilRuler],
   notes: ["Notes", NotebookPen],
-  discord: ["Discord", MessageCircle],
+  next: ["Next up", ListTodo],
 };
 const order = Object.keys(tools);
 const colors = ["#88c9ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
@@ -120,10 +123,13 @@ function Section({
   hide,
   query,
   say,
-  collapsed,
+  closed,
+  fold,
+  selected,
+  pick,
+  selection,
 }) {
-  const [closed, fold] = useState(collapsed),
-    [adding, add] = useState(false),
+  const [adding, add] = useState(false),
     [editing, edit] = useState(false),
     [menu, more] = useState(false);
   const { done, total, percent } = progress(rows);
@@ -134,6 +140,18 @@ function Section({
     patch({ sections });
     more(false);
   }
+  const input = useRef(null);
+  function drop(e, before) {
+    e.preventDefault();
+    e.stopPropagation();
+    const obj = reorderTask(
+      p,
+      e.dataTransfer.getData("text/plain"),
+      name,
+      before,
+    );
+    if (obj) patch(obj);
+  }
   const items = rows.filter(
     (t) => visible.has(t.id) && (!hide || t.status !== 2),
   );
@@ -141,19 +159,7 @@ function Section({
     <section
       className="part"
       onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        const t = p.tasks.find(
-          (a) => a.id === e.dataTransfer.getData("text/plain"),
-        );
-        if (t && sectionOf(t) !== name)
-          patch({
-            sections,
-            tasks: p.tasks.map((a) =>
-              a.id === t.id ? { ...a, tag: name } : a,
-            ),
-          });
-      }}
+      onDrop={(e) => drop(e)}
     >
       <div className="parthead">
         {editing ? (
@@ -209,10 +215,12 @@ function Section({
               <span>{percent}%</span>
             </div>
             <button
+              disabled={selection}
               title={"Add task to " + name}
               onClick={() => {
                 fold(false);
                 add(true);
+                requestAnimationFrame(() => input.current?.focus());
               }}
             >
               <Plus />
@@ -253,58 +261,108 @@ function Section({
       )}
       {!closed && (
         <>
-          {items.map((t) => (
-            <div
-              key={t.id}
-              className={"workrow " + (t.status === 2 ? "complete" : "")}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
-            >
-              <button
-                className={"mark state" + t.status}
-                title={(t.status === 2 ? "Reopen " : "Complete ") + t.title}
-                aria-pressed={t.status === 2}
-                onClick={() => save(toggleTask(t))}
+          {items.map((t) => {
+            const dependency =
+              t.status !== 2 &&
+              p.tasks.find((a) => a.id === t.after && a.status !== 2);
+            const marked = selected.includes(t.id);
+            return (
+              <div
+                key={t.id}
+                className={
+                  "workrow " +
+                  (t.status === 2 ? "complete" : "") +
+                  (marked ? " chosen" : "")
+                }
+                onDrop={(e) => drop(e, t.id)}
+                draggable={!selection}
+                onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
               >
-                {t.status === 2 && <Check />}
-              </button>
-              <button className="worktitle" onClick={() => open(t)}>
-                <span>{t.title}</span>
-                {t.end && t.status !== 2 && <small>{pretty(t.end)}</small>}
-                {t.who && (
-                  <b
-                    title={t.who}
-                    style={{
-                      "--tint":
-                        colors[
-                          Math.max(0, p.people.indexOf(t.who)) % colors.length
-                        ],
-                    }}
-                  >
-                    {t.who[0].toUpperCase()}
-                  </b>
-                )}
-              </button>
-            </div>
-          ))}
-          {(adding || !total) && (
+                <button
+                  className={
+                    selection ? "mark multick" : "mark state" + t.status
+                  }
+                  title={
+                    selection
+                      ? "Select " + t.title
+                      : (t.status === 2 ? "Reopen " : "Complete ") + t.title
+                  }
+                  aria-pressed={selection ? marked : t.status === 2}
+                  onClick={() => (selection ? pick(t.id) : save(toggleTask(t)))}
+                >
+                  {(selection ? marked : t.status === 2) && <Check />}
+                </button>
+                <button
+                  className="worktitle"
+                  onClick={() => (selection ? pick(t.id) : open(t))}
+                >
+                  <span>{t.title}</span>
+                  {dependency && (
+                    <span
+                      className="locked"
+                      title={"Waiting on " + dependency.title}
+                    >
+                      <LockKeyhole />
+                    </span>
+                  )}
+                  {t.end && t.status !== 2 && (
+                    <small className={t.end < day() ? "late" : ""}>
+                      {t.end === day() ? "Today" : pretty(t.end)}
+                    </small>
+                  )}
+                  {t.who && (
+                    <b
+                      title={t.who}
+                      style={{
+                        "--tint":
+                          colors[
+                            Math.max(0, p.people.indexOf(t.who)) % colors.length
+                          ],
+                      }}
+                    >
+                      {t.who[0].toUpperCase()}
+                    </b>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+          {!selection && (adding || !total) && (
             <form
               className="inline addinline"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (create(e.target.elements.title.value, { tag: name })) {
                   e.target.reset();
+                  add(true);
+                  e.target.elements.title.rows = 1;
                   e.target.elements.title.focus();
                 }
               }}
             >
               <Plus />
-              <input
+              <textarea
+                ref={input}
+                rows="1"
                 name="title"
                 autoFocus={adding}
+                onInput={(e) =>
+                  (e.target.rows = Math.min(
+                    6,
+                    e.target.value.split("\n").length,
+                  ))
+                }
                 placeholder={"Add a task to " + name + "…"}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") add(false);
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    e.currentTarget.form.requestSubmit();
+                  }
                 }}
               />
               <button title="Add task">Add</button>
@@ -326,12 +384,62 @@ function Section({
 }
 function Plan(props) {
   const { p, tasks, patch, show, open, say, q, query } = props;
+  const { prefs, update, undoPlan, canUndo, canRedo, modal } = props;
   const [adding, add] = useState(false),
-    [hide, setHide] = useState(false),
-    [collapsed, setCollapsed] = useState(false);
+    [selection, select] = useState(false),
+    [selected, mark] = useState([]);
+  const hide = prefs.hide || false,
+    folded = prefs.folded || [];
+  function finish() {
+    select(false);
+    mark([]);
+  }
+  function pick(id) {
+    mark((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
+    );
+  }
+  useEffect(() => {
+    function handle(e) {
+      if (
+        modal ||
+        e.target.closest("input,textarea,select,[contenteditable=true]")
+      )
+        return;
+      if (e.key === "Escape") {
+        finish();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        finish();
+        undoPlan(e.shiftKey);
+      }
+    }
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  });
   const { done, total, percent } = progress(p.tasks),
     sections = sectionsOf(p),
     visible = new Set(tasks.map((t) => t.id));
+  const collapsed =
+    sections.length > 0 && sections.every((n) => folded.includes(n));
+  const selectable = tasks
+    .filter(
+      (t) => q || (!folded.includes(sectionOf(t)) && (!hide || t.status !== 2)),
+    )
+    .map((t) => t.id);
+  const allSelected =
+    selectable.length > 0 && selectable.every((id) => selected.includes(id));
+  const parts = useRef(null);
+  useEffect(() => {
+    const box = parts.current,
+      key = "studio-scroll-" + p.id;
+    box.scrollTop = Number(sessionStorage.getItem(key)) || 0;
+    const store = () => sessionStorage.setItem(key, box.scrollTop);
+    box.addEventListener("scroll", store);
+    return () => box.removeEventListener("scroll", store);
+  }, [p.id]);
   function insert(name) {
     const v = name.trim();
     if (!v) return;
@@ -339,7 +447,7 @@ function Plan(props) {
     patch({ sections: [...sections, v] });
     query("");
     add(false);
-    setCollapsed(false);
+    update({ folded: folded.filter((n) => n !== v) });
   }
   return (
     <section className="planpane glass">
@@ -350,6 +458,26 @@ function Plan(props) {
             Projects <ChevronRight />
           </button>
           <div className="spacer" />
+          <button
+            title="Undo plan change"
+            disabled={!canUndo}
+            onClick={() => {
+              finish();
+              undoPlan();
+            }}
+          >
+            <Undo2 />
+          </button>
+          <button
+            title="Redo plan change"
+            disabled={!canRedo}
+            onClick={() => {
+              finish();
+              undoPlan(true);
+            }}
+          >
+            <Redo2 />
+          </button>
           <button title="Search tasks" onClick={() => show("Search")}>
             <Search />
           </button>
@@ -373,27 +501,62 @@ function Plan(props) {
             {done} of {total} tasks done
           </span>
           <div className="spacer" />
-          <button aria-pressed={hide} onClick={() => setHide(!hide)}>
+          <button
+            aria-pressed={selection}
+            onClick={() => (selection ? finish() : select(true))}
+          >
+            {selection ? "Cancel" : "Select"}
+          </button>
+          <button
+            aria-pressed={hide}
+            onClick={() => {
+              finish();
+              update({ hide: !hide });
+            }}
+          >
             {hide ? "Show done" : "Hide done"}
           </button>
           <button
             title={collapsed ? "Expand all" : "Collapse all"}
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={() => update({ folded: collapsed ? [] : sections })}
           >
             {collapsed ? <ChevronDown /> : <ChevronUp />}
           </button>
         </div>
       </div>
-      <div className="parts">
+      {selection && (
+        <Selection
+          {...{ p, patch, say, finish, allSelected }}
+          ids={selected.filter((id) => selectable.includes(id))}
+          chooseAll={() => mark(allSelected ? [] : selectable)}
+        />
+      )}
+      <div className="parts" ref={parts}>
         {q && !tasks.length && <p>No tasks match your search.</p>}
         {sections.map((name) => {
           const rows = p.tasks.filter((t) => sectionOf(t) === name);
           if (q && !rows.some((t) => visible.has(t.id))) return null;
           return (
             <Section
-              key={name + collapsed}
+              key={name}
               {...props}
-              {...{ name, rows, visible, hide, collapsed }}
+              {...{
+                name,
+                rows,
+                visible,
+                hide: hide && !q,
+                selected,
+                pick,
+                selection,
+              }}
+              closed={!q && folded.includes(name)}
+              fold={(v) =>
+                update({
+                  folded: v
+                    ? [...folded, name]
+                    : folded.filter((a) => a !== name),
+                })
+              }
             />
           );
         })}
@@ -473,12 +636,27 @@ function Plan(props) {
     </section>
   );
 }
-function Notes({ p, patch }) {
+function Notes({ p, patch, create }) {
+  const [excerpt, highlight] = useState("");
   const [id, select] = useState(
       () => localStorage.getItem("studio-note-" + p.id) || "brief",
     ),
     [creating, start] = useState(false);
+  const editor = useRef(null);
   useEffect(() => {
+    const t = editor.current;
+    const capture = () =>
+      highlight(t.value.slice(t.selectionStart, t.selectionEnd).trim());
+    t.addEventListener("select", capture);
+    t.addEventListener("selectionchange", capture);
+    return () => {
+      t.removeEventListener("select", capture);
+      t.removeEventListener("selectionchange", capture);
+    };
+  }, [id]);
+
+  useEffect(() => {
+    highlight("");
     localStorage.setItem("studio-note-" + p.id, id);
   }, [p.id, id]);
   const notes = p.notes || [],
@@ -534,6 +712,7 @@ function Notes({ p, patch }) {
       <textarea
         key={id}
         aria-label="Project notes"
+        ref={editor}
         placeholder="Jot down an idea…"
         value={current ? current.text : p.brief}
         onChange={(e) =>
@@ -548,76 +727,22 @@ function Notes({ p, patch }) {
           )
         }
       />
-    </div>
-  );
-}
-function Discord({ p, patch }) {
-  const url = p.links?.Discord || "",
-    id = channelID(url);
-  const [enabled, set] = useState(false),
-    [editing, edit] = useState(!id);
-  return (
-    <div className="chat">
-      {editing ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const value = e.target.elements.channel.value.trim();
-            if (value && !channelID(value))
-              return e.target.elements.channel.setCustomValidity(
-                "Paste a Discord server channel link.",
-              );
-            patch({ links: { ...p.links, Discord: value } });
-            set(false);
-            edit(!value);
+      {excerpt && !creating && (
+        <select
+          className="fromnote"
+          aria-label="Add selected lines as tasks"
+          value=""
+          onChange={(e) => {
+            if (create(excerpt, { tag: e.target.value })) highlight("");
           }}
         >
-          <p>
-            Copy a server channel link from Discord. Direct messages aren’t
-            supported.
-          </p>
-          <input
-            name="channel"
-            type="url"
-            aria-label="Channel link"
-            onChange={(e) => e.target.setCustomValidity("")}
-            placeholder="https://discord.com/channels/…"
-            defaultValue={url}
-          />
-          <button>Save channel</button>
-        </form>
-      ) : (
-        <>
-          <div className="chatlinks">
-            <a href={url} target="_blank" rel="noreferrer">
-              Open Discord <ArrowUpRight />
-            </a>
-            <button onClick={() => edit(true)}>Change channel</button>
-          </div>
-          {enabled ? (
-            <iframe
-              title="Discord channel"
-              src={"https://e.widgetbot.io/channels/" + id}
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="connect">
-              <p>
-                Embedded chat requires{" "}
-                <a
-                  href="https://docs.widgetbot.io/tutorial/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  WidgetBot
-                </a>{" "}
-                on your server. Loading it shares the channel and server IDs
-                with WidgetBot. Check channel visibility before enabling.
-              </p>
-              <button onClick={() => set(true)}>Load channel</button>
-            </div>
-          )}
-        </>
+          <option value="" disabled>
+            Add selected lines as tasks in…
+          </option>
+          {(sectionsOf(p).length ? sectionsOf(p) : ["General"]).map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
       )}
     </div>
   );
@@ -667,7 +792,10 @@ function Split({ vertical = false, onChange, initial, reset, label }) {
 }
 function getPrefs(id) {
   try {
-    return JSON.parse(localStorage.getItem("studio-" + id)) || {};
+    const prefs = JSON.parse(localStorage.getItem("studio-" + id)) || {};
+    if (Array.isArray(prefs.panels))
+      prefs.panels = prefs.panels.filter((v) => order.includes(v));
+    return prefs;
   } catch {
     return {};
   }
@@ -793,7 +921,7 @@ export default function Studio(props) {
         <div
           className={"workplan " + (mobile === "plan" ? "currentpanel" : "")}
         >
-          <Plan {...props} />
+          <Plan {...props} prefs={prefs} update={update} />
         </div>
         {panels.length > 0 && (
           <>
@@ -850,7 +978,7 @@ export default function Studio(props) {
                       ) : v === "notes" ? (
                         <Notes {...props} />
                       ) : (
-                        <Discord {...props} />
+                        <NextUp {...props} />
                       )}
                     </section>
                   </React.Fragment>

@@ -152,7 +152,6 @@
 .parts,
 .sketchpad,
 .pad,
-.chat,
 .drawingview {
   min-width: 0;
   min-height: 0;
@@ -160,8 +159,7 @@
 .planpane,
 .toolpanel,
 .sketchpad,
-.pad,
-.chat {
+.pad {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -182,8 +180,7 @@
 .inline,
 .toolhead,
 .notechoose,
-.drawtools,
-.chatlinks {
+.drawtools {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -311,7 +308,7 @@
   margin-left: 24px;
   min-height: 46px;
 }
-.workrow .mark {
+:is(.workrow, .uprow) .mark {
   border-radius: 50%;
   border: 1.5px solid #ffffff70;
   width: 21px;
@@ -319,14 +316,14 @@
   padding: 0;
   flex: none;
 }
-.workrow .mark:hover {
+:is(.workrow, .uprow) .mark:hover {
   border-color: white;
 }
-.workrow .mark.state1 {
+:is(.workrow, .uprow) .mark.state1 {
   border-color: var(--accent);
   background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
 }
-.workrow .mark.state2 {
+:is(.workrow, .uprow) .mark.state2 {
   color: #142236;
   background: #c2e4ff;
   border-color: #c2e4ff;
@@ -441,9 +438,9 @@ button.newpart {
   grid-template-rows: minmax(0, var(--sketchheight)) var(--gap) minmax(0, 1fr);
 }
 .dock.count3 {
-  grid-template-rows: minmax(0, calc(var(--sketchheight) * 0.7)) var(
-      --gap
-    ) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows:
+    minmax(0, calc(var(--sketchheight) * 0.7)) var(--gap)
+    minmax(0, 1fr) minmax(0, 1fr);
 }
 .count3 .toolpanel:last-child {
   margin-top: var(--gap);
@@ -480,7 +477,6 @@ button.newpart {
   width: 16px;
 }
 .sketchpad,
-.chat,
 .pad {
   flex: 1;
 }
@@ -574,42 +570,6 @@ button.newpart {
   padding: 3px 4px 12px 0;
   scrollbar-width: thin;
 }
-.chat {
-  font-size: 14px;
-  overflow: auto;
-  padding: 10px 0;
-}
-.chat a {
-  color: #b6d4ff;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.chatlinks {
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-.chat iframe {
-  width: 100%;
-  flex: 1;
-  min-height: 200px;
-  border: 0;
-  border-radius: 14px;
-}
-.chat form input {
-  width: 100%;
-  margin-top: 14px;
-  padding: 10px 14px;
-  background: #0003;
-  border-radius: 10px;
-}
-.chat form button,
-.connect button {
-  background: #dbeaff;
-  color: #192338;
-  padding: 9px 16px;
-  margin-top: 14px;
-}
 .toolpanel.big {
   position: fixed;
   inset: 14px;
@@ -655,10 +615,9 @@ button.newpart {
     padding-left: 82px;
   }
   .stagearea {
-    grid-template-columns: minmax(
-        0,
-        clamp(365px, var(--planwidth), calc(100% - 339px))
-      ) var(--gap) minmax(0, 1fr);
+    grid-template-columns:
+      minmax(0, clamp(365px, var(--planwidth), calc(100% - 339px)))
+      var(--gap) minmax(0, 1fr);
   }
   .toolpanel {
     padding: 14px 15px;
@@ -789,7 +748,7 @@ button.newpart {
   }
   .inline input,
   .pad textarea,
-  .chat input {
+  .addinline textarea {
     font-size: 16px;
   }
   .toolpanel {
@@ -801,4 +760,162 @@ button.newpart {
   .worktitle small {
     display: none;
   }
+}
+.studio .addinline textarea {
+  min-width: 0;
+  flex: 1;
+  resize: none;
+  outline: none;
+  line-height: 1.5;
+  background: none;
+  border: none;
+}
+.worktitle .locked {
+  flex: none;
+  display: flex;
+  color: var(--muted);
+}
+.worktitle .locked svg {
+  width: 14px;
+}
+.worktitle small.late,
+.nextgroup.overdue h3 {
+  color: #ffbba7;
+}
+.workrow.chosen {
+  background: #afdbff19;
+  border-radius: 10px;
+}
+.workrow .mark.multick {
+  border-radius: 6px;
+}
+.workrow .multick[aria-pressed="true"] {
+  background: #bfe2ff;
+  color: #102034;
+}
+.selection {
+  margin: 0 var(--inset) 10px;
+  background: #ffffff10;
+  border-radius: 15px;
+  padding: 4px 8px;
+}
+.selectionbar,
+.selectionoptions,
+.selectionoptions form,
+.upowner,
+.uprow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.selectionbar,
+.selectionoptions,
+.selectionoptions form {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.selectionbar strong {
+  font-weight: 500;
+  color: #c6e7ff;
+}
+.selection button,
+.selection select,
+.selection input,
+.upowner select {
+  font-size: 13px;
+  padding: 7px;
+  max-width: 100%;
+  min-width: 0;
+}
+.selection button[aria-pressed="true"] {
+  background: #ffffff20;
+}
+.selectionoptions {
+  border-top: 1px solid var(--line);
+  padding: 6px;
+}
+.selectionoptions :is(select, input),
+.upowner select {
+  background: #ffffff0c;
+  border-radius: 9px;
+}
+.nextpanel {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding-right: 5px;
+}
+.upowner select {
+  flex: 1;
+}
+.upowner,
+.nextpanel p,
+.nextgroup h3,
+.uprow small,
+.uprow > svg,
+.studio .upblock {
+  color: var(--muted);
+  font-size: 12px;
+}
+.nextgroup h3 {
+  margin: 18px 0 5px;
+  font-weight: 550;
+}
+.uprow {
+  align-items: flex-start;
+  gap: 11px;
+  padding: 8px 0;
+}
+.uprow > svg {
+  width: 21px;
+  flex: none;
+}
+.uprow > div {
+  min-width: 0;
+}
+.uprow button:is(.uptitle, .upblock) {
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.uprow .uptitle {
+  color: white;
+}
+.uprow small,
+.uprow .upblock {
+  display: block;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.upblock svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+}
+@media (max-width: 800px) {
+  .studio .scaption {
+    gap: 1px;
+  }
+  .studio .scaption button,
+  .studio .planstats button {
+    padding-inline: 5px;
+  }
+  .selectionbar {
+    gap: 2px;
+  }
+  .selectionbar button {
+    padding: 7px 5px;
+  }
+}
+.studio .fromnote {
+  color: #c6e7ff;
+  background: #ffffff12;
+  border-radius: 9px;
+  padding: 8px;
+  font-size: 13px;
+  width: 100%;
+}
+.workrow .multick[aria-pressed="false"] {
+  background: transparent;
 }

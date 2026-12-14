@@ -10,11 +10,6 @@ async function run(width) {
   page.setDefaultTimeout(4800);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  let requests = 0;
-  await page.route("https://e.widgetbot.io/**", (route) => {
-    requests++;
-    route.fulfill({ body: "Test channel" });
-  });
   const l = (s) => page.locator(s),
     title = (s) => page.getByTitle(s, { exact: true }),
     text = (s) => page.getByText(s, { exact: true });
@@ -82,16 +77,6 @@ async function run(width) {
   );
   assert.equal(await area.locator("polyline").count(), 1);
   await area.locator("image").waitFor({ state: "attached" });
-  await click(title("Discord"));
-  await l("[name=channel]").fill(
-    "https://discord.com/channels/123456789012345678/213456789012345678",
-  );
-  await click(text("Save channel"));
-  assert.equal(requests, 0);
-  await click(text("Load channel"));
-  await page.waitForSelector("iframe");
-  await page.waitForLoadState("networkidle");
-  assert.equal(requests, 1);
   if (width < 800) await click(title("Projects"));
   await click(
     title("New project")

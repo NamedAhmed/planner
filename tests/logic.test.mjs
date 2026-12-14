@@ -62,7 +62,9 @@ import {
   progress,
   moveSection,
   toggleTask,
-  channelID,
+  nextWork,
+  bulkChange,
+  reorderTask,
 } from "../src/studioModel.js";
 test("Studio weights by tasks across uneven sections, including unassigned work", () => {
   const p = {
@@ -83,17 +85,41 @@ test("Studio weights by tasks across uneven sections, including unassigned work"
   assert.equal(progress(next.tasks).percent, 25);
   assert.equal(toggleTask(toggleTask(p.tasks[2])).status, 1);
 });
-test("Studio only extracts Discord server channels from supported URLs", () => {
+const batch = {
+  tasks: [
+    { id: "a", tag: "Art", status: 1, who: "Jay", end: "2026-01-01" },
+    {
+      id: "b",
+      tag: "QA",
+      status: 0,
+      who: "Kai",
+      after: "a",
+      end: "2026-01-02",
+    },
+  ],
+};
+test("Waiting tasks follow prerequisites even across owner filters", () => {
+  const today = "2026-01-02";
   assert.equal(
-    channelID(
-      "https://discord.com/channels/123456789012345678/213456789012345678",
-    ),
-    "123456789012345678/213456789012345678",
+    nextWork(batch.tasks, today, "Kai").waiting[0].dependency.id,
+    "a",
   );
-  for (const s of [
-    "https://discord.com/channels/@me/123456789012345678",
-    "https://evil.example/channels/123456789012345678/213456789012345678",
-    "https://discord.com.evil.example/channels/123456789012345678/213456789012345678",
-  ])
-    assert.equal(channelID(s), undefined);
+  assert.equal(nextWork(batch.tasks, today).overdue.length, 1);
+  const finished = bulkChange(batch, ["a"], "complete");
+  assert.equal(nextWork(finished.tasks, today).today[0].task.id, "b");
+  assert.equal(bulkChange(finished, ["a"], "reopen").tasks[0].status, 1);
+  assert.equal(bulkChange(batch, ["a"], "delete").tasks[0].after, "");
+});
+test("Moving and rescheduling keep empty sections and valid ranges", () => {
+  const moved = reorderTask(batch, "b", "Art", "a");
+  assert.deepEqual(
+    moved.tasks.map((t) => t.id),
+    ["b", "a"],
+  );
+  assert.deepEqual(sectionsOf(moved), ["Art", "QA"]);
+  const reset = bulkChange(moved, ["a", "b"], "date", "2025-12-01");
+  assert.ok(
+    reset.tasks.every((t) => t.start === t.end && t.end === "2025-12-01"),
+  );
+  assert.equal(batch.tasks[1].tag, "QA");
 });

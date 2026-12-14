@@ -28,6 +28,10 @@ Open `?layout=studio` to see the checklist beside the whiteboard and notes. Clic
 
 Task sections use the same labels as Board and Outline. The total is the number of completed tasks divided by all tasks, including tasks outside the current search. Empty sections have zero progress and add no weight. The App, Game and School presets create empty sections in a fresh project.
 
-Sketch strokes and notes are included in snapshots. Reference images are local to this browser. The sample station diagram can be hidden with the eye button. The Discord panel accepts server channel links and loads WidgetBot only after a separate click. Follow the [WidgetBot setup guide](https://docs.widgetbot.io/tutorial/) and check guest permissions before using it with a team. Snapshot links omit channel settings.
+Sketch strokes and notes are included in snapshots. Reference images are local to this browser. The sample station diagram can be hidden with the eye button. Snapshot links omit connections.
 
-Run `npm run test:studio` on a Mac with Chrome for the desktop and phone flows. The test intercepts the WidgetBot request and does not join a server or send messages.
+Open Next up to see unfinished work by date and dependency. Use Select to complete, move, assign, reschedule or delete multiple tasks. Studio keeps up to 50 task and section changes per project for undo and redo during this session. A reload or a project update from another tab clears that history.
+
+Paste a checklist into a section to create one task per line. Shift+Enter adds another line before submitting. To keep meeting notes intact, highlight lines in Notes and choose a destination section from the menu below the note.
+
+Run `npm run test:studio` and `npm run test:productivity` with Chrome for Studio desktop and mobile checks.
