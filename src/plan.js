@@ -1,5 +1,13 @@
 export const uid = () => crypto.randomUUID();
-export const modes = ["outline", "map", "timeline"];
+export const modes = [
+  "outline",
+  "map",
+  "timeline",
+  "board",
+  "issues",
+  "vault",
+  "pages",
+];
 export const stages = ["To do", "In progress", "Done"];
 export const day = (date = new Date()) =>
   [

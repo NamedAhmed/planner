@@ -35,9 +35,12 @@ import {
   day,
   shift,
 } from "./plan";
+import { Board, Issues, Picker } from "./Workspaces";
+const Vault = React.lazy(() => import("./Vault"));
+const Pages = React.lazy(() => import("./Pages"));
 const activeKey = "planner-v1",
   views = ["Board", "Brief", "Canvas", "Files"];
-const layouts = [Outline, MapView, Timeline],
+const layouts = [Outline, MapView, Timeline, Board, Issues, Vault, Pages],
   icons = [ListTree, Network, ChartNoAxesGantt];
 const nameOf = (v) => v[0].toUpperCase() + v.slice(1);
 function getLayout() {
@@ -46,7 +49,7 @@ function getLayout() {
     ? requested
     : modes.includes(localStorage.layout)
       ? localStorage.layout
-      : "outline";
+      : "board";
 }
 function init() {
   const saved = JSON.parse(localStorage.getItem(activeKey) || "[]");
@@ -143,7 +146,11 @@ function App() {
     const sync = (e) => {
       if (e.key === activeKey && e.newValue) set(JSON.parse(e.newValue));
     };
-    const pop = () => layout(getLayout());
+    const pop = () => {
+      layout(getLayout());
+      query("");
+      show("");
+    };
     function keys(e) {
       if (e.key === "Escape") close();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -174,6 +181,7 @@ function App() {
   function switchLayout(v) {
     localStorage.layout = v;
     history.pushState(null, "", "?layout=" + v);
+    query("");
     layout(v);
     close();
   }
@@ -242,6 +250,7 @@ function App() {
     if (/^https:\/\//i.test(url))
       window.open(url, "_blank", "noopener,noreferrer");
   }
+  const classic = modes.indexOf(mode) < 3;
   const Layout = layouts[modes.indexOf(mode)];
   const tasks = p.tasks.filter((t) =>
     [t.title, t.tag, t.who, t.description]
@@ -250,45 +259,55 @@ function App() {
       .includes(q.toLowerCase()),
   );
   return (
-    <div className="shell" style={{ "--accent": accent }}>
-      <header className="top">
-        <button
-          className="switcher"
-          title="Projects"
-          onClick={() => show("Projects")}
-        >
-          <Layers />
-          <span>{p.name}</span>
-          <ChevronDown />
-        </button>
-        <nav className="glass">
-          {modes.map((v, i) => {
-            const Icon = icons[i];
-            return (
-              <button
-                key={v}
-                aria-current={v === mode}
-                onClick={() => switchLayout(v)}
-              >
-                <Icon />
-                {nameOf(v)}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="tools">
-          <button title="Search tasks" onClick={() => show("Search")}>
-            <Search />
+    <div
+      className={classic ? "shell" : "shell experiment " + mode}
+      style={{ "--accent": accent }}
+    >
+      {classic && (
+        <header className="top">
+          <button
+            className="switcher"
+            title="Projects"
+            onClick={() => show("Projects")}
+          >
+            <Layers />
+            <span>{p.name}</span>
+            <ChevronDown />
           </button>
-          <button title="Project tools" onClick={() => show("Tools")}>
-            <Ellipsis />
-          </button>
-          <button className="soft" title="Share" onClick={() => show("Share")}>
-            <Share2 />
-            <span>Share</span>
-          </button>
-        </div>
-      </header>
+          <nav className="glass">
+            {modes.slice(0, 3).map((v, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={v}
+                  aria-current={v === mode}
+                  onClick={() => switchLayout(v)}
+                >
+                  <Icon />
+                  {nameOf(v)}
+                </button>
+              );
+            })}
+            <Picker mode={mode} switchLayout={switchLayout} />
+          </nav>
+          <div className="tools">
+            <button title="Search tasks" onClick={() => show("Search")}>
+              <Search />
+            </button>
+            <button title="Project tools" onClick={() => show("Tools")}>
+              <Ellipsis />
+            </button>
+            <button
+              className="soft"
+              title="Share"
+              onClick={() => show("Share")}
+            >
+              <Share2 />
+              <span>Share</span>
+            </button>
+          </div>
+        </header>
+      )}
       {q && (
         <div className="filter">
           <button onClick={() => query("")}>
@@ -297,12 +316,29 @@ function App() {
         </div>
       )}
       {p.views.includes("Board") ? (
-        <Layout
-          key={p.id + mode}
-          {...{ p, tasks, save, open, patch, say, show, create }}
-        />
+        <React.Suspense fallback={<p>Opening project…</p>}>
+          <Layout
+            key={p.id + mode}
+            {...{
+              p,
+              tasks,
+              save,
+              open,
+              patch,
+              say,
+              show,
+              create,
+              projects,
+              go,
+              modal,
+              mode,
+              switchLayout,
+            }}
+          />
+        </React.Suspense>
       ) : (
         <section className="glass paper">
+          <button onClick={() => show("Projects")}>Projects</button>
           <h1>{p.name}</h1>
           <p>
             Tasks are hidden. Open a project tool or enable tasks to use the
@@ -700,7 +736,7 @@ function App() {
                 <p>
                   Send a snapshot of this project. Anyone with the link can open
                   an independent copy, no account needed. Includes tasks, names,
-                  brief and sketches. Changes won’t sync.
+                  brief, sketches, notes and pages. Changes won’t sync.
                 </p>
                 <button
                   className="primary"

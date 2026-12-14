@@ -4,7 +4,15 @@ try {
   for (let width of [1360, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 840 } });
     page.on("pageerror", (e) => console.log(e.message));
-    for (const mode of ["outline", "map", "timeline"]) {
+    for (const mode of [
+      "outline",
+      "map",
+      "timeline",
+      "board",
+      "issues",
+      "vault",
+      "pages",
+    ]) {
       await page.goto("http://localhost:3017/?layout=" + mode);
       await page.waitForSelector("main", { timeout: 3500 });
       await page.evaluate(() => document.fonts.ready);

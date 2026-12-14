@@ -85,7 +85,7 @@ async function check(width) {
   await page.reload();
   await l("main").waitFor();
   assert.equal((await get("Check angles")).who, "Leo");
-  await click(l("nav").getByText("Map"));
+  await click(l("nav").getByRole("button", { name: "Map", exact: true }));
   await click(title("Search tasks"));
   await l("[name=search]").fill("platform");
   await click(text("Filter tasks"));
@@ -130,7 +130,7 @@ async function check(width) {
     before[pos],
   );
   await click(title("Arrange dependencies"));
-  await click(l("nav").getByText("Timeline"));
+  await click(l("nav").getByRole("button", { name: "Timeline", exact: true }));
   await click(title("Schedule Collect player feedback"));
   await click(title(shift(day(), 4)));
   assert.equal((await get("Collect player feedback")).start, shift(day(), 4));
@@ -149,14 +149,14 @@ async function check(width) {
   await click(l(".range .primary"));
   await l('[placeholder="Task title"]').fill("Final review");
   await click(text("Save"));
-  await click(l("nav").getByText("Outline"));
+  await click(l("nav").getByRole("button", { name: "Outline", exact: true }));
   assert.ok(await get("Final review"));
   await click(title("Projects"));
   await click(text("New project"));
   await l("[name=name]").fill("Empty project");
   await click(text("Create project"));
   for (const name of ["Outline", "Map", "Timeline"]) {
-    await click(l("nav").getByText(name));
+    await click(l("nav").getByRole("button", { name: name, exact: true }));
     assert.equal(await l("h1").innerText(), "Empty project");
   }
   await context.close();
