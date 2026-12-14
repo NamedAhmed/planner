@@ -21,3 +21,13 @@ Run npm test for date, parsing, placement and cycle checks. Run npm run dev:star
 A project is saved in this browser. Open tabs at the same origin receive changes, but simultaneous edits are last-write-wins. A shared link contains a copy, including names, notes and sketches. Keep sensitive data out of shared links. Each task currently has one direct prerequisite. Schedule conflicts are advisory and moving a bar does not automatically move dependent work.
 
 The Dawn Ridge background comes from the to-do list's wallpaper collection, originally [Pexels photo 1809644](https://www.pexels.com/photo/silhouette-of-mountains-during-dawn-1809644/).
+
+## Studio
+
+Open `?layout=studio` to see the checklist beside the whiteboard and notes. Click the layers icon to reveal project names. The panel controls remember your choices separately for each project on this device. Drag the dividers to resize, use arrow keys while a divider has focus, or double-click to reset it.
+
+Task sections use the same labels as Board and Outline. The total is the number of completed tasks divided by all tasks, including tasks outside the current search. Empty sections have zero progress and add no weight. The App, Game and School presets create empty sections in a fresh project.
+
+Sketch strokes and notes are included in snapshots. Reference images are local to this browser. The sample station diagram can be hidden with the eye button. The Discord panel accepts server channel links and loads WidgetBot only after a separate click. Follow the [WidgetBot setup guide](https://docs.widgetbot.io/tutorial/) and check guest permissions before using it with a team. Snapshot links omit channel settings.
+
+Run `npm run test:studio` on a Mac with Chrome for the desktop and phone flows. The test intercepts the WidgetBot request and does not join a server or send messages.

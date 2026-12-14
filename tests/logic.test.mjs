@@ -56,3 +56,44 @@ test("sample plans have unique positions with prerequisites to the left", () => 
     for (const t of tasks) if (t.after) assert.ok(pos[t.after].x < pos[t.id].x);
   }
 });
+
+import {
+  sectionsOf,
+  progress,
+  moveSection,
+  toggleTask,
+  channelID,
+} from "../src/studioModel.js";
+test("Studio weights by tasks across uneven sections, including unassigned work", () => {
+  const p = {
+    sections: ["Design", "Testing", "Launch"],
+    tasks: [
+      { tag: "Design", status: 2 },
+      { tag: "Testing", status: 0 },
+      { tag: "Testing", status: 1 },
+      { status: 0 },
+    ],
+  };
+  assert.deepEqual(sectionsOf(p), ["Design", "Testing", "Launch", "General"]);
+  assert.equal(progress(p.tasks).percent, 25);
+  assert.equal(progress([]).percent, 0);
+  const next = moveSection(p, "Testing", "QA");
+  assert.equal(next.tasks[1].tag, "QA");
+  assert.equal(next.tasks[2].tag, "QA");
+  assert.equal(progress(next.tasks).percent, 25);
+  assert.equal(toggleTask(toggleTask(p.tasks[2])).status, 1);
+});
+test("Studio only extracts Discord server channels from supported URLs", () => {
+  assert.equal(
+    channelID(
+      "https://discord.com/channels/123456789012345678/213456789012345678",
+    ),
+    "123456789012345678/213456789012345678",
+  );
+  for (const s of [
+    "https://discord.com/channels/@me/123456789012345678",
+    "https://evil.example/channels/123456789012345678/213456789012345678",
+    "https://discord.com.evil.example/channels/123456789012345678/213456789012345678",
+  ])
+    assert.equal(channelID(s), undefined);
+});

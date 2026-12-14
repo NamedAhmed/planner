@@ -1,0 +1,804 @@
+.shell.studio-shell {
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  padding: 14px;
+  --gap: 14px;
+  --muted: #ffffffbf;
+}
+.studio {
+  display: flex;
+  gap: var(--gap);
+  min-height: 0;
+  position: relative;
+}
+.studio button {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.studio button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.studio .spacer {
+  flex: 1;
+}
+.studio .glass {
+  background: rgba(11, 18, 32, 0.5);
+}
+.projectrail {
+  flex: none;
+  width: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 13px 10px;
+  gap: 18px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.projectrail.expanded {
+  width: 212px;
+}
+.projectrail .brand {
+  color: #edf6ff;
+  margin-bottom: 4px;
+}
+.projectrail .brand svg {
+  width: 24px;
+  height: 24px;
+}
+.projectrail button,
+.projectrail .picker {
+  width: 100%;
+  min-height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15px;
+  padding: 9px;
+}
+.projectrail button svg {
+  width: 21px;
+  height: 21px;
+}
+.projectrail.expanded button,
+.projectrail.expanded .picker {
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.railitems,
+.railbottom,
+.panelstrip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.railitems button {
+  color: var(--tint, var(--muted));
+}
+.railitems button span {
+  color: #fff;
+}
+.railitems button[aria-current="true"] {
+  box-shadow: inset 1px 1px #ffffff48;
+  background: color-mix(in srgb, var(--tint) 20%, transparent);
+}
+.railbottom {
+  margin-top: auto;
+}
+.projectrail .panelstrip {
+  border-block: 1px solid var(--line);
+  padding-block: 16px;
+}
+.projectrail:not(.expanded) .panelstrip span,
+.projectrail:not(.expanded) .picker svg:last-child,
+.panelstrip .mobileprojects,
+.panelstrip .plantab {
+  display: none;
+}
+.projectrail:not(.expanded) .picker {
+  font-size: 0;
+  gap: 0;
+  color: var(--muted);
+}
+.panelstrip button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #86c5ff16;
+}
+.railbottom .picker svg:first-child {
+  display: none;
+}
+.railbottom .picker:before {
+  content: "⇄";
+  font-size: 23px;
+  line-height: 1;
+}
+.noRailControls {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  z-index: 3;
+}
+.noRailControls .panelstrip {
+  background: #151e32;
+  border-radius: 99px;
+  padding: 5px;
+}
+.noRailControls .panelstrip button:not(:last-child) {
+  display: none;
+}
+.stagearea {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(340px, var(--planwidth)) var(--gap) minmax(
+      265px,
+      1fr
+    );
+  grid-template-rows: minmax(0, 1fr);
+}
+.solo .stagearea {
+  display: block;
+}
+.solo .workplan {
+  height: 100%;
+}
+.workplan,
+.dock,
+.toolpanel,
+.planpane,
+.parts,
+.sketchpad,
+.pad,
+.chat,
+.drawingview {
+  min-width: 0;
+  min-height: 0;
+}
+.planpane,
+.toolpanel,
+.sketchpad,
+.pad,
+.chat {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.planpane {
+  height: 100%;
+  --inset: clamp(20px, 2.5vw, 42px);
+}
+.planhead {
+  padding: 22px var(--inset) 0;
+}
+.scaption,
+.projecttitle,
+.planstats,
+.parthead,
+.partmenu,
+.workrow,
+.inline,
+.toolhead,
+.notechoose,
+.drawtools,
+.chatlinks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scaption {
+  margin-inline: -7px;
+  gap: 5px;
+}
+.scaption button {
+  font-size: 13px;
+}
+.scaption button:first-child svg:last-child {
+  width: 13px;
+}
+.projecttitle {
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 19px 0 14px;
+  gap: 16px;
+}
+.projecttitle h1 {
+  font-size: clamp(30px, 3.1vw, 48px);
+  font-weight: 470;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+.projecttitle strong {
+  font-size: clamp(25px, 2.4vw, 38px);
+  color: #cde8ff;
+  letter-spacing: -0.055em;
+  font-weight: 465;
+  font-variant-numeric: tabular-nums;
+}
+.mastertrack,
+.partprogress > div {
+  height: 7px;
+  border-radius: 10px;
+  background: #ffffff24;
+  overflow: hidden;
+}
+.mastertrack div,
+.partprogress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.32s ease;
+}
+.planstats {
+  padding: 5px 0 14px;
+  gap: 3px;
+}
+.planstats,
+.planstats button {
+  color: var(--muted);
+  font-size: 13px;
+}
+.planstats button:last-child {
+  margin-right: -7px;
+}
+.parts {
+  padding: 0 var(--inset) 30px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #fff3 transparent;
+}
+.part {
+  padding: 14px 0 11px;
+  border-top: 1px solid var(--line);
+}
+.parthead {
+  gap: 2px;
+  margin-inline: -6px;
+}
+.parthead .partname {
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+  gap: 9px;
+}
+.partname strong {
+  font-weight: 540;
+  font-size: 18px;
+  letter-spacing: -0.028em;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.partname small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.partname svg.lucide {
+  width: 15px;
+}
+.partprogress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.partprogress span {
+  min-width: 36px;
+  text-align: right;
+}
+.partprogress > div {
+  width: clamp(44px, 5vw, 90px);
+  height: 4px;
+}
+.partprogress i {
+  background: #a4d6ff;
+}
+.partmenu {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.partmenu button {
+  font-size: 13px;
+}
+.workrow {
+  gap: 12px;
+  margin-left: 24px;
+  min-height: 46px;
+}
+.workrow .mark {
+  border-radius: 50%;
+  border: 1.5px solid #ffffff70;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  flex: none;
+}
+.workrow .mark:hover {
+  border-color: white;
+}
+.workrow .mark.state1 {
+  border-color: var(--accent);
+  background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
+}
+.workrow .mark.state2 {
+  color: #142236;
+  background: #c2e4ff;
+  border-color: #c2e4ff;
+}
+.mark svg.lucide {
+  width: 13px;
+  stroke-width: 3;
+}
+.workrow .worktitle {
+  flex: 1;
+  color: #fafaff;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 11px 3px;
+  font-size: 15px;
+  gap: 12px;
+}
+.worktitle span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.complete .worktitle span {
+  text-decoration: line-through;
+  color: #ffffff94;
+}
+.worktitle small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.worktitle b {
+  flex: none;
+  border-radius: 50%;
+  height: 24px;
+  width: 24px;
+  display: grid;
+  place-items: center;
+  font-weight: 550;
+  background: color-mix(in srgb, var(--tint) 17%, transparent);
+  color: var(--tint);
+  font-size: 12px;
+}
+.inline {
+  flex: 1;
+  min-width: 0;
+  border-radius: 15px;
+  background: #ffffff0e;
+  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 6px 8px 6px 14px;
+}
+.inline input {
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  font: inherit;
+}
+.addinline {
+  margin: 6px 0 0 23px;
+}
+.inline:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.inline button {
+  color: #ceeaff;
+}
+.newpart {
+  margin-top: 10px;
+}
+button.newpart {
+  padding: 12px 16px;
+  background: #ffffff0d;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+.starter {
+  margin: 30px 0;
+}
+.starter p {
+  margin: 10px 0 18px;
+}
+.starter div {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.starter button {
+  padding: 9px 18px;
+  background: #fff2;
+}
+.split {
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split i {
+  height: 33px;
+  width: 3px;
+  border-radius: 4px;
+  background: #ffffff40;
+}
+.split:hover i,
+.split:focus i {
+  background: #ffffffc9;
+}
+.dock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.dock.count2 {
+  grid-template-rows: minmax(0, var(--sketchheight)) var(--gap) minmax(0, 1fr);
+}
+.dock.count3 {
+  grid-template-rows: minmax(0, calc(var(--sketchheight) * 0.7)) var(
+      --gap
+    ) minmax(0, 1fr) minmax(0, 1fr);
+}
+.count3 .toolpanel:last-child {
+  margin-top: var(--gap);
+}
+.dock > .split {
+  cursor: row-resize;
+}
+.dock > .split i {
+  width: 33px;
+  height: 3px;
+}
+.toolpanel {
+  padding: 16px 22px 18px;
+}
+.toolhead {
+  flex: none;
+  gap: 6px;
+  color: var(--muted);
+}
+.toolhead h2 {
+  font-size: 18px;
+  font-weight: 525;
+  color: white;
+  letter-spacing: -0.025em;
+}
+.toolhead > svg {
+  color: #c5dcfc;
+  margin-right: 4px;
+}
+.toolhead button {
+  padding: 6px;
+}
+.toolhead button svg.lucide {
+  width: 16px;
+}
+.sketchpad,
+.chat,
+.pad {
+  flex: 1;
+}
+.sketchpad {
+  margin-top: 10px;
+  outline: 0;
+}
+.drawingview {
+  position: relative;
+  overflow: auto;
+  flex: 1;
+  border-radius: 15px;
+  background:
+    radial-gradient(#ffffff24 1px, transparent 1.1px) center/17px 17px,
+    #0c14264d;
+  scrollbar-width: thin;
+}
+.drawingview svg {
+  display: block;
+  user-select: none;
+}
+.drawingview span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.drawtools {
+  flex: none;
+  margin: 9px 0 0;
+  gap: 3px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.drawtools button {
+  flex: none;
+  padding: 7px;
+}
+.drawtools button[aria-pressed="true"] {
+  background: #ffffff19;
+  color: #c6e3ff;
+}
+.drawtools label {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  margin: 0 9px;
+  cursor: pointer;
+}
+.drawtools label input {
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  display: block;
+}
+.notechoose {
+  margin: 8px 0 5px;
+}
+.notechoose select {
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 80%;
+  outline-offset: 1px;
+  cursor: pointer;
+}
+.notechoose button {
+  padding: 5px;
+}
+.notechoose svg {
+  width: 16px;
+}
+.pad textarea {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  resize: none;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #f5f5fb;
+  outline: 0;
+  padding: 3px 4px 12px 0;
+  scrollbar-width: thin;
+}
+.chat {
+  font-size: 14px;
+  overflow: auto;
+  padding: 10px 0;
+}
+.chat a {
+  color: #b6d4ff;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chatlinks {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.chat iframe {
+  width: 100%;
+  flex: 1;
+  min-height: 200px;
+  border: 0;
+  border-radius: 14px;
+}
+.chat form input {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: #0003;
+  border-radius: 10px;
+}
+.chat form button,
+.connect button {
+  background: #dbeaff;
+  color: #192338;
+  padding: 9px 16px;
+  margin-top: 14px;
+}
+.toolpanel.big {
+  position: fixed;
+  inset: 14px;
+  z-index: 4;
+  background: #111d32e8;
+}
+.panelveil {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  background: #04091450;
+  display: grid;
+  place-items: center;
+}
+.studio .panelmenu {
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  background: #111c32c9;
+}
+.panelmenu label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panelmenu input {
+  accent-color: var(--accent);
+}
+.panelmenu .picker {
+  justify-content: center;
+  align-self: center;
+}
+@media (max-width: 1140px) {
+  .studio .expanded {
+    position: absolute;
+    z-index: 3;
+    background: #111d32ee;
+    height: 100%;
+  }
+  .studio:has(.expanded) {
+    padding-left: 82px;
+  }
+  .stagearea {
+    grid-template-columns: minmax(
+        0,
+        clamp(365px, var(--planwidth), calc(100% - 339px))
+      ) var(--gap) minmax(0, 1fr);
+  }
+  .toolpanel {
+    padding: 14px 15px;
+  }
+  .workrow {
+    margin-left: 12px;
+  }
+  .partprogress > div {
+    width: 38px;
+  }
+}
+@media (max-width: 800px) {
+  .shell.studio-shell {
+    padding: 10px;
+    --gap: 10px;
+  }
+  .studio,
+  .studio:has(.expanded) {
+    padding: 0;
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .projectrail,
+  .projectrail.expanded,
+  .studio .expanded,
+  .noRailControls {
+    position: static;
+    display: block;
+    width: 100%;
+    padding: 5px;
+    flex: none;
+    height: auto;
+    overflow: visible;
+    border-radius: 26px;
+  }
+  .projectrail .brand,
+  .railitems,
+  .railbottom,
+  .panelmenu .railpref,
+  .stagearea .split,
+  .toolhead button,
+  .panelstrip button:not(.plantab) span,
+  .noRailControls .panelstrip button span {
+    display: none;
+  }
+  .projectrail .panelstrip,
+  .noRailControls .panelstrip {
+    flex-direction: row;
+    padding: 0;
+    gap: 2px;
+    border: 0;
+    justify-content: space-around;
+    align-items: center;
+  }
+  .panelstrip .mobileprojects,
+  .panelstrip .plantab,
+  .noRailControls .panelstrip button:not(:last-child) {
+    display: flex;
+  }
+  .panelstrip button,
+  .projectrail.expanded .panelstrip button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 7px 5px;
+    justify-content: center;
+    min-height: 42px;
+    flex: 1;
+  }
+  .panelstrip button[aria-pressed="true"]:not(.now):not(.plantab) {
+    background: none;
+    color: var(--muted);
+  }
+  .panelstrip button.now,
+  .panelstrip .plantab[aria-pressed="true"] {
+    background: #ffffff20;
+    color: white;
+  }
+  .panelstrip svg.lucide,
+  .projectrail button svg {
+    width: 19px;
+    height: 19px;
+  }
+  .stagearea,
+  .solo .stagearea {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .dock {
+    display: contents;
+  }
+  .toolpanel,
+  .workplan {
+    display: none;
+    flex: 1;
+  }
+  .studio .currentpanel {
+    display: flex;
+    position: static;
+    width: 100%;
+  }
+  .planpane {
+    width: 100%;
+    --inset: 18px;
+  }
+  .planhead {
+    padding-top: 14px;
+  }
+  .projecttitle {
+    margin-top: 12px;
+  }
+  .planstats {
+    padding-bottom: 6px;
+  }
+  .workrow {
+    margin-left: 3px;
+    gap: 9px;
+  }
+  .parthead .partname {
+    gap: 6px;
+  }
+  .partname strong {
+    font-size: 16px;
+  }
+  .workrow .worktitle {
+    font-size: 14px;
+    gap: 7px;
+  }
+  .inline input,
+  .pad textarea,
+  .chat input {
+    font-size: 16px;
+  }
+  .toolpanel {
+    padding: 18px;
+  }
+  .drawtools button {
+    padding: 6px;
+  }
+  .worktitle small {
+    display: none;
+  }
+}

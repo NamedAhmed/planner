@@ -7,6 +7,7 @@ export const modes = [
   "issues",
   "vault",
   "pages",
+  "studio",
 ];
 export const stages = ["To do", "In progress", "Done"];
 export const day = (date = new Date()) =>

@@ -12,6 +12,7 @@ try {
       "issues",
       "vault",
       "pages",
+      "studio",
     ]) {
       await page.goto("http://localhost:3017/?layout=" + mode);
       await page.waitForSelector("main", { timeout: 3500 });

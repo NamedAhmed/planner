@@ -34,6 +34,7 @@ export const titles = [
   "Issues",
   "Vault",
   "Pages",
+  "Studio",
 ];
 const refs = [
   "Writing & tasks",
@@ -43,6 +44,7 @@ const refs = [
   "Linear",
   "Obsidian",
   "Notion",
+  "Project panels",
 ];
 export function Picker({ mode, switchLayout }) {
   return (
@@ -55,7 +57,7 @@ export function Picker({ mode, switchLayout }) {
         value={mode}
         onChange={(e) => switchLayout(e.target.value)}
       >
-        {[3, 4, 5, 6, 0, 1, 2].map((i) => (
+        {[7, 3, 4, 5, 6, 0, 1, 2].map((i) => (
           <option key={i} value={modes[i]}>
             {titles[i]} — {refs[i]}
           </option>

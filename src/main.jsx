@@ -36,11 +36,21 @@ import {
   shift,
 } from "./plan";
 import { Board, Issues, Picker } from "./Workspaces";
+import Studio from "./Studio";
 const Vault = React.lazy(() => import("./Vault"));
 const Pages = React.lazy(() => import("./Pages"));
 const activeKey = "planner-v1",
   views = ["Board", "Brief", "Canvas", "Files"];
-const layouts = [Outline, MapView, Timeline, Board, Issues, Vault, Pages],
+const layouts = [
+    Outline,
+    MapView,
+    Timeline,
+    Board,
+    Issues,
+    Vault,
+    Pages,
+    Studio,
+  ],
   icons = [ListTree, Network, ChartNoAxesGantt];
 const nameOf = (v) => v[0].toUpperCase() + v.slice(1);
 function getLayout() {
@@ -49,7 +59,7 @@ function getLayout() {
     ? requested
     : modes.includes(localStorage.layout)
       ? localStorage.layout
-      : "board";
+      : "studio";
 }
 function init() {
   const saved = JSON.parse(localStorage.getItem(activeKey) || "[]");
@@ -260,7 +270,13 @@ function App() {
   );
   return (
     <div
-      className={classic ? "shell" : "shell experiment " + mode}
+      className={
+        classic
+          ? "shell"
+          : mode === "studio"
+            ? "shell studio-shell"
+            : "shell experiment " + mode
+      }
       style={{ "--accent": accent }}
     >
       {classic && (
@@ -333,6 +349,8 @@ function App() {
               modal,
               mode,
               switchLayout,
+              query,
+              q,
             }}
           />
         </React.Suspense>
@@ -587,10 +605,21 @@ function App() {
                   ))}
                 </select>
                 <input
+                  list="existing-sections"
                   placeholder="Section (optional)"
                   value={draft.tag}
                   onChange={(e) => field("tag", e.target.value)}
                 />
+                <datalist id="existing-sections">
+                  {[
+                    ...new Set([
+                      ...(p.sections || []),
+                      ...p.tasks.map((t) => t.tag).filter(Boolean),
+                    ]),
+                  ].map((tag) => (
+                    <option key={tag} value={tag} />
+                  ))}
+                </datalist>
                 <select
                   aria-label="Assigned to"
                   value={draft.who || ""}
@@ -736,7 +765,8 @@ function App() {
                 <p>
                   Send a snapshot of this project. Anyone with the link can open
                   an independent copy, no account needed. Includes tasks, names,
-                  brief, sketches, notes and pages. Changes won’t sync.
+                  brief, sketches, notes and pages. Local images and connections
+                  stay on this device. Changes won’t sync.
                 </p>
                 <button
                   className="primary"
