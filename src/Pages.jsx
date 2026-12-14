@@ -33,7 +33,7 @@ const commands = [
   ["Quote", Quote, (c) => c.toggleBlockquote()],
   ["Divider", Minus, (c) => c.setHorizontalRule()],
 ];
-function Blocks({ doc, onSave }) {
+export function Blocks({ doc, onSave, studio = false }) {
   const [menu, show] = useState(null);
   const save = useRef(onSave);
   save.current = onSave;
@@ -57,7 +57,11 @@ function Blocks({ doc, onSave }) {
     onUpdate: ({ editor }) => {
       save.current(editor.getJSON());
       const { from, $from } = editor.state.selection;
-      if ($from.parent.textContent === "/" && $from.parentOffset === 1) {
+      if (
+        !studio &&
+        $from.parent.textContent === "/" &&
+        $from.parentOffset === 1
+      ) {
         let pos = editor.view.coordsAtPos(from);
         show({
           from,
@@ -79,7 +83,24 @@ function Blocks({ doc, onSave }) {
   }, [doc, editor]);
   return (
     <>
-      <EditorContent editor={editor} />
+      {studio && (
+        <div className="docbar">
+          {commands.map(([name, Icon, cmd]) => (
+            <button
+              key={name}
+              title={name}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor && cmd(editor.chain().focus()).run()}
+            >
+              <Icon />
+            </button>
+          ))}
+        </div>
+      )}
+      <EditorContent
+        editor={editor}
+        className={studio ? "scrollpane" : undefined}
+      />
       {menu && (
         <div className="slash" style={{ top: menu.y, left: menu.x }}>
           <div className="caption">Basic blocks</div>

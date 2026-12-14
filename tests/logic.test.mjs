@@ -62,7 +62,6 @@ import {
   progress,
   moveSection,
   toggleTask,
-  nextWork,
   bulkChange,
   reorderTask,
 } from "../src/studioModel.js";
@@ -98,15 +97,8 @@ const batch = {
     },
   ],
 };
-test("Waiting tasks follow prerequisites even across owner filters", () => {
-  const today = "2026-01-02";
-  assert.equal(
-    nextWork(batch.tasks, today, "Kai").waiting[0].dependency.id,
-    "a",
-  );
-  assert.equal(nextWork(batch.tasks, today).overdue.length, 1);
+test("Bulk completion remembers prior status and deletion releases dependent tasks", () => {
   const finished = bulkChange(batch, ["a"], "complete");
-  assert.equal(nextWork(finished.tasks, today).today[0].task.id, "b");
   assert.equal(bulkChange(finished, ["a"], "reopen").tasks[0].status, 1);
   assert.equal(bulkChange(batch, ["a"], "delete").tasks[0].after, "");
 });
@@ -122,4 +114,87 @@ test("Moving and rescheduling keep empty sections and valid ranges", () => {
     reset.tasks.every((t) => t.start === t.end && t.end === "2025-12-01"),
   );
   assert.equal(batch.tasks[1].tag, "QA");
+});
+
+import {
+  monthDays,
+  changeMonth,
+  setStage,
+  moveDue,
+  spanOnGrid,
+  dependencyMap,
+} from "../src/panelModel.js";
+import { snapshot, importProject, safeURL, repoPath } from "../src/transfer.js";
+test("Calendar covers complete weeks including February and year boundaries", () => {
+  assert.equal(monthDays("2024-02-12").length, 35);
+  assert.equal(monthDays("2024-02-12")[0], "2024-01-29");
+  assert.ok(monthDays("2024-02-12").includes("2024-02-29"));
+  assert.equal(monthDays("2024-02-12", false)[0], "2024-01-28");
+  assert.equal(changeMonth("2025-12-31", 1), "2026-01-01");
+  assert.equal(changeMonth("2025-03-31", -1), "2025-02-01");
+  assert.equal(monthDays("2026-03-25").length, 42);
+});
+test("Moving a due date preserves duration and handles unscheduled work", () => {
+  const t = { start: "2026-03-06", end: "2026-03-10" };
+  assert.deepEqual(moveDue(t, "2026-11-03"), {
+    start: "2026-10-30",
+    end: "2026-11-03",
+  });
+  assert.deepEqual(moveDue({}, "2026-01-15"), {
+    start: "2026-01-15",
+    end: "2026-01-15",
+  });
+  assert.deepEqual(spanOnGrid(t, "2026-03-08", 2), {
+    left: 0,
+    width: 2,
+    before: true,
+    after: true,
+  });
+  assert.equal(spanOnGrid(t, "2026-03-11", 2), null);
+  assert.equal(spanOnGrid(t, "2026-03-03", 3), null);
+  assert.equal(spanOnGrid(t, "2026-03-10", 5).width, 1);
+  assert.equal(toggleTask(setStage(batch.tasks[0], 2)).status, 1);
+});
+test("Trace ancestors and successors without including siblings", () => {
+  const tasks = [
+    ...batch.tasks,
+    { id: "c", after: "b" },
+    { id: "d", after: "a" },
+  ];
+  const map = dependencyMap(tasks, "b");
+  assert.deepEqual(
+    map.points.map((n) => n.task.id),
+    ["a", "b", "c"],
+  );
+  assert.equal(map.edges.length, 2);
+  assert.ok(map.edges.every(([a, b]) => a.x < b.x));
+});
+test("An imported copy is independent and shared links omit project connections", () => {
+  const p = {
+    ...samples()[0],
+    pinned: true,
+    archived: true,
+    links: { GitHub: "https://github.com/example/test" },
+    bookmarks: [{ id: "123", name: "test", url: "https://example.org" }],
+  };
+  assert.equal(importProject(p).bookmarks.length, 1);
+  const copy = importProject(snapshot(p), true);
+  assert.notEqual(copy.id, p.id);
+  assert.deepEqual(copy.links, {});
+  assert.equal(copy.bookmarks, undefined);
+  assert.equal(copy.pinned, undefined);
+  assert.equal(copy.archived, undefined);
+  assert.throws(() => importProject({ ...p, tasks: [p.tasks[0], p.tasks[0]] }));
+  assert.throws(() => importProject({ ...p, people: [null] }));
+  assert.throws(() =>
+    importProject({ ...p, tasks: [{ id: "1", title: "Bad", status: 12 }] }),
+  );
+  assert.equal(safeURL("javascript:alert(1)"), "");
+  assert.equal(safeURL("https://user@example.org"), "");
+  assert.equal(
+    repoPath("https://github.com/owner/example.git"),
+    "owner/example",
+  );
+  assert.equal(repoPath("https://fake.example.com/owner/repo"), "");
+  assert.equal(repoPath("a/.."), "");
 });

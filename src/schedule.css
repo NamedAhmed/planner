@@ -1,0 +1,387 @@
+.toolpanel .scrollpane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.panelbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 10px;
+  flex: none;
+  min-width: 0;
+}
+.panelbar button,
+.panelbar select,
+.panelbar strong,
+.dayitems .calunscheduled,
+.studio .timejump {
+  font-size: 12px;
+  font-weight: 480;
+  color: var(--muted);
+  padding: 6px;
+  white-space: nowrap;
+}
+.panelbar strong {
+  color: white;
+  font-size: 14px;
+}
+.panelbar button {
+  flex: none;
+}
+.panelbar select {
+  max-width: 53%;
+  background: #ffffff0b;
+  border-radius: 9px;
+}
+.groupgrid {
+  display: grid;
+  grid-auto-columns: minmax(174px, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0 0 3px;
+}
+.workgroup {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #fff2 transparent;
+  border-radius: 11px;
+}
+.grouphead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 520;
+  min-height: 32px;
+  margin: 0 0 4px;
+}
+.grouphead span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grouphead small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.grouphead button {
+  margin-left: auto;
+  padding: 5px;
+  flex: none;
+}
+.grouphead b {
+  background: #ffffff1a;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.grouptrack {
+  background: var(--line);
+  height: 3px;
+  border-radius: 4px;
+  margin-bottom: 9px;
+}
+.grouptrack i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.minitask {
+  background: #ffffff0b;
+  border: 1px solid #ffffff0b;
+  border-radius: 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 6px;
+  padding: 10px;
+}
+.studio .minicheck {
+  border-radius: 50%;
+  border: 1.5px solid #ffffff8a;
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  padding: 0;
+}
+.minicheck.s2 {
+  background: var(--accent);
+  color: #122033;
+  border-color: transparent;
+}
+.minicheck.s2 svg {
+  width: 12px;
+  stroke-width: 3;
+}
+.minicheck.s1 {
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+  border-color: var(--accent);
+}
+.studio .minititle {
+  color: white;
+  font-size: 13px;
+  text-align: left;
+  align-items: flex-start;
+  gap: 5px;
+  flex-direction: column;
+  flex: 1;
+  overflow-wrap: anywhere;
+  padding: 0;
+}
+.studio .minititle:hover {
+  background: none;
+}
+.minitask:hover {
+  background: #ffffff16;
+}
+.minititle small,
+.dayitems p {
+  color: var(--faint);
+  font-size: 11px;
+}
+.workgroup .ghostadd {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px auto;
+}
+.studio .dropover {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.monthview {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+}
+.calgrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  gap: 3px 1px;
+  align-content: start;
+}
+.calgrid small {
+  font-size: 11px;
+  color: var(--faint);
+  padding: 3px 0;
+}
+.studio .caldate {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 13px;
+  min-height: 30px;
+  border-radius: 11px;
+  padding: 3px;
+  color: white;
+}
+.caldate span {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+.caldate .statusdot {
+  width: 4px;
+  height: 4px;
+}
+.caldate.othermonth {
+  opacity: 0.4;
+}
+.caldate.isday {
+  color: var(--accent);
+  font-weight: 650;
+}
+.caldate.isdeadline {
+  box-shadow: inset 0 0 0 1px #ffd58b77;
+}
+.studio .caldate[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  outline: 1px solid var(--accent);
+}
+.dayitems {
+  min-width: 0;
+}
+.dayitems > small {
+  color: #ffde9b;
+}
+.dayitems .calunscheduled {
+  margin-top: 7px;
+}
+.gantt {
+  --taskwidth: clamp(122px, 28cqw, 220px);
+}
+.ganttrow {
+  display: grid;
+  grid-template-columns: var(--taskwidth) minmax(0, 1fr);
+  width: max(100%, calc(var(--taskwidth) + var(--days) * 27px));
+  min-height: 34px;
+  align-items: stretch;
+  border-bottom: 1px solid #ffffff0f;
+}
+.rowtrack {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  align-items: stretch;
+  position: relative;
+}
+.gantt .rowtitle,
+.rowtrack small,
+.rowtrack .roadslot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0;
+  border-radius: 0;
+  border-left: 1px solid #ffffff0c;
+}
+.gantt .rowtitle {
+  justify-content: flex-start;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #182238;
+  font-size: 12px;
+  gap: 7px;
+  white-space: nowrap;
+  color: white;
+  border: 0;
+  padding-inline: 7px;
+}
+.gantt .rowtitle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gantthead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #151e31;
+  min-height: 27px;
+}
+.rowtrack .today {
+  color: var(--accent);
+  background: #89c3ff14;
+}
+.rowtrack .target {
+  border-right: 1px dashed #ffda97;
+}
+.rowtrack button.roadslot:hover {
+  background: #ffffff28;
+}
+.timeblock {
+  display: flex;
+  position: absolute;
+  inset-block: 7px;
+  background: #858fa8;
+  border-radius: 7px;
+  touch-action: none;
+  overflow: hidden;
+  box-shadow: inset 0 1px #ffffff38;
+}
+.timeblock.s1 {
+  background: #e0b677;
+}
+.timeblock.s2 {
+  background: var(--accent);
+}
+.timeblock.cutsleft {
+  border-radius: 0 7px 7px 0;
+}
+.timeblock.cutsright {
+  border-radius: 7px 0 0 7px;
+}
+.timeblock button {
+  flex: 1;
+  cursor: grab;
+  padding: 0;
+}
+.timeblock .timehandle {
+  flex: 0 0 10px;
+  cursor: ew-resize;
+}
+.timehandle:after {
+  content: "";
+  width: 2px;
+  background: #07142b75;
+  height: 50%;
+}
+.timemissing,
+.gantt .timejump {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--faint);
+}
+.timemissing {
+  pointer-events: none;
+}
+.gantt .timejump svg {
+  width: 13px;
+}
+.traceview {
+  background: radial-gradient(#ffffff1e 1px, transparent 1px) center/15px 15px;
+  border-radius: 12px;
+  padding: 8px;
+}
+.studio .tracenode {
+  position: absolute;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  text-align: left;
+  overflow: hidden;
+  color: #fff;
+  width: 171px;
+  height: 62px;
+  border: 1px solid #ffffff35;
+  background: #202c43;
+  padding: 10px;
+}
+.tracenode span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.studio .tracenode[aria-pressed="true"],
+.studio .tracenode:hover,
+.studio .tracenode.dropover {
+  border-color: var(--accent);
+}
+.tracehint {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+@container (max-width:430px) {
+  .monthview {
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: 12px;
+  }
+  .panelbar {
+    gap: 2px;
+  }
+  .panelbar select {
+    flex-shrink: 1;
+  }
+  .calgrid .caldate {
+    min-height: 38px;
+  }
+}

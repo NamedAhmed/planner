@@ -13,35 +13,15 @@ import {
   Move,
   ArrowUpRight,
   Minus,
+  Type,
+  Eraser,
+  Download,
+  Check,
+  X,
 } from "lucide-react";
 
-async function reference(key, write) {
-  const db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open("planner-references", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("images");
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => resolve(req.result);
-  });
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(
-        "images",
-        write === undefined ? "readonly" : "readwrite",
-      );
-      const store = tx.objectStore("images");
-      const req =
-        write === undefined
-          ? store.get(key)
-          : write === null
-            ? store.delete(key)
-            : store.put(write, key);
-      tx.oncomplete = () => resolve(req.result);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
+import { arrowPoints, exportSketch } from "./drawing";
+import { reference } from "./localFiles";
 function Station() {
   return (
     <g className="station">
@@ -111,13 +91,27 @@ export default function Sketch({ p, patch, say }) {
     [color, ink] = useState("#ffcd78"),
     [tool, choose] = useState("pen"),
     [live, draw] = useState(""),
+    [label, place] = useState(null),
+    [past, record] = useState([]),
     [redo, saveRedo] = useState([]),
     [zoom, scale] = useState(1);
   const svg = useRef(null),
     file = useRef(null),
     drawing = useRef(null);
   const sample = p.name === "Night Shift" && !p.hidePlan && !src;
-  const colors = p.inkColors || [];
+  const colors = p.lines.map((_, i) => p.inkColors?.[i] || "#82cfff");
+  const labels = p.sketchLabels || [];
+  const current = { lines: p.lines, inkColors: colors, sketchLabels: labels };
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#82cfff");
+  useEffect(() => {
+    const clear = () => {
+      record([]);
+      saveRedo([]);
+      place(null);
+    };
+    window.addEventListener("storage", clear);
+    return () => window.removeEventListener("storage", clear);
+  }, []);
   useEffect(() => {
     let cancelled = false,
       url;
@@ -133,6 +127,13 @@ export default function Sketch({ p, patch, say }) {
       if (url) URL.revokeObjectURL(url);
     };
   }, [p.id, revision]);
+  useEffect(() => {
+    const refresh = (e) => {
+      if (e.detail === p.id) reload((r) => r + 1);
+    };
+    window.addEventListener("planner-reference", refresh);
+    return () => window.removeEventListener("planner-reference", refresh);
+  }, [p.id]);
   async function load(blob) {
     if (blob && !/^image\/(jpeg|png|webp|gif|avif)$/.test(blob.type))
       return say("Choose a PNG, JPEG, GIF, WebP or AVIF image.");
@@ -154,6 +155,55 @@ export default function Sketch({ p, patch, say }) {
   const pan = useRef(null);
   function begin(e) {
     if (e.button !== 0 || drawing.current) return;
+    if (tool === "erase") {
+      const nodes = svg.current.querySelectorAll(
+        "polyline[data-line],text[data-label]",
+      );
+      const [x, y] = coords(e);
+      for (const node of Array.from(nodes).reverse()) {
+        if (node.hasAttribute("data-label")) {
+          const box = node.getBBox();
+          if (
+            x >= box.x &&
+            x <= box.x + box.width &&
+            y >= box.y &&
+            y <= box.y + box.height
+          ) {
+            commit({
+              sketchLabels: labels.filter(
+                (_, i) => i !== Number(node.dataset.label),
+              ),
+            });
+            break;
+          }
+        } else {
+          const index = Number(node.dataset.line);
+          if (
+            node.isPointInStroke(new DOMPoint(x, y)) ||
+            [0, 6, -6].some((dx) =>
+              [0, 6, -6].some((dy) =>
+                node.isPointInStroke(new DOMPoint(x + dx, y + dy)),
+              ),
+            )
+          ) {
+            commit({
+              lines: p.lines.filter((_, i) => i !== index),
+              inkColors: colors.filter((_, i) => i !== index),
+            });
+            break;
+          }
+        }
+      }
+      return;
+    }
+    if (tool === "text") {
+      const [x, y] = coords(e);
+      const index = e.target.hasAttribute("data-label")
+        ? Number(e.target.dataset.label)
+        : -1;
+      place(index === -1 ? { x, y, index } : { ...labels[index], index });
+      return;
+    }
     if (tool === "move") {
       const box = svg.current.parentElement;
       pan.current = {
@@ -190,6 +240,7 @@ export default function Sketch({ p, patch, say }) {
         [d.x, y],
         [d.x, d.y],
       ].join(" ");
+    else if (tool === "arrow") d.line = arrowPoints(d.x, d.y, x, y);
     else if (tool === "line") d.line = d.x + "," + d.y + " " + x + "," + y;
     else d.line += " " + x + "," + y;
     draw(d.line);
@@ -200,29 +251,42 @@ export default function Sketch({ p, patch, say }) {
     if (!d || d.id !== e.pointerId) return;
     drawing.current = null;
     draw("");
+    commit({ lines: [...p.lines, d.line], inkColors: [...colors, color] });
+  }
+  function commit(change) {
+    record((history) => [...history.slice(-49), current]);
     saveRedo([]);
-    patch({
-      lines: [...p.lines, d.line],
-      inkColors: [...p.lines.map((_, i) => colors[i] || "#82cfff"), color],
-    });
+    patch(change);
   }
   function undo() {
-    if (!p.lines.length) return;
-    saveRedo([...redo, [p.lines.at(-1), colors[p.lines.length - 1]]]);
-    patch({ lines: p.lines.slice(0, -1), inkColors: colors.slice(0, -1) });
+    if (!past.length && !p.lines.length && !labels.length) return;
+    saveRedo([...redo, current]);
+    patch(
+      past.at(-1) ||
+        (p.lines.length
+          ? { lines: p.lines.slice(0, -1), inkColors: colors.slice(0, -1) }
+          : { sketchLabels: labels.slice(0, -1) }),
+    );
+    record(past.slice(0, -1));
   }
   function restore() {
-    const entry = redo.at(-1);
-    if (!entry) return;
-    patch({
-      lines: [...p.lines, entry[0]],
-      inkColors: [...p.lines.map((_, i) => colors[i]), entry[1]],
-    });
+    if (!redo.length) return;
+    record([...past, current]);
+    patch(redo.at(-1));
     saveRedo(redo.slice(0, -1));
   }
   return (
     <div
       className="sketchpad"
+      onKeyDown={(e) => {
+        if (e.target.matches("input")) return;
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.shiftKey) restore();
+          else undo();
+        }
+      }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -265,6 +329,7 @@ export default function Sketch({ p, patch, say }) {
           {p.lines.map((line, i) => (
             <polyline
               key={i}
+              data-line={i}
               points={line}
               fill="none"
               stroke={/^#[0-9a-f]{6}$/i.test(colors[i]) ? colors[i] : "#82cfff"}
@@ -272,6 +337,19 @@ export default function Sketch({ p, patch, say }) {
               strokeLinejoin="round"
               strokeLinecap="round"
             />
+          ))}
+          {labels.map((a, i) => (
+            <text
+              key={i}
+              data-label={i}
+              x={a.x}
+              y={a.y}
+              fill={hex(a.color)}
+              fontSize={26}
+              fontWeight="500"
+            >
+              {a.text}
+            </text>
           ))}
           {live && (
             <polyline
@@ -283,94 +361,163 @@ export default function Sketch({ p, patch, say }) {
             />
           )}
         </svg>
-        {!sample && !src && !p.lines.length && !live && (
+        {!sample && !src && !p.lines.length && !labels.length && !live && (
           <span>Draw here or drop an image</span>
         )}
       </div>
-      <div className="drawtools">
-        {[
-          [PenLine, "pen", "Draw"],
-          [Minus, "line", "Straight line"],
-          [Square, "box", "Rectangle"],
-        ].map(([I, id, title]) => (
-          <button
-            key={id}
-            title={title}
-            aria-pressed={tool === id}
-            onClick={() => choose(id)}
-          >
-            <I />
-          </button>
-        ))}
-        <label title="Ink colour" style={{ background: color }}>
+      {label ? (
+        <form
+          className="inline sketchlabel"
+          key={label.x + "-" + label.y}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = e.target.elements.label.value.trim();
+            if (!text) return;
+            const next = {
+              text,
+              x: label.x,
+              y: label.y,
+              color: label.color || color,
+            };
+            commit({
+              sketchLabels:
+                label.index === -1
+                  ? [...labels, next]
+                  : labels.map((a, i) => (i === label.index ? next : a)),
+            });
+            place(null);
+          }}
+        >
           <input
-            type="color"
-            aria-label="Ink colour"
-            value={color}
-            onChange={(e) => ink(e.target.value)}
+            name="label"
+            placeholder="Label"
+            aria-label="Whiteboard label"
+            defaultValue={label.text || ""}
+            autoFocus
+            required
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                place(null);
+              }
+            }}
           />
-        </label>
-        <button title="Undo stroke" disabled={!p.lines.length} onClick={undo}>
-          <Undo2 />
-        </button>
-        <button title="Redo stroke" disabled={!redo.length} onClick={restore}>
-          <Redo2 />
-        </button>
-        <div className="spacer" />
-        <button title="Upload reference" onClick={() => file.current.click()}>
-          <ImagePlus />
-        </button>
-        <input
-          type="file"
-          hidden
-          ref={file}
-          accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-          onChange={(e) => {
-            if (e.target.files[0]) load(e.target.files[0]);
-            e.target.value = "";
-          }}
-        />
-        {src ? (
-          <button title="Remove reference" onClick={() => load(null)}>
-            <Trash2 />
+          <button title="Save label">
+            <Check />
           </button>
-        ) : (
-          p.name === "Night Shift" && (
-            <button
-              title={sample ? "Hide diagram" : "Show diagram"}
-              onClick={() => patch({ hidePlan: sample })}
-            >
-              {sample ? <EyeOff /> : <Eye />}
-            </button>
-          )
-        )}
-        <button
-          title="Zoom out"
-          disabled={zoom <= 1}
-          onClick={() => {
-            if (zoom <= 1.5) choose("pen");
-            scale(zoom - 0.5);
-          }}
-        >
-          <ZoomOut />
-        </button>
-        <button
-          title="Zoom in"
-          disabled={zoom >= 4}
-          onClick={() => scale(zoom + 0.5)}
-        >
-          <ZoomIn />
-        </button>
-        {zoom > 1 && (
           <button
-            title="Pan"
-            aria-pressed={tool === "move"}
-            onClick={() => choose("move")}
+            type="button"
+            title="Cancel label"
+            onClick={() => place(null)}
           >
-            <Move />
+            <X />
           </button>
-        )}
-      </div>
+        </form>
+      ) : (
+        <div className="drawtools">
+          {[
+            [PenLine, "pen", "Draw"],
+            [Minus, "line", "Straight line"],
+            [Square, "box", "Rectangle"],
+            [ArrowUpRight, "arrow", "Arrow"],
+            [Type, "text", "Text label"],
+            [Eraser, "erase", "Erase object"],
+          ].map(([I, id, title]) => (
+            <button
+              key={id}
+              title={title}
+              aria-pressed={tool === id}
+              onClick={() => choose(id)}
+            >
+              <I />
+            </button>
+          ))}
+          <label title="Ink colour" style={{ background: color }}>
+            <input
+              type="color"
+              aria-label="Ink colour"
+              value={color}
+              onChange={(e) => ink(e.target.value)}
+            />
+          </label>
+          <button
+            title="Undo stroke"
+            disabled={!past.length && !p.lines.length && !labels.length}
+            onClick={undo}
+          >
+            <Undo2 />
+          </button>
+          <button title="Redo stroke" disabled={!redo.length} onClick={restore}>
+            <Redo2 />
+          </button>
+          <div className="spacer" />
+          <button
+            title="Download whiteboard"
+            onClick={async () => {
+              try {
+                await exportSketch(svg.current, p.name);
+              } catch {
+                say("Couldn’t export this drawing.");
+              }
+            }}
+          >
+            <Download />
+          </button>
+          <button title="Upload reference" onClick={() => file.current.click()}>
+            <ImagePlus />
+          </button>
+          <input
+            type="file"
+            hidden
+            ref={file}
+            accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+            onChange={(e) => {
+              if (e.target.files[0]) load(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
+          {src ? (
+            <button title="Remove reference" onClick={() => load(null)}>
+              <Trash2 />
+            </button>
+          ) : (
+            p.name === "Night Shift" && (
+              <button
+                title={sample ? "Hide diagram" : "Show diagram"}
+                onClick={() => patch({ hidePlan: sample })}
+              >
+                {sample ? <EyeOff /> : <Eye />}
+              </button>
+            )
+          )}
+          <button
+            title="Zoom out"
+            disabled={zoom <= 1}
+            onClick={() => {
+              if (zoom <= 1.5) choose("pen");
+              scale(zoom - 0.5);
+            }}
+          >
+            <ZoomOut />
+          </button>
+          <button
+            title="Zoom in"
+            disabled={zoom >= 4}
+            onClick={() => scale(zoom + 0.5)}
+          >
+            <ZoomIn />
+          </button>
+          {zoom > 1 && (
+            <button
+              title="Pan"
+              aria-pressed={tool === "move"}
+              onClick={() => choose("move")}
+            >
+              <Move />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

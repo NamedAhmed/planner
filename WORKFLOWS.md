@@ -24,14 +24,19 @@ The Dawn Ridge background comes from the to-do list's wallpaper collection, orig
 
 ## Studio
 
-Open `?layout=studio` to see the checklist beside the whiteboard and notes. Click the layers icon to reveal project names. The panel controls remember your choices separately for each project on this device. Drag the dividers to resize, use arrow keys while a divider has focus, or double-click to reset it.
+Open `?layout=studio`. The plan fills the top of the workspace. The circle shows completion across the whole project, even during a search. Select the circle for unfinished work or choose a status below it. Each task counts once. Steps within a task and empty sections carry no extra weight.
 
-Task sections use the same labels as Board and Outline. The total is the number of completed tasks divided by all tasks, including tasks outside the current search. Empty sections have zero progress and add no weight. The App, Game and School presets create empty sections in a fresh project.
+The lower panels start with Whiteboard and Notes. Select a panel title to change that side. Open **Panels → Layouts** to save a pairing, divider positions, density and section arrangement for this project. Drag a divider, focus it and press an arrow key, or double-click to reset it. On phones the bottom bar switches between the plan and selected panels.
 
-Sketch strokes and notes are included in snapshots. Reference images are local to this browser. The sample station diagram can be hidden with the eye button. Snapshot links omit connections.
+- Use **Board** to change task status or **Team** to reassign work. Drag a task from the plan onto a column or edit it directly.
+- **Calendar** groups work by due date. Dropping a task on a date moves its whole date range. **Roadmap** sets the start date. Drag a bar to move it, drag its right edge to resize it or click a grid cell to schedule the task.
+- In **Dependencies**, drop the prerequisite onto the task that needs it. Select a task to see its chain. Change or remove its prerequisite under **Schedule**.
+- Highlight lines in **Notes** to copy them into a section as tasks. Markdown preview follows double-bracket links. **Documents** edits the pages also available in the Pages layout.
+- **Files** keeps attachments in this browser. Open an image there to use it on the whiteboard. The whiteboard exports a PNG with its visible reference and annotations.
+- **Links** collects resources. **GitHub** retrieves public issues on request. Importing creates a local task with a source link. It never updates GitHub.
 
-Open Next up to see unfinished work by date and dependency. Use Select to complete, move, assign, reschedule or delete multiple tasks. Studio keeps up to 50 task and section changes per project for undo and redo during this session. A reload or a project update from another tab clears that history.
+Open Settings to rename a project, set a target date, edit the roster, change display preferences or export a Planner JSON file. Importing creates a separate copy. Exported project files include saved links. Share links omit connections and bookmarks. Both include task details, names, notes, documents and drawings. Neither includes local file bytes or reference images.
 
-Paste a checklist into a section to create one task per line. Shift+Enter adds another line before submitting. To keep meeting notes intact, highlight lines in Notes and choose a destination section from the menu below the note.
+Press N for a task, / or Cmd/Ctrl+K to search, and Cmd/Ctrl+Enter to save a task edit. Enter submits a section checklist. Shift+Enter adds another line. Select handles bulk edits. Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo or redo up to 50 recent plan changes in the current session. Reloading or receiving an update from a different tab clears history. Sketch undo is separate.
 
-Run `npm run test:studio` and `npm run test:productivity` with Chrome for Studio desktop and mobile checks.
+Run `npm run test:studio`, `npm run test:productivity` and `npm run test:panels` for desktop and phone checks. The GitHub import test uses a fixture, so the test does not depend on a live repository.

@@ -41,8 +41,8 @@ async function run(width) {
   await click(title("Undo plan change"));
   assert.equal(await note.inputValue(), "Sync music\nFix ending");
   assert.equal(await story.locator(".workrow").count(), 5);
-  await click(title("Next up"));
-  await page.getByLabel("Filter next tasks by person").selectOption("Maya");
+  await click(title("Customize panels"));
+  await click(l(".choicegrid button").filter({ hasText: /^Board/ }));
   await click(title("Finish Build the platform scene"));
   if (width < 800) await click(l(".plantab"));
   await title("Reopen Build the platform scene").waitFor();

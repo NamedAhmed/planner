@@ -1,4 +1,5 @@
 import { chromium } from "playwright-core";
+import { stat } from "node:fs/promises";
 import assert from "node:assert/strict";
 const base = process.env.PLANNER_URL || "http://localhost:3017";
 const b = await chromium.launch({ channel: "chrome" });
@@ -44,8 +45,8 @@ async function run(width) {
   else {
     const split = title("Resize project and panels");
     const before = await l(".workplan").boundingBox();
-    await split.press("ArrowLeft");
-    assert.ok((await l(".workplan").boundingBox()).width < before.width);
+    await split.press("ArrowUp");
+    assert.ok((await l(".workplan").boundingBox()).height < before.height);
     await click(title("Expand Whiteboard"));
     await click(title("Restore Whiteboard"));
   }
@@ -64,11 +65,33 @@ async function run(width) {
   await click(title("Redo stroke"));
   await l(".sketchpad input[type=file]").setInputFiles("public/dawn-ridge.jpg");
   await area.locator("image").waitFor();
+  await click(title("Text label"));
+  await area.click({ position: { x: rect.width / 2, y: rect.height / 2 } });
+  await page.getByLabel("Whiteboard label").fill("Meeting point");
+  await click(title("Save label"));
+  await text("Meeting point").waitFor();
+  await click(title("Erase object"));
+  await click(text("Meeting point"));
+  assert.equal(await text("Meeting point").count(), 0);
+  await click(title("Undo stroke"));
+  await text("Meeting point").waitFor();
+  const pending = page.waitForEvent("download");
+  await click(title("Download whiteboard"));
+  const exported = await pending;
+  assert.match(exported.suggestedFilename(), /whiteboard.png$/);
+  assert.ok((await stat(await exported.path())).size > 50000);
   if (width < 800) await click(title("Notes"));
   await click(title("New note"));
   await l('[placeholder="Note title"]').fill("Decisions");
   await click(title("Create note"));
   await l('[aria-label="Project notes"]').fill("Try a night train");
+  await click(title("Note actions"));
+  await click(title("Rename note"));
+  await page.getByLabel("Note title").fill("Station decisions");
+  await click(title("Save note name"));
+  await click(title("Preview Markdown"));
+  await l(".noteread").getByText("Try a night train").waitFor();
+  await click(title("Edit note"));
   await page.reload();
   if (width < 800) await click(title("Notes"));
   assert.equal(
@@ -81,7 +104,7 @@ async function run(width) {
   await click(
     title("New project")
       .filter({ visible: true })
-      .or(l(".veil .primary"))
+      .or(l(".studiosheet .primary"))
       .first(),
   );
   await l("[name=name]").fill("Prototype");

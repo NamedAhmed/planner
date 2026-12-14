@@ -22,34 +22,6 @@ export function moveSection(p, name, newName) {
   return { sections, tasks };
 }
 
-// Only open direct prerequisites block a task. Dates affect ordering, not eligibility.
-export function nextWork(tasks, today, owner = "") {
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const result = { overdue: [], today: [], ready: [], waiting: [] };
-  for (const task of tasks) {
-    if (task.status === 2 || (owner && owner !== task.who)) continue;
-    const dependency = byId.get(task.after);
-    const blocked = dependency && dependency.status !== 2;
-    const key = blocked
-      ? "waiting"
-      : task.end && task.end < today
-        ? "overdue"
-        : task.end === today
-          ? "today"
-          : "ready";
-    result[key].push({ task, dependency: blocked ? dependency : null });
-  }
-  const priority = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
-  for (const rows of Object.values(result)) {
-    rows.sort(
-      ({ task: a }, { task: b }) =>
-        (a.end || "z").localeCompare(b.end || "z") ||
-        (priority[a.priority] ?? 4) - (priority[b.priority] ?? 4) ||
-        b.status - a.status,
-    );
-  }
-  return result;
-}
 export function reorderTask(p, id, section, before) {
   const task = p.tasks.find((t) => t.id === id);
   if (!task || before === id) return null;

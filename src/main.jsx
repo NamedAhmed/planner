@@ -37,6 +37,7 @@ import {
 } from "./plan";
 import { Board, Issues, Picker } from "./Workspaces";
 import Studio from "./Studio";
+import { importProject, projectLink, exportProject } from "./transfer";
 const Vault = React.lazy(() => import("./Vault"));
 const Pages = React.lazy(() => import("./Pages"));
 const activeKey = "planner-v1",
@@ -66,15 +67,7 @@ function init() {
   if (location.hash.startsWith("#copy=")) {
     try {
       const p = JSON.parse(decodeURIComponent(location.hash.slice(6)));
-      if (
-        typeof p.name === "string" &&
-        Array.isArray(p.tasks) &&
-        p.views?.length &&
-        p.views.every((v) => views.includes(v)) &&
-        Array.isArray(p.people) &&
-        Array.isArray(p.lines)
-      )
-        return [{ ...p, id: uid() }, ...saved];
+      return [importProject(p, true), ...saved];
     } catch {}
   }
   if (!saved.length) return samples();
@@ -134,16 +127,20 @@ function App() {
     [draft, edit] = state({}),
     [q, query] = state(""),
     [msg, say] = state(""),
+    [unsaved, markUnsaved] = state(false),
     [files, upload] = state({}),
     [accent, color] = state(localStorage.accent || "#5eb8ff");
-  const p = projects.find((a) => a.id === projectID) || projects[0];
+  const p =
+    projects.find((a) => a.id === projectID && !a.archived) ||
+    projects.find((a) => !a.archived) ||
+    projects[0];
   const historyByProject = useRef(new Map());
   const stack = historyByProject.current.get(p.id) || { past: [], future: [] };
   function apply(obj) {
     set((arr) => arr.map((a) => (a.id === p.id ? { ...a, ...obj } : a)));
   }
   function snapshot() {
-    return { tasks: p.tasks, sections: p.sections };
+    return { tasks: p.tasks, sections: p.sections, people: p.people };
   }
   function undoPlan(redo = false) {
     const from = redo ? stack.future : stack.past,
@@ -154,7 +151,9 @@ function App() {
     say(redo ? "Redone" : "Undone");
   }
   const patch = (obj) => {
-      if (obj.tasks || obj.sections) {
+      if (obj.tasks && obj.notes) {
+        historyByProject.current.delete(p.id);
+      } else if (obj.tasks || obj.sections || obj.people) {
         if (mode === "studio") {
           stack.past.push(snapshot());
           if (stack.past.length > 50) stack.past.shift();
@@ -169,17 +168,27 @@ function App() {
   useEffect(() => {
     try {
       localStorage.setItem(activeKey, JSON.stringify(projects));
-      localStorage.plannerProject = p.id;
+      markUnsaved(false);
       if (location.hash.startsWith("#copy="))
         history.replaceState(null, "", location.pathname + location.search);
     } catch {
-      say("Storage full. Changes are only in this tab.");
+      markUnsaved(true);
     }
-  }, [projects, p.id]);
+  }, [projects]);
+  useEffect(() => {
+    try {
+      localStorage.plannerProject = p.id;
+    } catch {}
+  }, [p.id]);
   useEffect(() => {
     if (!location.search) history.replaceState(null, "", "?layout=" + mode);
     const sync = (e) => {
-      if (e.key === activeKey && e.newValue) {
+      if (
+        e.key === activeKey &&
+        e.newValue &&
+        e.newValue === localStorage.getItem(activeKey) &&
+        !unsaved
+      ) {
         historyByProject.current.clear();
         set(JSON.parse(e.newValue));
       }
@@ -191,7 +200,11 @@ function App() {
     };
     function keys(e) {
       if (e.key === "Escape") close();
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector('[role="dialog"]')
+      ) {
         e.preventDefault();
         show("Search");
       }
@@ -204,7 +217,7 @@ function App() {
       window.removeEventListener("popstate", pop);
       window.removeEventListener("keydown", keys);
     };
-  }, []);
+  }, [unsaved]);
   useEffect(() => {
     if (msg) {
       const timer = setTimeout(() => say(""), 3500);
@@ -215,6 +228,17 @@ function App() {
     select(id);
     query("");
     close();
+  }
+  function addProject(a) {
+    const next = [...projects, a];
+    try {
+      localStorage.setItem(activeKey, JSON.stringify(next));
+    } catch {
+      say("Free up browser storage before adding a project.");
+      return;
+    }
+    set(next);
+    go(a.id);
   }
   function switchLayout(v) {
     localStorage.layout = v;
@@ -291,7 +315,7 @@ function App() {
   const classic = modes.indexOf(mode) < 3;
   const Layout = layouts[modes.indexOf(mode)];
   const tasks = p.tasks.filter((t) =>
-    [t.title, t.tag, t.who, t.description]
+    [t.title, t.tag, t.who, t.description, t.priority]
       .join(" ")
       .toLowerCase()
       .includes(q.toLowerCase()),
@@ -352,7 +376,7 @@ function App() {
           </div>
         </header>
       )}
-      {q && (
+      {q && mode !== "studio" && (
         <div className="filter">
           <button onClick={() => query("")}>
             {tasks.length} results for “{q}” <X />
@@ -372,7 +396,16 @@ function App() {
               say,
               show,
               create,
-              projects,
+              projects: projects
+                .filter((a) => !a.archived || a.id === p.id)
+                .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)),
+              allProjects: projects,
+              setProjects: set,
+              addProject,
+              draft,
+              edit,
+              accent,
+              color,
               go,
               modal,
               mode,
@@ -399,7 +432,7 @@ function App() {
           </button>
         </section>
       )}
-      {modal && (
+      {modal && (mode !== "studio" || !p.views.includes("Board")) && (
         <div
           className="veil"
           onMouseDown={(e) => e.target === e.currentTarget && close()}
@@ -413,8 +446,8 @@ function App() {
               if (modal === "New project") {
                 const a = newProject(data.name.trim());
                 if (!a.name) return;
-                set([...projects, a]);
-                go(a.id);
+                addProject(a);
+                return;
               } else if (modal === "Paste tasks") {
                 create(data.batch);
                 return;
@@ -803,12 +836,7 @@ function App() {
                   className="primary"
                   type="button"
                   onClick={async () => {
-                    let url =
-                      location.origin +
-                      "/?layout=" +
-                      mode +
-                      "#copy=" +
-                      encodeURIComponent(JSON.stringify({ ...p, links: {} }));
+                    let url = projectLink(p, mode);
                     try {
                       await navigator.clipboard.writeText(url);
                       say("Project link copied");
@@ -834,7 +862,17 @@ function App() {
           </form>
         </div>
       )}
-      {msg && <div className="toast">{msg}</div>}
+      {unsaved && (
+        <div className="savelimit" role="alert">
+          Browser storage full. Recent changes are only in this tab.
+          <button onClick={() => exportProject(p)}>Download project</button>
+        </div>
+      )}
+      {msg && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
     </div>
   );
 }

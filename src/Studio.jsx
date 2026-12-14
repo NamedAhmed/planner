@@ -7,28 +7,19 @@ import {
   Plus,
   X,
   Ellipsis,
-  Settings2,
-  FolderOpen,
-  Layers,
   Search,
-  PanelsTopLeft,
   Share2,
-  Gamepad2,
-  GraduationCap,
-  Globe,
   Maximize2,
   Minimize2,
-  ListTodo,
   Undo2,
   Redo2,
   LockKeyhole,
-  NotebookPen,
-  PencilRuler,
   ListChecks,
+  Flag,
   ArrowDown,
   ArrowUp,
 } from "lucide-react";
-import { Picker } from "./Workspaces";
+
 import {
   progress,
   sectionsOf,
@@ -37,80 +28,22 @@ import {
   moveSection,
   reorderTask,
 } from "./studioModel";
-import { NextUp, Selection } from "./PlanTools";
-import { uid, pretty, day } from "./plan";
-import Sketch from "./Sketch";
+import { Selection } from "./PlanTools";
+import { stages, pretty, day } from "./plan";
+
 import "./studio.css";
 
-const tools = {
-  sketch: ["Whiteboard", PencilRuler],
-  notes: ["Notes", NotebookPen],
-  next: ["Next up", ListTodo],
-};
-const order = Object.keys(tools);
-const colors = ["#88c9ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
-function projectIcon(name) {
-  return /night shift|game/i.test(name)
-    ? Gamepad2
-    : /physics|school|presentation/i.test(name)
-      ? GraduationCap
-      : /portfolio|site/i.test(name)
-        ? Globe
-        : FolderOpen;
-}
-function Rail({
-  p,
-  projects,
-  go,
-  show,
-  expanded,
-  setExpanded,
-  mode,
-  switchLayout,
-  children,
-}) {
-  return (
-    <aside className={"projectrail glass " + (expanded ? "expanded" : "")}>
-      <button
-        className="brand"
-        title={expanded ? "Collapse projects" : "Expand projects"}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <Layers />
-        {expanded && "Projects"}
-      </button>
-      <div className="railitems">
-        {projects.map((a, i) => {
-          let Icon = projectIcon(a.name);
-          return (
-            <button
-              title={a.name}
-              key={a.id}
-              aria-current={a.id === p.id}
-              onClick={() => go(a.id)}
-              style={{ "--tint": colors[i % colors.length] }}
-            >
-              <Icon />
-              {expanded && <span>{a.name}</span>}
-            </button>
-          );
-        })}
-        <button title="New project" onClick={() => show("New project")}>
-          <Plus />
-          {expanded && "New project"}
-        </button>
-      </div>
-      {children}
-      <div className="railbottom">
-        <Picker mode={mode} switchLayout={switchLayout} />
-        <button title="Project settings" onClick={() => show("Workspace")}>
-          <Settings2 />
-          {expanded && "Settings"}
-        </button>
-      </div>
-    </aside>
-  );
-}
+import {
+  Meter,
+  Rail,
+  Controls,
+  ToolWindow,
+  PanelChoice,
+  getPrefs,
+  colors,
+} from "./StudioShell";
+import StudioDialogs from "./StudioDialogs";
+import "./desk.css";
 function Section({
   name,
   rows,
@@ -121,7 +54,7 @@ function Section({
   open,
   patch,
   hide,
-  query,
+  filtering,
   say,
   closed,
   fold,
@@ -129,6 +62,7 @@ function Section({
   pick,
   selection,
 }) {
+  const [stepsFor, expand] = useState("");
   const [adding, add] = useState(false),
     [editing, edit] = useState(false),
     [menu, more] = useState(false);
@@ -200,6 +134,7 @@ function Section({
             <button
               className="partname"
               aria-expanded={!closed}
+              disabled={filtering}
               onClick={() => fold(!closed)}
             >
               {closed ? <ChevronRight /> : <ChevronDown />}
@@ -267,64 +202,114 @@ function Section({
               p.tasks.find((a) => a.id === t.after && a.status !== 2);
             const marked = selected.includes(t.id);
             return (
-              <div
-                key={t.id}
-                className={
-                  "workrow " +
-                  (t.status === 2 ? "complete" : "") +
-                  (marked ? " chosen" : "")
-                }
-                onDrop={(e) => drop(e, t.id)}
-                draggable={!selection}
-                onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
-              >
-                <button
+              <React.Fragment key={t.id}>
+                <div
                   className={
-                    selection ? "mark multick" : "mark state" + t.status
+                    "workrow " +
+                    (t.status === 2 ? "complete" : "") +
+                    (marked ? " chosen" : "")
                   }
-                  title={
-                    selection
-                      ? "Select " + t.title
-                      : (t.status === 2 ? "Reopen " : "Complete ") + t.title
+                  onDrop={(e) => drop(e, t.id)}
+                  draggable={!selection}
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData("text/plain", t.id)
                   }
-                  aria-pressed={selection ? marked : t.status === 2}
-                  onClick={() => (selection ? pick(t.id) : save(toggleTask(t)))}
                 >
-                  {(selection ? marked : t.status === 2) && <Check />}
-                </button>
-                <button
-                  className="worktitle"
-                  onClick={() => (selection ? pick(t.id) : open(t))}
-                >
-                  <span>{t.title}</span>
-                  {dependency && (
-                    <span
+                  <button
+                    className={
+                      selection ? "mark multick" : "mark state" + t.status
+                    }
+                    title={
+                      selection
+                        ? "Select " + t.title
+                        : (t.status === 2 ? "Reopen " : "Complete ") + t.title
+                    }
+                    aria-pressed={selection ? marked : t.status === 2}
+                    onClick={() =>
+                      selection ? pick(t.id) : save(toggleTask(t))
+                    }
+                  >
+                    {(selection ? marked : t.status === 2) && <Check />}
+                  </button>
+                  <button
+                    className="worktitle"
+                    onClick={() => (selection ? pick(t.id) : open(t))}
+                  >
+                    <span>
+                      {t.status !== 2 &&
+                        ["High", "Urgent"].includes(t.priority) && (
+                          <Flag
+                            className={"prio " + t.priority}
+                            aria-label={t.priority}
+                          />
+                        )}
+                      {t.title}
+                    </span>
+                    {t.end && t.status !== 2 && (
+                      <small
+                        className={"duedate " + (t.end < day() ? "late" : "")}
+                      >
+                        {t.end === day() ? "Today" : pretty(t.end)}
+                      </small>
+                    )}
+                    {t.who && (
+                      <b
+                        title={t.who}
+                        style={{
+                          "--tint":
+                            colors[
+                              Math.max(0, p.people.indexOf(t.who)) %
+                                colors.length
+                            ],
+                        }}
+                      >
+                        {t.who[0].toUpperCase()}
+                      </b>
+                    )}
+                  </button>
+                  {!selection && dependency && (
+                    <button
                       className="locked"
-                      title={"Waiting on " + dependency.title}
+                      title={"Open prerequisite " + dependency.title}
+                      onClick={() => open(dependency)}
                     >
                       <LockKeyhole />
-                    </span>
+                    </button>
                   )}
-                  {t.end && t.status !== 2 && (
-                    <small className={t.end < day() ? "late" : ""}>
-                      {t.end === day() ? "Today" : pretty(t.end)}
-                    </small>
-                  )}
-                  {t.who && (
-                    <b
-                      title={t.who}
-                      style={{
-                        "--tint":
-                          colors[
-                            Math.max(0, p.people.indexOf(t.who)) % colors.length
-                          ],
-                      }}
+                  {!selection && t.steps?.length > 0 && (
+                    <button
+                      className="stepbadge"
+                      aria-expanded={stepsFor === t.id}
+                      title={"Steps for " + t.title}
+                      onClick={() => expand(stepsFor === t.id ? "" : t.id)}
                     >
-                      {t.who[0].toUpperCase()}
-                    </b>
+                      <ListChecks />
+                      {t.steps.filter((s) => s.done).length}/{t.steps.length}
+                    </button>
                   )}
-                </button>
-              </div>
+                </div>
+                {!selection && t.steps?.length > 0 && stepsFor === t.id && (
+                  <div className="nestedsteps">
+                    {t.steps.map((s) => (
+                      <label key={s.id}>
+                        <input
+                          type="checkbox"
+                          checked={!!s.done}
+                          onChange={() =>
+                            save({
+                              ...t,
+                              steps: t.steps.map((a) =>
+                                a === s ? { ...a, done: !a.done } : a,
+                              ),
+                            })
+                          }
+                        />
+                        <span>{s.title}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </React.Fragment>
             );
           })}
           {!selection && (adding || !total) && (
@@ -383,12 +368,28 @@ function Section({
   );
 }
 function Plan(props) {
-  const { p, tasks, patch, show, open, say, q, query } = props;
+  const { p, patch, show, open, say, q, query, zoom, focus } = props;
+  const [filter, choose] = useState(null);
+  const previousCount = useRef(p.tasks.length);
+  useEffect(() => {
+    if (p.tasks.length > previousCount.current) choose(null);
+    previousCount.current = p.tasks.length;
+  }, [p.tasks.length]);
+  const tasks = props.tasks.filter(
+    (t) =>
+      filter === null ||
+      (filter === "open" ? t.status !== 2 : t.status === filter),
+  );
+  const filtering = !!q || filter !== null;
+  useEffect(() => {
+    if (q) choose(null);
+  }, [q]);
+
   const { prefs, update, undoPlan, canUndo, canRedo, modal } = props;
   const [adding, add] = useState(false),
     [selection, select] = useState(false),
     [selected, mark] = useState([]);
-  const hide = prefs.hide || false,
+  const hide = !filtering && !!prefs.hide,
     folded = prefs.folded || [];
   function finish() {
     select(false);
@@ -403,12 +404,24 @@ function Plan(props) {
     function handle(e) {
       if (
         modal ||
+        props.picking ||
+        e.target.closest(".sketchpad") ||
         e.target.closest("input,textarea,select,[contenteditable=true]")
       )
         return;
       if (e.key === "Escape") {
         finish();
         return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat) {
+        if (e.key.toLowerCase() === "n") {
+          e.preventDefault();
+          open(null);
+        }
+        if (e.key === "/") {
+          e.preventDefault();
+          show("Search");
+        }
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -419,14 +432,15 @@ function Plan(props) {
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
-  const { done, total, percent } = progress(p.tasks),
-    sections = sectionsOf(p),
+  const sections = sectionsOf(p),
     visible = new Set(tasks.map((t) => t.id));
   const collapsed =
     sections.length > 0 && sections.every((n) => folded.includes(n));
   const selectable = tasks
     .filter(
-      (t) => q || (!folded.includes(sectionOf(t)) && (!hide || t.status !== 2)),
+      (t) =>
+        filtering ||
+        (!folded.includes(sectionOf(t)) && (!hide || t.status !== 2)),
     )
     .map((t) => t.id);
   const allSelected =
@@ -453,10 +467,19 @@ function Plan(props) {
     <section className="planpane glass">
       <div className="planhead">
         <div className="scaption">
-          <button title="Switch project" onClick={() => show("Projects")}>
-            <FolderOpen />
-            Projects <ChevronRight />
+          <button
+            title="Switch project"
+            className="projectname"
+            onClick={() => show("Projects")}
+          >
+            <h1>{p.name}</h1>
+            <ChevronDown />
           </button>
+          {p.deadline && (
+            <button className="targetdate" onClick={() => show("Workspace")}>
+              Due {pretty(p.deadline)}
+            </button>
+          )}
           <div className="spacer" />
           <button
             title="Undo plan change"
@@ -484,267 +507,211 @@ function Plan(props) {
           <button title="Project tools" onClick={() => show("Tools")}>
             <Ellipsis />
           </button>
-          <button title="Share" onClick={() => show("Share")}>
+          <button
+            title="Share"
+            className="sharebutton"
+            onClick={() => show("Share")}
+          >
             <Share2 />
-            Share
-          </button>
-        </div>
-        <div className="projecttitle">
-          <h1>{p.name}</h1>
-          <strong aria-live="polite">{percent}%</strong>
-        </div>
-        <div className="mastertrack">
-          <div style={{ width: percent + "%" }} />
-        </div>
-        <div className="planstats">
-          <span>
-            {done} of {total} tasks done
-          </span>
-          <div className="spacer" />
-          <button
-            aria-pressed={selection}
-            onClick={() => (selection ? finish() : select(true))}
-          >
-            {selection ? "Cancel" : "Select"}
+            <span>Share</span>
           </button>
           <button
-            aria-pressed={hide}
-            onClick={() => {
-              finish();
-              update({ hide: !hide });
-            }}
+            className="enlarge"
+            title={zoom === "plan" ? "Restore plan" : "Expand plan"}
+            onClick={() => focus(zoom ? "" : "plan")}
           >
-            {hide ? "Show done" : "Hide done"}
-          </button>
-          <button
-            title={collapsed ? "Expand all" : "Collapse all"}
-            onClick={() => update({ folded: collapsed ? [] : sections })}
-          >
-            {collapsed ? <ChevronDown /> : <ChevronUp />}
+            {zoom ? <Minimize2 /> : <Maximize2 />}
           </button>
         </div>
       </div>
-      {selection && (
-        <Selection
-          {...{ p, patch, say, finish, allSelected }}
-          ids={selected.filter((id) => selectable.includes(id))}
-          chooseAll={() => mark(allSelected ? [] : selectable)}
+      <div className="plancore">
+        <Meter
+          p={p}
+          filter={filter}
+          choose={(v) => {
+            finish();
+            query("");
+            choose(v);
+            parts.current.scrollTop = 0;
+          }}
         />
-      )}
-      <div className="parts" ref={parts}>
-        {q && !tasks.length && <p>No tasks match your search.</p>}
-        {sections.map((name) => {
-          const rows = p.tasks.filter((t) => sectionOf(t) === name);
-          if (q && !rows.some((t) => visible.has(t.id))) return null;
-          return (
-            <Section
-              key={name}
-              {...props}
-              {...{
-                name,
-                rows,
-                visible,
-                hide: hide && !q,
-                selected,
-                pick,
-                selection,
-              }}
-              closed={!q && folded.includes(name)}
-              fold={(v) =>
-                update({
-                  folded: v
-                    ? [...folded, name]
-                    : folded.filter((a) => a !== name),
-                })
-              }
-            />
-          );
-        })}
-        {!sections.length && (
-          <div className="starter">
-            <h2>What are the parts of this project?</h2>
-            <p>Start with one section, or use a starting set.</p>
-            <div>
-              {Object.entries({
-                App: [
-                  "Research",
-                  "Prototype",
-                  "Design",
-                  "Development",
-                  "Testing",
-                  "Release",
-                ],
-                Game: [
-                  "Concept",
-                  "Art",
-                  "Gameplay",
-                  "Sound",
-                  "Playtesting",
-                  "Polish",
-                ],
-                School: [
-                  "Research",
-                  "Outline",
-                  "First draft",
-                  "Review",
-                  "Presentation",
-                ],
-              }).map(([label, names]) => (
-                <button
-                  key={label}
-                  title={names.join(", ")}
-                  onClick={() => patch({ sections: names })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {adding ? (
-          <form
-            className="inline newpart"
-            onSubmit={(e) => {
-              e.preventDefault();
-              insert(e.target.elements.section.value);
-            }}
-          >
-            <input
-              name="section"
-              autoFocus
-              placeholder="Section name"
-              onKeyDown={(e) => {
-                if (e.key === "Escape") add(false);
-              }}
-            />
-            <button>Add section</button>
+        <div className="taskzone">
+          <div className="planstats">
+            {filtering ? (
+              <button
+                className="clearfilter"
+                onClick={() => {
+                  query("");
+                  choose(null);
+                  finish();
+                }}
+              >
+                {tasks.length} ·{" "}
+                {q || (filter === "open" ? "Open" : stages[filter])}
+                <X />
+              </button>
+            ) : (
+              <span>
+                {sections.length}{" "}
+                {sections.length === 1 ? "section" : "sections"}
+              </span>
+            )}
+            <div className="spacer" />
             <button
-              type="button"
-              title="Cancel section"
-              onClick={() => add(false)}
+              aria-pressed={selection}
+              onClick={() => (selection ? finish() : select(true))}
             >
-              <X />
+              {selection ? "Cancel" : "Select"}
             </button>
-          </form>
-        ) : (
-          <button className="newpart" onClick={() => add(true)}>
-            <Plus />
-            Add section
-          </button>
-        )}
+            {!filtering && (
+              <>
+                <button
+                  aria-pressed={hide}
+                  onClick={() => {
+                    finish();
+                    update({ hide: !hide });
+                  }}
+                >
+                  {hide ? "Show done" : "Hide done"}
+                </button>
+                <button
+                  title={collapsed ? "Expand all" : "Collapse all"}
+                  onClick={() => update({ folded: collapsed ? [] : sections })}
+                >
+                  {collapsed ? <ChevronDown /> : <ChevronUp />}
+                </button>
+              </>
+            )}
+            <button
+              className="newsection"
+              onClick={() => {
+                add(true);
+                finish();
+              }}
+            >
+              <Plus />
+              Add section
+            </button>
+          </div>
+          {adding && (
+            <form
+              className="inline newpart"
+              onSubmit={(e) => {
+                e.preventDefault();
+                insert(e.target.elements.section.value);
+                choose(null);
+                requestAnimationFrame(() =>
+                  parts.current?.lastElementChild?.scrollIntoView({
+                    block: "nearest",
+                  }),
+                );
+              }}
+            >
+              <input
+                name="section"
+                aria-label="Section name"
+                autoFocus
+                placeholder="Section name"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") add(false);
+                }}
+              />
+              <button>Add section</button>
+              <button
+                type="button"
+                title="Cancel section"
+                onClick={() => add(false)}
+              >
+                <X />
+              </button>
+            </form>
+          )}
+          {selection && (
+            <Selection
+              {...{ p, patch, say, finish, allSelected }}
+              ids={selected.filter((id) => selectable.includes(id))}
+              chooseAll={() => mark(allSelected ? [] : selectable)}
+            />
+          )}
+          <div
+            className={"parts" + (prefs.list ? " listparts" : "")}
+            ref={parts}
+          >
+            {filtering && !tasks.length && <p>No tasks match this filter.</p>}
+            {sections.map((name) => {
+              const rows = p.tasks.filter((t) => sectionOf(t) === name);
+              if (filtering && !rows.some((t) => visible.has(t.id)))
+                return null;
+              return (
+                <Section
+                  key={name}
+                  {...props}
+                  {...{
+                    name,
+                    rows,
+                    visible,
+                    hide,
+                    filtering,
+                    selected,
+                    pick,
+                    selection,
+                  }}
+                  closed={!filtering && folded.includes(name)}
+                  fold={(v) =>
+                    update({
+                      folded: v
+                        ? [...folded, name]
+                        : folded.filter((a) => a !== name),
+                    })
+                  }
+                />
+              );
+            })}
+            {!sections.length && (
+              <div className="starter">
+                <h2>What are the parts of this project?</h2>
+                <p>Start with one section, or use a starting set.</p>
+                <div>
+                  {Object.entries({
+                    App: [
+                      "Research",
+                      "Prototype",
+                      "Design",
+                      "Development",
+                      "Testing",
+                      "Release",
+                    ],
+                    Game: [
+                      "Concept",
+                      "Art",
+                      "Gameplay",
+                      "Sound",
+                      "Playtesting",
+                      "Polish",
+                    ],
+                    School: [
+                      "Research",
+                      "Outline",
+                      "First draft",
+                      "Review",
+                      "Presentation",
+                    ],
+                  }).map(([label, names]) => (
+                    <button
+                      key={label}
+                      title={names.join(", ")}
+                      onClick={() => patch({ sections: names })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </section>
-  );
-}
-function Notes({ p, patch, create }) {
-  const [excerpt, highlight] = useState("");
-  const [id, select] = useState(
-      () => localStorage.getItem("studio-note-" + p.id) || "brief",
-    ),
-    [creating, start] = useState(false);
-  const editor = useRef(null);
-  useEffect(() => {
-    const t = editor.current;
-    const capture = () =>
-      highlight(t.value.slice(t.selectionStart, t.selectionEnd).trim());
-    t.addEventListener("select", capture);
-    t.addEventListener("selectionchange", capture);
-    return () => {
-      t.removeEventListener("select", capture);
-      t.removeEventListener("selectionchange", capture);
-    };
-  }, [id]);
-
-  useEffect(() => {
-    highlight("");
-    localStorage.setItem("studio-note-" + p.id, id);
-  }, [p.id, id]);
-  const notes = p.notes || [],
-    current = notes.find((n) => n.id === id);
-  return (
-    <div className="pad">
-      <div className="notechoose">
-        {creating ? (
-          <form
-            className="inline"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const title = e.target.elements.title.value.trim();
-              if (!title) return;
-              const n = { id: uid(), title, text: "" };
-              patch({ notes: [...notes, n] });
-              select(n.id);
-              start(false);
-            }}
-          >
-            <input placeholder="Note title" name="title" autoFocus />
-            <button title="Create note">
-              <Check />
-            </button>
-            <button
-              type="button"
-              title="Cancel note"
-              onClick={() => start(false)}
-            >
-              <X />
-            </button>
-          </form>
-        ) : (
-          <>
-            <select
-              aria-label="Choose note"
-              value={current?.id || "brief"}
-              onChange={(e) => select(e.target.value)}
-            >
-              <option value="brief">Project brief</option>
-              {notes.map((n) => (
-                <option value={n.id} key={n.id}>
-                  {n.title}
-                </option>
-              ))}
-            </select>
-            <button title="New note" onClick={() => start(true)}>
-              <Plus />
-            </button>
-          </>
-        )}
-      </div>
-      <textarea
-        key={id}
-        aria-label="Project notes"
-        ref={editor}
-        placeholder="Jot down an idea…"
-        value={current ? current.text : p.brief}
-        onChange={(e) =>
-          patch(
-            current
-              ? {
-                  notes: notes.map((n) =>
-                    n.id === id ? { ...n, text: e.target.value } : n,
-                  ),
-                }
-              : { brief: e.target.value },
-          )
-        }
-      />
-      {excerpt && !creating && (
-        <select
-          className="fromnote"
-          aria-label="Add selected lines as tasks"
-          value=""
-          onChange={(e) => {
-            if (create(excerpt, { tag: e.target.value })) highlight("");
-          }}
-        >
-          <option value="" disabled>
-            Add selected lines as tasks in…
-          </option>
-          {(sectionsOf(p).length ? sectionsOf(p) : ["General"]).map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      )}
-    </div>
   );
 }
 function Split({ vertical = false, onChange, initial, reset, label }) {
@@ -790,127 +757,72 @@ function Split({ vertical = false, onChange, initial, reset, label }) {
     </div>
   );
 }
-function getPrefs(id) {
-  try {
-    const prefs = JSON.parse(localStorage.getItem("studio-" + id)) || {};
-    if (Array.isArray(prefs.panels))
-      prefs.panels = prefs.panels.filter((v) => order.includes(v));
-    return prefs;
-  } catch {
-    return {};
-  }
-}
 export default function Studio(props) {
-  const { p, show } = props;
+  const { p, show, modal } = props;
   const [prefs, change] = useState(() => getPrefs(p.id)),
     [zoom, focus] = useState(""),
     [mobile, tab] = useState("plan"),
-    [picker, customise] = useState(false);
-  const {
-    expanded = false,
-    width = 55,
-    height = 54,
-    panels = ["sketch", "notes"],
-    rail = true,
-  } = prefs;
-
+    [side, pick] = useState(null);
+  const { expanded = false, split = 50, top = 52, slots, rail = true } = prefs;
   function update(obj) {
-    change((prev) => {
-      const value = { ...prev, ...obj };
-      try {
-        localStorage.setItem("studio-" + p.id, JSON.stringify(value));
-      } catch {}
-      return value;
-    });
+    const next = { ...prefs, ...obj };
+    change(next);
+    try {
+      localStorage.setItem("studio-" + p.id, JSON.stringify(next));
+    } catch {
+      props.say("Couldn’t save layout on this device.");
+    }
   }
-  function flip(v) {
-    const next = panels.includes(v)
-      ? panels.filter((i) => i !== v)
-      : [...panels, v];
-    update({ panels: next });
-    if (mobile === v) tab("plan");
-  }
-  function size(key, n) {
-    update({
-      [key]: Math.min(
-        key === "width" ? 70 : 74,
-        Math.max(key === "width" ? 36 : 26, n),
-      ),
-    });
+  function setSlots(next, v, layout = {}) {
+    update({ ...layout, slots: next });
+    focus("");
+    if (v) tab(v);
+    else if (!next.includes(mobile)) tab("plan");
   }
   useEffect(() => {
     const escape = (e) => {
-      if (e.key === "Escape") {
-        focus("");
-        customise(false);
+      if (e.key === "Escape" && !modal) {
+        if (side !== null) pick(null);
+        else focus("");
       }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
+  }, [modal, side]);
+  useEffect(() => {
+    const narrow = matchMedia("(max-width: 800px)");
+    const adapt = () => {
+      if (narrow.matches) focus("");
+    };
+    narrow.addEventListener("change", adapt);
+    return () => narrow.removeEventListener("change", adapt);
   }, []);
-  const ordered = order.filter((v) => panels.includes(v));
-  const controls = (
-    <div className="panelstrip">
-      <button
-        className="mobileprojects"
-        title="Projects"
-        onClick={() => show("Projects")}
-      >
-        <Layers />
-      </button>
-      <button
-        className="plantab"
-        aria-pressed={mobile === "plan"}
-        onClick={() => tab("plan")}
-      >
-        <ListChecks />
-        Plan
-      </button>
-      {order.map((v) => {
-        let [name, Icon] = tools[v];
-        return (
-          <button
-            title={name}
-            key={v}
-            aria-pressed={panels.includes(v)}
-            className={mobile === v ? "now" : ""}
-            onClick={() => {
-              if (matchMedia("(max-width: 800px)").matches) {
-                if (!panels.includes(v)) flip(v);
-                tab(v);
-              } else flip(v);
-            }}
-          >
-            <Icon />
-            <span>{name}</span>
-          </button>
-        );
-      })}
-      <button
-        title="Customize panels"
-        aria-pressed={picker}
-        onClick={() => customise(!picker)}
-      >
-        <PanelsTopLeft />
-      </button>
-    </div>
-  );
+  const controls = <Controls {...{ show, slots, tab, mobile, pick }} />;
+  const custom = { ...props, prefs, update };
   return (
     <main
-      className={
-        "studio " +
-        (rail ? "" : "norail ") +
-        (zoom ? "zoomed " : "") +
-        (panels.length ? "" : "solo")
-      }
-      style={{ "--planwidth": width + "%", "--sketchheight": height + "%" }}
+      className={[
+        "studio",
+        rail ? "" : "norail",
+        zoom ? "zoomed" : "",
+        slots.length ? "" : "solo",
+        prefs.compact ? "compact" : "",
+        prefs.owners === false ? "noowners" : "",
+        prefs.dates === false ? "nodates" : "",
+      ].join(" ")}
       data-tab={mobile}
+      style={{
+        "--split": split + "%",
+        "--top": top + "%",
+        "--accent": p.tint || props.accent,
+        "--glass": (prefs.shade ?? 50) / 100,
+      }}
     >
       {rail ? (
         <Rail
           {...props}
           expanded={expanded}
-          setExpanded={(expanded) => update({ expanded })}
+          setExpanded={(v) => update({ expanded: v })}
         >
           {controls}
         </Rail>
@@ -919,127 +831,64 @@ export default function Studio(props) {
       )}
       <div className="stagearea">
         <div
-          className={"workplan " + (mobile === "plan" ? "currentpanel" : "")}
+          className={
+            "workplan " +
+            (mobile === "plan" ? "currentpanel " : "") +
+            (zoom === "plan" ? "big" : "")
+          }
         >
-          <Plan {...props} prefs={prefs} update={update} />
+          <Plan {...custom} zoom={zoom} focus={focus} picking={side !== null} />
         </div>
-        {panels.length > 0 && (
+        {slots.length > 0 && (
           <>
             <Split
               label="Resize project and panels"
-              initial={width}
-              reset={55}
-              onChange={(n) => size("width", n)}
+              vertical
+              initial={top}
+              reset={52}
+              onChange={(v) => update({ top: Math.max(34, Math.min(70, v)) })}
             />
-            <div className={"dock count" + ordered.length}>
-              {ordered.map((v, i) => {
-                const [name, Icon] = tools[v];
-                return (
-                  <React.Fragment key={v}>
-                    {i === 1 && (
-                      <Split
-                        label="Resize stacked panels"
-                        vertical
-                        initial={height}
-                        reset={54}
-                        onChange={(n) => size("height", n)}
-                      />
-                    )}
-                    <section
-                      className={
-                        "toolpanel glass " +
-                        v +
-                        (zoom === v ? " big" : "") +
-                        (mobile === v ? " currentpanel" : "")
+            <div className={"dock count" + slots.length}>
+              {slots.map((v, i) => (
+                <React.Fragment key={v}>
+                  {i === 1 && (
+                    <Split
+                      label="Resize lower panels"
+                      initial={split}
+                      reset={50}
+                      onChange={(v) =>
+                        update({ split: Math.max(30, Math.min(70, v)) })
                       }
-                    >
-                      <div className="toolhead">
-                        <Icon />
-                        <h2>{name}</h2>
-                        <div className="spacer" />
-                        <button
-                          title={(zoom === v ? "Restore " : "Expand ") + name}
-                          onClick={() => focus(zoom === v ? "" : v)}
-                        >
-                          {zoom === v ? <Minimize2 /> : <Maximize2 />}
-                        </button>
-                        <button
-                          title={"Hide " + name}
-                          onClick={() => {
-                            focus("");
-                            flip(v);
-                          }}
-                        >
-                          <X />
-                        </button>
-                      </div>
-                      {v === "sketch" ? (
-                        <Sketch {...props} />
-                      ) : v === "notes" ? (
-                        <Notes {...props} />
-                      ) : (
-                        <NextUp {...props} />
-                      )}
-                    </section>
-                  </React.Fragment>
-                );
-              })}
+                    />
+                  )}
+                  <ToolWindow
+                    {...custom}
+                    id={v}
+                    index={i}
+                    zoom={zoom}
+                    focus={focus}
+                    mobile={mobile}
+                    pick={pick}
+                    hide={() => setSlots(slots.filter((s) => s !== v))}
+                  />
+                </React.Fragment>
+              ))}
             </div>
           </>
         )}
       </div>
-      {picker && (
-        <div
-          className="panelveil"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) customise(false);
-          }}
-        >
-          <div className="panelmenu glass">
-            <div className="toolhead">
-              <h2>Panels</h2>
-              <div className="spacer" />
-              <button title="Close panels" onClick={() => customise(false)}>
-                <X />
-              </button>
-            </div>
-            <label className="railpref">
-              <input
-                type="checkbox"
-                checked={rail}
-                onChange={() => update({ rail: !rail })}
-              />
-              Project bar
-            </label>
-            {order.map((v) => (
-              <label key={v}>
-                <input
-                  type="checkbox"
-                  checked={panels.includes(v)}
-                  onChange={() => flip(v)}
-                />
-                {tools[v][0]}
-              </label>
-            ))}
-            <button
-              onClick={() => {
-                update({
-                  panels: ["sketch", "notes"],
-                  width: 55,
-                  height: 54,
-                  rail: true,
-                  expanded: false,
-                });
-                tab("plan");
-                customise(false);
-              }}
-            >
-              Reset panels
-            </button>
-            <Picker {...props} />
-          </div>
-        </div>
+      {side !== null && (
+        <PanelChoice
+          prefs={prefs}
+          update={update}
+          slots={slots}
+          change={setSlots}
+          side={side}
+          setSide={pick}
+          close={() => pick(null)}
+        />
       )}
+      {modal && <StudioDialogs key={modal} {...custom} tab={tab} pick={pick} />}
     </main>
   );
 }
