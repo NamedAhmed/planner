@@ -490,8 +490,14 @@ function App() {
                           onClick={() => task(i, t)}
                         >
                           <small>
-                            {p.name.slice(0, 3).toUpperCase()}-
-                            {String(t.number).padStart(2, "0")}
+                            {p.name
+                              .trim()
+                              .split(/\s+/)
+                              .slice(0, 3)
+                              .map((word) => word[0])
+                              .join("")
+                              .toUpperCase()}
+                            -{String(t.number).padStart(2, "0")}
                           </small>
                           <b>{t.title}</b>
                           <div>
