@@ -1,0 +1,23 @@
+# Choosing how to start a plan
+
+Use the same project and the same real decision in each layout. The question is how much work you need to do before the plan tells you what to do next.
+
+| Starting point | First action | Where detail belongs | What to watch for |
+| --- | --- | --- | --- |
+| Outline | Write the brief, select a few lines and make tasks | Keep the reasoning on the page. Group tasks by person, section or status. | Does typing feel faster than making separate cards? |
+| Map | Place ideas, then link a prerequisite to its successor | Keep connections visible and open an item for dates, notes and ownership. | Can someone explain what blocks a task without clicking through the entire plan? |
+| Timeline | Set a deadline, then schedule the work leading up to it | Put dates on the grid and unscheduled work beside it. Show workload by day. | Can you spot a double booking and move work without rewriting anything? |
+
+A list, status board and grouped table all start by categorizing work. Outline covers those grouping decisions without needing separate cards. A spatial canvas and a flowchart both start with relationships, so Map supports free placement and automatic arrangement. An agenda and a calendar both require dates, so Timeline keeps undated work available without inventing deadlines.
+
+## Try the same experiment three ways
+
+Plan a Friday playtest. A friend needs to write dialogue before recording it. The tester is unavailable Thursday. Add a late idea for an alternate ending. Change the recording date, then decide what to cut. Note the first point where you need to leave the layout, and whether another person could understand the result from a snapshot.
+
+## Verification
+
+Run npm test for date, parsing, placement and cycle checks. Run npm run dev:start on the development Mac, then npm run test:ui with Chrome installed. Set PLANNER_URL to exercise another deployment. The tests use disposable browser contexts. Run node tests/look.mjs to capture all three layouts at two widths in the temporary directory.
+
+A project is saved in this browser. Open tabs at the same origin receive changes, but simultaneous edits are last-write-wins. A shared link contains a copy, including names, notes and sketches. Keep sensitive data out of shared links. Each task currently has one direct prerequisite. Schedule conflicts are advisory and moving a bar does not automatically move dependent work.
+
+The Dawn Ridge background comes from the to-do list's wallpaper collection, originally [Pexels photo 1809644](https://www.pexels.com/photo/silhouette-of-mountains-during-dawn-1809644/).

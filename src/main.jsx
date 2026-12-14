@@ -1,10 +1,8 @@
-import React, { useState as state, useEffect, useRef } from "react";
+import React, { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ChevronDown,
-  ChevronRight,
   Plus,
-  Columns3,
   FileText,
   PencilRuler,
   Folder,
@@ -18,80 +16,43 @@ import {
   X,
   Undo2,
   Trash2,
+  Network,
+  ChartNoAxesGantt,
+  ListTree,
+  Layers,
 } from "lucide-react";
-import "@fontsource/instrument-serif/400-italic.css";
-import "@fontsource/instrument-serif";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/inter";
 import "./style.css";
-const uid = () => crypto.randomUUID();
-const views = ["Board", "Brief", "Canvas", "Files"],
-  icons = [Columns3, FileText, PencilRuler, Folder],
-  stages = ["To do", "In progress", "Done"];
-function project(name, brief, tasks = []) {
-  return {
-    id: uid(),
-    name,
-    brief,
-    tasks: tasks.map(([title, tag, status, who, description], i) => ({
-      id: uid(),
-      title,
-      tag,
-      status,
-      who,
-      description,
-      number: i + 1,
-    })),
-    views,
-    lines: [],
-    links: {},
-    people: ["Ahmed", "Maya", "Leo"],
-  };
+import { Outline, MapView, Timeline } from "./Layouts";
+import {
+  uid,
+  samples,
+  newProject,
+  modes,
+  stages,
+  parseLines,
+  wouldCycle,
+  day,
+  shift,
+} from "./plan";
+const activeKey = "planner-v1",
+  views = ["Board", "Brief", "Canvas", "Files"];
+const layouts = [Outline, MapView, Timeline],
+  icons = [ListTree, Network, ChartNoAxesGantt];
+const nameOf = (v) => v[0].toUpperCase() + v.slice(1);
+function getLayout() {
+  const requested = new URLSearchParams(location.search).get("layout");
+  return modes.includes(requested)
+    ? requested
+    : modes.includes(localStorage.layout)
+      ? localStorage.layout
+      : "outline";
 }
-const samples = () => [
-  project(
-    "Night Shift",
-    "A point-and-click mystery on the last train home.\n\nThe demo\n\nOne station, three passengers, and a train that keeps arriving at the same platform. The player has ten minutes to figure out why.\n\nFirst playtest\n\nCan someone solve the ticket puzzle without a hint? Watch where they get stuck.",
-    [
-      [
-        "Design the ticket puzzle",
-        "Design",
-        0,
-        "Maya",
-        "The departure board should hide a clue.",
-      ],
-      ["Write passenger dialogue", "Story", 0, "Ahmed"],
-      ["Record station ambience", "Audio", 0, "Leo"],
-      [
-        "Build the platform scene",
-        "Art",
-        1,
-        "Maya",
-        "Draw the skyline and light the train windows.",
-      ],
-      ["Implement day / night cycle", "Code", 1, "Ahmed"],
-      ["Prototype player movement", "Code", 2, "Leo"],
-      ["Map out the opening scene", "Story", 2, "Ahmed"],
-      ["Choose a colour palette", "Art", 2, "Maya"],
-    ],
-  ),
-  project("Portfolio v2", "A small home for recent work.", [
-    ["Pick three projects", "Design", 0, "Ahmed"],
-    ["Build the homepage", "Code", 1, "Ahmed"],
-  ]),
-  project(
-    "Physics presentation",
-    "How sound travels through different materials.",
-    [
-      ["Find a demo", "Research", 0, "Ahmed"],
-      ["Outline the slides", "Slides", 1, "Ahmed"],
-    ],
-  ),
-];
-const activeKey = "planner-v1";
 function init() {
-  try {
-    if (location.hash.startsWith("#copy=")) {
-      let p = JSON.parse(decodeURIComponent(location.hash.slice(6)));
+  const saved = JSON.parse(localStorage.getItem(activeKey) || "[]");
+  if (location.hash.startsWith("#copy=")) {
+    try {
+      const p = JSON.parse(decodeURIComponent(location.hash.slice(6)));
       if (
         typeof p.name === "string" &&
         Array.isArray(p.tasks) &&
@@ -100,28 +61,69 @@ function init() {
         Array.isArray(p.people) &&
         Array.isArray(p.lines)
       )
-        return [
-          { ...p, id: uid() },
-          ...JSON.parse(localStorage.getItem(activeKey) || "[]"),
-        ];
-    }
-  } catch {}
-  return JSON.parse(localStorage.getItem(activeKey) || "null") || samples();
+        return [{ ...p, id: uid() }, ...saved];
+    } catch {}
+  }
+  if (!saved.length) return samples();
+  // Give the original, untouched demo a schedule without replacing personal projects.
+  const old = [
+    "Design the ticket puzzle",
+    "Write passenger dialogue",
+    "Record station ambience",
+    "Build the platform scene",
+    "Implement day / night cycle",
+    "Prototype player movement",
+    "Map out the opening scene",
+    "Choose a colour palette",
+  ];
+  for (const p of saved) {
+    if (
+      p.name !== "Night Shift" ||
+      p.version ||
+      p.tasks.length !== 8 ||
+      !old.every(
+        (name, i) =>
+          name === p.tasks[i].title && !p.tasks[i].start && !p.tasks[i].after,
+      )
+    )
+      continue;
+    p.version = 2;
+    const data = [
+      [6, 2, 2],
+      [6, 0, 2],
+      [3, 3, 2],
+      [7, 0, 3],
+      [5, 2, 2],
+      [null, -1, 1],
+      [null, -1, 1],
+      [null, -1, 1],
+    ];
+    p.tasks.forEach((t, i) => {
+      const [parent, n, len] = data[i];
+      t.after = p.tasks[parent]?.id || "";
+      if (i !== 2) {
+        t.start = shift(day(), n);
+        t.end = shift(t.start, len - 1);
+      }
+    });
+  }
+  return saved;
 }
 function App() {
   const [projects, set] = state(init),
-    [index, select] = state(0),
-    [view, tab] = state(""),
+    [projectID, select] = state(() =>
+      location.hash.startsWith("#copy=")
+        ? projects[0].id
+        : localStorage.plannerProject,
+    ),
+    [mode, layout] = state(getLayout),
     [modal, show] = state(""),
     [draft, edit] = state({}),
     [q, query] = state(""),
-    [mobile, switchPage] = state("Tasks"),
-    [folded, fold] = state({ 2: true }),
-    [dragging, drag] = state(false),
     [msg, say] = state(""),
     [files, upload] = state({}),
-    [accent, color] = state(localStorage.accent || "#ff6b57");
-  let p = projects[index];
+    [accent, color] = state(localStorage.accent || "#5eb8ff");
+  const p = projects.find((a) => a.id === projectID) || projects[0];
   const patch = (obj) =>
       set((arr) => arr.map((a) => (a.id === p.id ? { ...a, ...obj } : a))),
     close = () => show(""),
@@ -129,378 +131,214 @@ function App() {
   useEffect(() => {
     try {
       localStorage.setItem(activeKey, JSON.stringify(projects));
+      localStorage.plannerProject = p.id;
       if (location.hash.startsWith("#copy="))
-        history.replaceState(null, "", location.pathname);
+        history.replaceState(null, "", location.pathname + location.search);
     } catch {
       say("Storage full. Changes are only in this tab.");
     }
-  }, [projects]);
+  }, [projects, p.id]);
   useEffect(() => {
-    if (msg) {
-      let t = setTimeout(() => say(""), 3500);
-      return () => clearTimeout(t);
-    }
-  }, [msg]);
-  useEffect(() => {
-    let fn = (e) => {
+    if (!location.search) history.replaceState(null, "", "?layout=" + mode);
+    const sync = (e) => {
+      if (e.key === activeKey && e.newValue) set(JSON.parse(e.newValue));
+    };
+    const pop = () => layout(getLayout());
+    function keys(e) {
       if (e.key === "Escape") close();
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         show("Search");
       }
+    }
+    window.addEventListener("storage", sync);
+    window.addEventListener("popstate", pop);
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("popstate", pop);
+      window.removeEventListener("keydown", keys);
     };
-    window.addEventListener("keydown", fn);
-    return () => window.removeEventListener("keydown", fn);
   }, []);
-  const save = (t) => {
+  useEffect(() => {
+    if (msg) {
+      const timer = setTimeout(() => say(""), 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [msg]);
+  function go(id) {
+    select(id);
+    query("");
+    close();
+  }
+  function switchLayout(v) {
+    localStorage.layout = v;
+    history.pushState(null, "", "?layout=" + v);
+    layout(v);
+    close();
+  }
+  function save(t) {
+    if (!t.title.trim()) {
+      say("Add a title first.");
+      return;
+    }
+    if (wouldCycle(p.tasks, t.id, t.after)) {
+      say("That dependency creates a loop.");
+      return;
+    }
+    if (t.start && t.end && t.end < t.start) {
+      say("End date must be on or after the start.");
+      return;
+    }
+    if (modal === "New task") query("");
+    const next = {
+      ...t,
+      title: t.title.trim(),
+      end: t.start ? t.end || t.start : "",
+    };
     patch({
       tasks: p.tasks.some((a) => a.id === t.id)
-        ? p.tasks.map((a) => (a.id === t.id ? t : a))
-        : [...p.tasks, t],
+        ? p.tasks.map((a) => (a.id === t.id ? next : a))
+        : [...p.tasks, next],
     });
     close();
-  };
-  const task = (status, t, title = "") => {
+  }
+  function create(text, defaults = {}) {
+    const items = parseLines(text, p.people);
+    if (!items.length) return false;
+    const first = Math.max(0, ...p.tasks.map((t) => t.number || 0)) + 1;
+    patch({
+      tasks: [
+        ...p.tasks,
+        ...items.map((t, i) => ({
+          ...t,
+          ...defaults,
+          id: uid(),
+          number: first + i,
+        })),
+      ],
+    });
+    query("");
+    close();
+    say(items.length === 1 ? "Task added" : items.length + " tasks added");
+    return true;
+  }
+  function open(t, defaults = {}) {
     edit(
       t || {
-        status,
         id: uid(),
-        title,
-        who: p.people[0],
+        title: "",
+        who: "",
+        status: 0,
         tag: "",
-        number: Math.max(0, ...p.tasks.map((a) => a.number)) + 1,
+        number: Math.max(0, ...p.tasks.map((a) => a.number || 0)) + 1,
+        ...defaults,
       },
     );
     show(t ? "Edit task" : "New task");
-  };
-  const go = (i) => {
-    select(i);
-    tab("");
-    query("");
-    switchPage("Tasks");
-    fold({ 2: true });
-  };
-  const link = (key) => {
-    let url = p.links[key];
-    if (url && /^https:\/\//i.test(url))
+  }
+  function link(n) {
+    const url = p.links[n];
+    if (/^https:\/\//i.test(url))
       window.open(url, "_blank", "noopener,noreferrer");
-    else show("Connections");
-  };
-  let done = p.tasks.filter((t) => t.status === 2).length;
-  const panels = p.views.filter((v) => v !== "Board");
-  const hasTasks = p.views.includes("Board");
-  const panel = panels.includes(view) ? view : panels[0];
-  const mobilePage =
-    mobile === "Projects"
-      ? "Projects"
-      : mobile === "Tasks" && hasTasks
-        ? "Tasks"
-        : panel
-          ? "Panel"
-          : "Tasks";
-  const visible = p.tasks.filter((t) =>
-    [t.title, t.tag, t.who].join(" ").toLowerCase().includes(q.toLowerCase()),
+  }
+  const Layout = layouts[modes.indexOf(mode)];
+  const tasks = p.tasks.filter((t) =>
+    [t.title, t.tag, t.who, t.description]
+      .join(" ")
+      .toLowerCase()
+      .includes(q.toLowerCase()),
   );
-  const progress = p.tasks.length ? done / p.tasks.length : 0;
-  function move(t, status) {
-    save({ ...t, status, previous: t.status === 2 ? t.previous : t.status });
-  }
-  function add(e) {
-    e.preventDefault();
-    let title = e.target.elements.title.value.trim();
-    if (!title) return;
-    save({
-      id: uid(),
-      title,
-      status: 0,
-      who: "",
-      tag: "",
-      number: Math.max(0, ...p.tasks.map((t) => t.number)) + 1,
-    });
-    query("");
-    fold({ ...folded, 0: false });
-    e.target.reset();
-    e.target.elements.title.focus();
-  }
   return (
-    <div
-      className="shell"
-      style={{ "--accent": accent }}
-      data-page={mobilePage}
-    >
-      <aside className="col projects">
-        <header>
-          <h2>Projects</h2>
-          <button title="New project" onClick={() => show("New project")}>
-            <Plus />
+    <div className="shell" style={{ "--accent": accent }}>
+      <header className="top">
+        <button
+          className="switcher"
+          title="Projects"
+          onClick={() => show("Projects")}
+        >
+          <Layers />
+          <span>{p.name}</span>
+          <ChevronDown />
+        </button>
+        <nav className="glass">
+          {modes.map((v, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={v}
+                aria-current={v === mode}
+                onClick={() => switchLayout(v)}
+              >
+                <Icon />
+                {nameOf(v)}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="tools">
+          <button title="Search tasks" onClick={() => show("Search")}>
+            <Search />
           </button>
-        </header>
-        {hasTasks && (
-          <div
-            className="ring"
-            aria-label={done + " of " + p.tasks.length + " tasks completed"}
-          >
-            <svg viewBox="0 0 200 200" aria-hidden="true">
-              <circle cx="100" cy="100" r="90" />
-              <circle
-                cx="100"
-                cy="100"
-                r="90"
-                pathLength="100"
-                strokeDasharray={progress * 100 + " 100"}
-                transform="rotate(-90 100 100)"
-                style={{ opacity: progress ? 1 : 0 }}
-              />
-            </svg>
-            <div>
-              <strong>
-                {done}
-                <span>/{p.tasks.length}</span>
-              </strong>
-              <small>Complete</small>
-            </div>
-          </div>
-        )}
-        <div className="project-list">
-          {projects.map((a, i) => (
-            <button key={a.id} aria-current={index === i} onClick={() => go(i)}>
-              <i />
-              {a.name}
-              <span className="right">
-                {a.tasks.filter((t) => t.status !== 2).length}
-              </span>
-            </button>
-          ))}
-        </div>
-        <footer>
-          <button title="Workspace settings" onClick={() => show("Workspace")}>
-            <Settings2 />
-            Settings
+          <button title="Project tools" onClick={() => show("Tools")}>
+            <Ellipsis />
           </button>
-          <button title="Connections" onClick={() => show("Connections")}>
-            <Link2 />
-          </button>
-          <button title="Share" onClick={() => show("Share")}>
+          <button className="soft" title="Share" onClick={() => show("Share")}>
             <Share2 />
-            Share
+            <span>Share</span>
           </button>
-        </footer>
-      </aside>
-      {hasTasks && (
-        <main className="col tasks">
-          <header>
-            <h1>{p.name}</h1>
-            <button title="Search tasks" onClick={() => show("Search")}>
-              <Search />
-            </button>
-          </header>
-          <p className="voice">
-            {p.tasks.length === 0
-              ? "What are we making?"
-              : done === p.tasks.length
-                ? "Wait, don't close the app. I don't know what happens to me."
-                : p.tasks.length - done === 1
-                  ? "One left. I already told people."
-                  : p.tasks.length -
-                    done +
-                    " things left. We can still call it a quick project."}
-          </p>
-          <form key={p.id} className="quick" onSubmit={add}>
-            <input
-              name="title"
-              placeholder="Add a task…"
-              aria-label="Add a task"
-              autoComplete="off"
-            />
-            <button
-              type="button"
-              title="Task details"
-              onClick={(e) =>
-                task(0, null, e.currentTarget.form.elements.title.value)
-              }
-            >
-              <Ellipsis />
-            </button>
-            <button className="hot">Add</button>
-          </form>
-          {q && (
-            <button className="filter" onClick={() => query("")}>
-              {q}
-              <X />
-            </button>
-          )}
-          <div className="list">
-            {q && !visible.length && <p>No matching tasks.</p>}
-            {[1, 0, 2].map((i) => {
-              const rows = visible.filter((t) => t.status === i);
-              if (!rows.length && !dragging) return null;
-              return (
-                <section
-                  key={i}
-                  className={i === 2 ? "finished" : ""}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    let t = p.tasks.find(
-                      (t) => t.id === e.dataTransfer.getData("text/plain"),
-                    );
-                    if (t) move(t, i);
-                    drag(false);
-                  }}
-                >
-                  <button
-                    className="group"
-                    aria-expanded={!folded[i]}
-                    onClick={() => fold({ ...folded, [i]: !folded[i] })}
-                  >
-                    {folded[i] ? <ChevronRight /> : <ChevronDown />}
-                    {stages[i]} · {rows.length}
-                  </button>
-                  {!folded[i] &&
-                    rows.map((t) => (
-                      <div
-                        className="row"
-                        key={t.id}
-                        draggable
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("text/plain", t.id);
-                          drag(true);
-                        }}
-                        onDragEnd={() => drag(false)}
-                      >
-                        <button
-                          className="check"
-                          aria-label={
-                            (i === 2 ? "Reopen " : "Complete ") + t.title
-                          }
-                          onClick={() =>
-                            move(t, i === 2 ? (t.previous ?? 0) : 2)
-                          }
-                        >
-                          {i === 2 && <Check />}
-                        </button>
-                        <button className="title" onClick={() => task(i, t)}>
-                          <span>{t.title}</span>
-                          {t.who && <small>{t.who}</small>}
-                        </button>
-                      </div>
-                    ))}
-                </section>
-              );
-            })}
-          </div>
-        </main>
+        </div>
+      </header>
+      {q && (
+        <div className="filter">
+          <button onClick={() => query("")}>
+            {tasks.length} results for “{q}” <X />
+          </button>
+        </div>
       )}
-      {panel && (
-        <section className="col panel">
-          <header>
-            <h2>{panel}</h2>
-            <div className="tools">
-              {panels.map((v) => {
-                const I = icons[views.indexOf(v)];
-                return (
-                  <button
-                    key={v}
-                    title={v}
-                    aria-pressed={panel === v}
-                    onClick={() => tab(v)}
-                  >
-                    <I />
-                  </button>
-                );
-              })}
-            </div>
-          </header>
-          {panel === "Brief" && (
-            <textarea
-              className="doc"
-              aria-label="Project brief"
-              placeholder="Write your project brief…"
-              value={p.brief}
-              onChange={(e) => patch({ brief: e.target.value })}
-            />
-          )}
-          {panel === "Canvas" && <Canvas p={p} patch={patch} />}
-          {panel === "Files" && (
-            <>
-              <p>
-                Preview local files in this tab. Files aren’t uploaded or
-                included in shares.
-              </p>
-              <input
-                aria-label="Add files"
-                type="file"
-                multiple
-                onChange={(e) =>
-                  upload({
-                    ...files,
-                    [p.id]: [...(files[p.id] || []), ...e.target.files],
-                  })
-                }
-              />
-              {(files[p.id] || []).map((f, i) => (
-                <div key={i}>
-                  <p>{f.name}</p>
-                  {f.type.startsWith("image/") ? (
-                    <img width="320" src={URL.createObjectURL(f)} />
-                  ) : f.type === "application/pdf" ? (
-                    <iframe
-                      width="100%"
-                      height="420"
-                      src={URL.createObjectURL(f)}
-                    />
-                  ) : (
-                    <a href={URL.createObjectURL(f)} download={f.name}>
-                      Download
-                    </a>
-                  )}
-                </div>
-              ))}
-            </>
-          )}
+      {p.views.includes("Board") ? (
+        <Layout
+          key={p.id + mode}
+          {...{ p, tasks, save, open, patch, say, show, create }}
+        />
+      ) : (
+        <section className="glass paper">
+          <h1>{p.name}</h1>
+          <p>
+            Tasks are hidden. Open a project tool or enable tasks to use the
+            planning layouts.
+          </p>
+          <button onClick={() => show("Tools")}>Project tools</button>
+          <button onClick={() => patch({ views: ["Board", ...p.views] })}>
+            Show tasks
+          </button>
         </section>
       )}
-      <nav>
-        {[
-          "Projects",
-          ...(hasTasks ? ["Tasks"] : []),
-          ...(panel ? ["Panel"] : []),
-        ].map((v) => (
-          <button
-            key={v}
-            aria-current={mobilePage === v}
-            onClick={() => switchPage(v)}
-          >
-            {v === "Panel" ? panel : v}
-          </button>
-        ))}
-      </nav>
       {modal && (
         <div
           className="veil"
           onMouseDown={(e) => e.target === e.currentTarget && close()}
         >
           <form
+            key={modal}
+            className={modal === "Canvas" ? "wide" : ""}
             onSubmit={(e) => {
               e.preventDefault();
               let data = Object.fromEntries(new FormData(e.target));
               if (modal === "New project") {
-                let a = project(data.name, "");
-                a.people = ["Me"];
+                const a = newProject(data.name.trim());
+                if (!a.name) return;
                 set([...projects, a]);
-                go(projects.length);
+                go(a.id);
+              } else if (modal === "Paste tasks") {
+                create(data.batch);
+                return;
               } else if (modal.endsWith("task")) {
                 save(draft);
-                fold({ ...folded, [draft.status]: false });
-                if (modal === "New task")
-                  document.querySelector(".quick")?.reset();
+                return;
               } else if (modal === "Connections") patch({ links: data });
               else if (modal === "Search") {
-                query(data.search);
-                switchPage("Tasks");
-                fold({});
-                if (!p.views.includes("Board"))
-                  patch({ views: ["Board", ...p.views] });
+                query(data.search.trim());
               } else if (modal === "Workspace") {
                 patch({
                   name: data.name,
@@ -531,6 +369,146 @@ function App() {
                 <X />
               </button>
             </div>
+            {modal === "Projects" && (
+              <>
+                {projects.map((a) => (
+                  <button
+                    type="button"
+                    className="menuitem"
+                    key={a.id}
+                    onClick={() => go(a.id)}
+                  >
+                    {a.name}
+                    {a.id === p.id && <Check />}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => show("New project")}
+                >
+                  <Plus />
+                  New project
+                </button>
+              </>
+            )}
+            {modal === "Tools" && (
+              <>
+                <button
+                  type="button"
+                  className="menuitem"
+                  onClick={() => show("Workspace")}
+                >
+                  <Settings2 />
+                  Project settings
+                </button>
+                {p.views.includes("Brief") && (
+                  <button
+                    type="button"
+                    className="menuitem"
+                    onClick={() => show("Brief")}
+                  >
+                    <FileText />
+                    Brief
+                  </button>
+                )}
+                {p.views.includes("Canvas") && (
+                  <button
+                    type="button"
+                    className="menuitem"
+                    onClick={() => show("Canvas")}
+                  >
+                    <PencilRuler />
+                    Sketch canvas
+                  </button>
+                )}
+                {p.views.includes("Files") && (
+                  <button
+                    type="button"
+                    className="menuitem"
+                    onClick={() => show("Files")}
+                  >
+                    <Folder />
+                    Files
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="menuitem"
+                  onClick={() => show("Connections")}
+                >
+                  <Link2 />
+                  Connections
+                </button>
+                <button
+                  type="button"
+                  className="menuitem"
+                  onClick={() => show("Paste tasks")}
+                >
+                  <Plus />
+                  Paste tasks
+                </button>
+              </>
+            )}
+            {modal === "Paste tasks" && (
+              <>
+                <p>One task per line. You can include @name and #section.</p>
+                <textarea
+                  name="batch"
+                  autoFocus
+                  required
+                  placeholder="Write first draft @Ahmed #Story"
+                />
+              </>
+            )}
+            {modal === "Brief" && (
+              <textarea
+                className="doc"
+                aria-label="Project brief"
+                placeholder="Write your project brief…"
+                value={p.brief}
+                onChange={(e) => patch({ brief: e.target.value })}
+              />
+            )}
+            {modal === "Canvas" && <Canvas p={p} patch={patch} />}
+            {modal === "Files" && (
+              <>
+                <p>
+                  Preview local files in this tab. Files aren’t uploaded or
+                  included in shares.
+                </p>
+                <input
+                  aria-label="Add files"
+                  type="file"
+                  multiple
+                  onChange={(e) =>
+                    upload({
+                      ...files,
+                      [p.id]: [...(files[p.id] || []), ...e.target.files],
+                    })
+                  }
+                />
+                {(files[p.id] || []).map((f, i) => (
+                  <div key={i}>
+                    <p>{f.name}</p>
+                    {f.type.startsWith("image/") ? (
+                      <img width="320" src={URL.createObjectURL(f)} />
+                    ) : f.type === "application/pdf" ? (
+                      <iframe
+                        width="100%"
+                        height="420"
+                        src={URL.createObjectURL(f)}
+                      />
+                    ) : (
+                      <a href={URL.createObjectURL(f)} download={f.name}>
+                        Download
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+
             {modal === "Search" && (
               <input
                 autoFocus
@@ -563,6 +541,7 @@ function App() {
                 />
                 <select
                   value={draft.status}
+                  aria-label="Status"
                   onChange={(e) => field("status", +e.target.value)}
                 >
                   {stages.map((s, i) => (
@@ -572,11 +551,12 @@ function App() {
                   ))}
                 </select>
                 <input
-                  placeholder="Label (optional)"
+                  placeholder="Section (optional)"
                   value={draft.tag}
                   onChange={(e) => field("tag", e.target.value)}
                 />
                 <select
+                  aria-label="Assigned to"
                   value={draft.who || ""}
                   onChange={(e) => field("who", e.target.value)}
                 >
@@ -585,12 +565,68 @@ function App() {
                     <option key={n}>{n}</option>
                   ))}
                 </select>
+                <div className="datefields">
+                  <label>
+                    Start
+                    <input
+                      type="date"
+                      value={draft.start || ""}
+                      onChange={(e) => {
+                        let start = e.target.value;
+                        edit({
+                          ...draft,
+                          start,
+                          end: !start
+                            ? ""
+                            : draft.end >= start
+                              ? draft.end
+                              : start,
+                        });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    End
+                    <input
+                      type="date"
+                      min={draft.start || ""}
+                      value={draft.end || ""}
+                      onChange={(e) =>
+                        edit({
+                          ...draft,
+                          start: draft.start || e.target.value,
+                          end: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <label>
+                  Depends on
+                  <select
+                    value={draft.after || ""}
+                    onChange={(e) => field("after", e.target.value)}
+                  >
+                    <option value="">Nothing</option>
+                    {p.tasks
+                      .filter((t) => !wouldCycle(p.tasks, draft.id, t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 {modal === "Edit task" && (
                   <button
                     type="button"
                     onClick={() => {
                       patch({
-                        tasks: p.tasks.filter((t) => t.id !== draft.id),
+                        tasks: p.tasks
+                          .filter((t) => t.id !== draft.id)
+                          .map((t) =>
+                            t.after === draft.id ? { ...t, after: "" } : t,
+                          ),
                       });
                       close();
                     }}
@@ -657,7 +693,9 @@ function App() {
                 ))}
               </>
             )}
-            {modal === "Share" ? (
+            {["Projects", "Tools", "Canvas", "Files", "Brief"].includes(
+              modal,
+            ) ? null : modal === "Share" ? (
               <>
                 <p>
                   Send a snapshot of this project. Anyone with the link can open
@@ -665,12 +703,14 @@ function App() {
                   brief and sketches. Changes won’t sync.
                 </p>
                 <button
-                  className="hot"
+                  className="primary"
                   type="button"
                   onClick={async () => {
                     let url =
                       location.origin +
-                      "/#copy=" +
+                      "/?layout=" +
+                      mode +
+                      "#copy=" +
                       encodeURIComponent(JSON.stringify({ ...p, links: {} }));
                     try {
                       await navigator.clipboard.writeText(url);
@@ -686,7 +726,7 @@ function App() {
                 </button>
               </>
             ) : (
-              <button className="hot">
+              <button className="primary">
                 {modal === "New project"
                   ? "Create project"
                   : modal === "Search"
