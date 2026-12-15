@@ -6,10 +6,19 @@ export const sectionsOf = (p) => [
   ...new Set([...(p.sections || []), ...p.tasks.map(sectionOf)]),
 ];
 
+/** How finished one task is, 0..1. Done is 1; otherwise steps done / steps total. */
+export function taskFraction(t) {
+  if (t.status === 2) return 1;
+  const steps = t.steps || [];
+  return steps.length ? steps.filter((s) => s.done).length / steps.length : 0;
+}
+
+/** `done` counts finished tasks; `percent` rolls partial steps in as fractions. */
 export function progress(tasks) {
-  const done = tasks.filter((t) => t.status === 2).length,
-    total = tasks.length;
-  return { done, total, percent: total ? Math.round((100 * done) / total) : 0 };
+  const total = tasks.length,
+    done = tasks.filter((t) => t.status === 2).length,
+    sum = tasks.reduce((n, t) => n + taskFraction(t), 0);
+  return { done, total, sum, percent: total ? Math.round((100 * sum) / total) : 0 };
 }
 /** Per-section completion, in section order. */
 export function sectionProgress(p) {
@@ -18,6 +27,18 @@ export function sectionProgress(p) {
     ...progress(p.tasks.filter((t) => sectionOf(t) === name)),
   }));
 }
+
+/** Move step `id` before step `before` (or last). Returns a new array. */
+export function reorderSteps(steps, id, before) {
+  const step = steps.find((s) => s.id === id);
+  if (!step || before === id) return steps;
+  const rest = steps.filter((s) => s.id !== id);
+  const i = rest.findIndex((s) => s.id === before);
+  rest.splice(i < 0 ? rest.length : i, 0, step);
+  return rest;
+}
+
+export const PRIORITIES = ["none", "low", "med", "high"];
 
 export const toggleTask = (t) => ({ ...t, status: t.status === 2 ? 0 : 2 });
 
@@ -141,6 +162,17 @@ export function normalize(raw) {
         tag: str(t.tag) ? t.tag : "",
         status: t.status === 2 ? 2 : 0,
         description: str(t.description) ? t.description : "",
+        assignee: str(t.assignee) ? t.assignee : "",
+        priority: Number.isInteger(t.priority) && t.priority > 0 && t.priority < 4 ? t.priority : 0,
+        links: Array.isArray(t.links)
+          ? t.links
+              .filter((l) => l && str(l.url) && l.url.trim())
+              .map((l) => ({
+                id: str(l.id) && l.id ? l.id : uid(),
+                url: l.url.trim(),
+                title: str(l.title) ? l.title : "",
+              }))
+          : [],
         steps: Array.isArray(t.steps)
           ? t.steps
               .filter((s) => s && str(s.title))

@@ -1,0 +1,228 @@
+/* Task and section layout for the plan. Loaded after app.css, so these win. */
+
+.plan .sections {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+  padding: 14px 2px 24px;
+}
+.plan .sections > .section {
+  padding: 8px 0 6px;
+}
+.plan .sections > .starter {
+  grid-column: 1 / -1;
+}
+
+/* "+ Section" is its own tile in the grid. */
+.plan .sectionadd {
+  align-self: start;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.plan .sectionadd .newsection {
+  padding-inline: 0;
+}
+.plan .sectionadd:focus-within {
+  border-color: var(--accent);
+}
+.plan .sectionadd .newsection:focus {
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+/* Partial meter on a task row */
+.meter {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.meter i {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 28px;
+  height: 3px;
+  border-radius: 3px;
+  background: #ffffff24;
+}
+.meter i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--w, 0);
+  background: color-mix(in srgb, var(--accent), white 30%);
+}
+.meter b {
+  font-weight: 500;
+}
+.prioflag {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--faint);
+}
+[data-level="1"].prioflag { color: #ffffffa0; }
+[data-level="2"].prioflag { color: #f0c05a; }
+[data-level="3"].prioflag { color: #ff7a6b; }
+
+/* Task detail */
+.plan .details {
+  gap: 8px;
+  padding: 10px 12px;
+}
+.plan .details > textarea {
+  overflow: hidden;
+  min-height: 2.9em;
+  padding: 0;
+}
+.steplist {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.step {
+  min-height: 28px;
+}
+.step .grip {
+  flex: none;
+  min-width: 14px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  color: var(--faint);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.step:hover .grip,
+.step .grip:active {
+  opacity: 1;
+}
+.grip .lucide {
+  width: 14px;
+  height: 14px;
+}
+.steptitle {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 3px 3px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.steptitle.struck {
+  text-decoration: line-through;
+  color: var(--faint);
+}
+.step .ghost {
+  opacity: 0;
+}
+.step:hover .ghost,
+.step .ghost:focus-visible {
+  opacity: 1;
+}
+.addstep {
+  padding: 5px 0 5px 22px;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.linkrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.linkrow .lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+}
+.linkrow a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--accent), white 35%);
+  text-decoration: none;
+}
+.linkrow a:hover {
+  text-decoration: underline;
+}
+.linkrow .ghost {
+  opacity: 0;
+  padding: 3px;
+}
+.linkrow:hover .ghost,
+.linkrow .ghost:focus-visible {
+  opacity: 1;
+}
+.linkadd {
+  display: flex;
+  gap: 8px;
+}
+.linkadd input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.plan .detailfoot {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.assign {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.assign .lucide {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.assign select {
+  min-width: 0;
+  max-width: 130px;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 3px 0;
+  cursor: pointer;
+}
+.assign select option {
+  color: #111;
+}
+.prio {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  font-size: 13px;
+  color: var(--faint);
+}
+.prio .lucide {
+  width: 15px;
+  height: 15px;
+}
+.prio[data-level="1"] { color: #ffffffb0; }
+.prio[data-level="2"] { color: #f0c05a; }
+.prio[data-level="3"] { color: #ff7a6b; }
