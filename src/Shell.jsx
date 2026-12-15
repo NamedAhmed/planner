@@ -318,7 +318,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
       )}
       {tab === "People" && (
         <div className="people">
-          {!syncEnabled && <small className="note">Sharing is off. Add the Supabase keys to turn it on (docs/sync.md).</small>}
+          {!syncEnabled && <small className="note">Sharing is off. Set VITE_CONVEX_URL to turn it on (docs/sync.md).</small>}
           {members.map((m) => (
             <div className="person" key={m.id}>
               <label className="dot" title={"Color for " + m.name} style={{ background: m.color }}>

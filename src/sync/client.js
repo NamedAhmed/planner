@@ -1,13 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
+import { ConvexReactClient } from "convex/react";
 
-const url = import.meta.env?.VITE_SUPABASE_URL;
-const key = import.meta.env?.VITE_SUPABASE_ANON_KEY;
+const url = import.meta.env?.VITE_CONVEX_URL;
 
-export const syncEnabled = !!(url && key);
+export const syncEnabled = !!url;
 
-export const supabase = syncEnabled
-  ? createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      realtime: { params: { eventsPerSecond: 10 } },
-    })
-  : null;
+/** null when VITE_CONVEX_URL is missing: the app stays local and offline-first. */
+export const convex = syncEnabled ? new ConvexReactClient(url) : null;

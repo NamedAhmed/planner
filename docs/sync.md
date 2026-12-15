@@ -1,31 +1,21 @@
-# Sync (Supabase, no accounts)
+# Sync (Convex, no accounts)
 
 ## Setup
-1. Create a Supabase project. Run `supabase/migrations/0001_projects.sql` in the SQL editor.
-2. Add to `.env.local` (and Vercel env vars):
-   `VITE_SUPABASE_URL=https://xxxx.supabase.co`
-   `VITE_SUPABASE_ANON_KEY=<anon key>`
-3. Without these, `syncEnabled` is false and everything stays local.
+1. `npx convex dev --once` pushes `convex/` to your dev deployment and writes `VITE_CONVEX_URL` to `.env.local`.
+2. Set `VITE_CONVEX_URL` in Vercel env vars for the prod deployment (`npx convex deploy`).
+3. Without the URL, `syncEnabled` is false and everything stays local.
 
-The unguessable project uuid in `?p=<id>` is the capability. Never add a "list projects" UI.
+The unguessable project uuid in `?p=<id>` is the capability. There is no "list projects" query.
 
-## API (`src/sync/`)
-- `client.js`: `syncEnabled`, `supabase`.
-- `merge.js`: `mergeProjects(a, b)`, `stampChanges(prev, next)`.
-- `join.js`: `parseJoinId()`, `joinFromUrl()` (async, returns doc or null), `getGuest()`, `setGuestName(name)`.
-- `useProjectSync.js`: `useProjectSync(project, onRemote, { active })` returns `{ status, peers, share, setViewing }`.
-- Security: anon has no table access. Reads/writes go through RPCs `get_project(id)` and `put_project(id, data, rev)` (migration 0002); live updates use broadcast channel `p:<id>`.
-
-## Wiring
-1. Every local edit to a project must go through `stampChanges(prev, next)` before saving. It sets `updatedAt` on changed tasks/members, writes tombstones in `deleted`, and bumps the doc `updatedAt`. Without it, last-writer-wins has nothing to compare.
-2. On app start: `const doc = await joinFromUrl()`. If it returns a doc, merge it into local projects (`normalize` it), select it, and pass `{ active: true }` to the hook. If the user has no guest name, prompt once and `setGuestName`.
-3. In the open-project component: `const sync = useProjectSync(project, (merged) => replaceProject(merged), { active: isJoined })`. `onRemote` must set state without calling `stampChanges` (remote data already has stamps).
-4. Share button: `navigator.clipboard.writeText(sync.share())`. Calling `share()` starts publishing that project.
-5. Presence avatars: render `sync.peers` (`{id,name,color,taskId}`) as small colored initials in the header. On a task row/detail, show the avatar of peers whose `taskId === task.id`. Call `sync.setViewing(taskId)` when a task opens, `setViewing("")` when it closes.
-6. `sync.status`: off | local | connecting | live | offline | error. Show a dot only for live/offline/error.
+## Pieces
+- `convex/projects.ts`: `get(id)` (reactive), `save(id, doc)` merges server-side with `src/sync/merge.js`, so concurrent saves never clobber. `generateUploadUrl` for file storage.
+- `convex/presence.ts`: heartbeat table (`heartbeat`, `leave`, `list`). Clients hide peers after 25s without a beat.
+- `src/sync/client.js`: `syncEnabled`, `convex` (null when off).
+- `src/sync/join.js`: `parseJoinId`, `fetchProject`, `getGuest`, `setGuestName`, `guestMember`.
+- `src/sync/useProjectSync.js`: `useProjectSync(project, onRemote, { active })` returns `{ status, peers, share, setViewing }`. Saves are debounced 600ms; remote docs are applied with `mergeProjects`, so unsaved local edits win per item.
+- `src/sync/merge.js`: `mergeProjects`, `stampChanges`. Every local edit must go through `stampChanges`.
 
 ## Notes
-- `normalize` must keep unknown fields (`deleted`, `sectionStamps`, `updatedAt`, member/task `updatedAt`). Today it spreads `...rest` for tasks but copies `p` whole, so it does.
-- Doc-level fields (name, note, sketch, panels) follow the most recently edited doc as a whole; lists merge per item.
-- Broadcast sends the whole doc. Supabase limits broadcast payload size (default 256 KB); big sketches fall back to the row update path, which is slower.
+- Convex rows max 1 MiB. Above ~800KB the client uploads inline `data:` images to file storage and saves `cvx:<id>` refs; `get` swaps them for URLs.
 - Tombstones are never pruned.
+- Test: `npx vite --port 3027`, then `node tests/collab.mjs`.

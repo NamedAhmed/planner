@@ -1,4 +1,5 @@
-import { supabase, syncEnabled } from "./client.js";
+import { convex, syncEnabled } from "./client.js";
+import { api } from "../../convex/_generated/api.js";
 
 const NAME_KEY = "planner-guest-name";
 const ID_KEY = "planner-peer-id";
@@ -26,12 +27,15 @@ export function getGuest(storage = globalThis.localStorage) {
 export const setGuestName = (name, storage = globalThis.localStorage) =>
   storage.setItem(NAME_KEY, String(name || "").trim().slice(0, 40));
 
-/** Fetch a shared doc. Resolves to { id, data, rev } or null (not found / sync off). */
+/** Fetch a shared doc. Resolves to { id, data, rev } or null (not found / sync off / offline). */
 export async function fetchProject(id) {
   if (!syncEnabled || !isUuid(id)) return null;
-  const { data, error } = await supabase.rpc("get_project", { p_id: id });
-  if (error || !data) return null;
-  return { id: data.id, data: { ...data.data, id: data.id }, rev: data.rev };
+  try {
+    const row = await convex.query(api.projects.get, { id });
+    return row ? { id, data: { ...row.doc, id }, rev: row.rev } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Read `?p=` from the URL and fetch it. Resolves to the project doc or null. */
