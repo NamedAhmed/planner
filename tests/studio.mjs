@@ -1,8 +1,8 @@
 // One end-to-end pass over the core loop, at desktop and phone width.
-// Needs the dev server (npm run dev:start) and Chrome. PLANNER_URL overrides.
+// Needs a dev server on port 3027 (npx vite --port 3027) and Chrome. PLANNER_URL overrides.
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-const base = process.env.PLANNER_URL || "http://localhost:3017";
+const base = process.env.PLANNER_URL || "http://localhost:3027";
 const b = await chromium.launch({ channel: "chrome" });
 
 async function run(width) {
@@ -19,6 +19,12 @@ async function run(width) {
     text = (s) => page.getByText(s, { exact: true });
   const click = (el) => (phone ? el.tap() : el.click());
   const overall = () => l(".overall").textContent();
+  const pct = async (v) => {
+    await page
+      .waitForFunction((v) => document.querySelector(".overall")?.textContent === v, v, { timeout: 2000 })
+      .catch(() => {});
+    assert.equal(await overall(), v);
+  };
   const section = (name) => l(`[data-section="${name}"]`);
 
   // Blank start: projects saved under the old key are ignored.
@@ -33,7 +39,12 @@ async function run(width) {
   assert.equal(await l(".rail").count(), 0);
   assert.equal(await text("Old").count(), 0);
   assert.equal(await l(".chips").count(), 0);
-  assert.equal(await l('[placeholder*="Sam"]').count(), 0);
+  assert.equal(await l(".quick").count(), 0);
+  // The sheet opens from the first screen too; close it again.
+  await click(text("Set up with options"));
+  await l(".sheet [name=name]").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await l(".sheet").count(), 0);
 
   // Create a project, then its sections.
   await l("[name=project]").fill("2D game");
@@ -42,41 +53,40 @@ async function run(width) {
   assert.equal(await l("[data-section]").count(), 0);
   assert.equal(await l(".starter button").count(), 0);
   assert.equal(await l('[type="date"]').count(), 0);
-  assert.equal(await overall(), "0%");
+  await pct("0%");
   assert.equal(await l(".ring small").count(), 0);
   await l('[aria-label="New section"]').fill("Research, Demos, Art");
   await l('[aria-label="New section"]').press("Enter");
   assert.equal(await l("[data-section]").count(), 3);
-  assert.equal(await overall(), "0%");
+  await pct("0%");
 
   // Type anywhere: keys outside a field land in quick add; "Art:" routes it.
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.type("Art: Title screen");
-  assert.equal(await l("[name=quick]").inputValue(), "Art: Title screen");
-  await text("→ Art").waitFor();
+  assert.equal(await l(".addtask").inputValue(), "Art: Title screen");
   await page.keyboard.press("Enter");
-  await l("[name=quick]").fill("Research: Find 3 refs\nDemos: Player movement");
-  await l("[name=quick]").press("Enter");
+  await l(".addtask").fill("Research: Find 3 refs\nDemos: Player movement");
+  await l(".addtask").press("Enter");
   assert.equal(await section("Art").locator(".task").count(), 1);
   assert.equal(await section("Research").locator(".task").count(), 1);
   assert.equal(await section("Demos").locator(".task").count(), 1);
   await text("Title screen").waitFor();
 
-  // Tick: section hits 100% and pulses, overall % rises.
+  // Close the add box, then tick: section hits 100%, overall % rises.
+  await l(".addtask").press("Escape");
   await click(title("Complete Title screen"));
-  assert.equal(await overall(), "33%");
+  await pct("33%");
   assert.equal(await section("Art").locator(".pct").textContent(), "100%");
-  await l('[data-section="Art"].pulse').waitFor();
+  assert.equal(await l(".pulse").count(), 0);
 
-  // Inline details instead of a modal: note, step, Escape collapses.
+  // Inline details instead of a modal: description, step, the chevron collapses.
   await click(title("Details for Find 3 refs"));
-  await page.getByLabel("Note for Find 3 refs").fill("Look at Celeste");
+  await page.getByLabel("Description of Find 3 refs").fill("Look at Celeste");
   await page.getByLabel("Add a step").fill("Make a moodboard");
   await page.getByLabel("Add a step").press("Enter");
   await text("Make a moodboard").waitFor();
-  await page.getByLabel("Note for Find 3 refs").press("Escape");
+  await click(title("Details for Find 3 refs"));
   assert.equal(await l(".details").count(), 0);
-  assert.equal(await l(".meta").count(), 0);
 
   // Rename in place.
   await click(title("Rename Player movement"));
@@ -91,16 +101,16 @@ async function run(width) {
   assert.equal(await notes.inputValue(), "Ideas\n✓ Enemy behaviour");
   assert.equal(await section("Demos").locator(".task").count(), 2);
   assert.equal(await title("Make task: Demos: Enemy behaviour").count(), 0);
-  assert.equal(await overall(), "25%");
+  await pct("25%");
 
   // Delete from the details row, then Cmd-Z brings it back.
   await click(title("Details for Enemy behaviour"));
   await click(title("Delete Enemy behaviour"));
-  assert.equal(await overall(), "33%");
+  await pct("33%");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("ControlOrMeta+z");
   await text("Enemy behaviour").waitFor();
-  assert.equal(await overall(), "25%");
+  await pct("25%");
 
   // Drag Find 3 refs (Research) above Title screen (Art): a gap shows where
   // it lands, and it moves across sections. Mouse drags; touch long-presses.
@@ -142,7 +152,7 @@ async function run(width) {
   ]);
   assert.equal(await section("Research").locator(".task").count(), 0);
   assert.equal(await l("[data-section] .task").count(), 4);
-  assert.equal(await overall(), "25%");
+  await pct("25%");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("ControlOrMeta+z");
   assert.equal(await section("Research").locator(".task").count(), 1);
@@ -157,7 +167,7 @@ async function run(width) {
   assert.equal(await l(".sheet").count(), 0);
   if (!phone) {
     await click(title("Project settings"));
-    await page.getByRole("tab", { name: "Display" }).click();
+    await page.getByRole("tab", { name: "Look" }).click();
     await text("Accent").waitFor();
     await page.keyboard.press("Escape");
   }
@@ -186,7 +196,7 @@ async function run(width) {
   // Reload persists everything.
   await page.reload();
   await text("Player movement prototype").waitFor();
-  assert.equal(await overall(), "25%");
+  await pct("25%");
   assert.equal(await notes.inputValue(), "Ideas\n✓ Enemy behaviour");
   assert.equal(await l("[data-section]").count(), 3);
   assert.equal(
@@ -204,10 +214,43 @@ async function run(width) {
     assert.equal(await l(".rail nav button[title]").count(), 2);
     await click(title("New project"));
   }
+  // New project sheet: name, icon, background, panels, features, people.
   await l(".sheet [name=name]").fill("Physics talk");
+  await l(".sheet").getByTitle("Rocket", { exact: true }).click();
+  await l(".sheet").getByTitle("Background #0b0810", { exact: true }).click();
+  await l(".sheet").getByLabel("Right slot").selectOption("links");
+  await l(".sheet").getByRole("switch", { name: /Progress ring/ }).click();
+  await l(".sheet [name=people]").fill("Maya, Sam");
+  await l(".sheet").getByText("Physics talk").first().waitFor(); // live preview
   await l(".sheet [name=name]").press("Enter");
   await text("What are the parts?").waitFor();
-  assert.equal(await overall(), "0%");
+  assert.equal(await l(".ring").count(), 0);
+  assert.equal(await l(".slot .switcher span").allTextContents().then((a) => a.join()), "Whiteboard,Links");
+  assert.equal(
+    await page.evaluate(() => document.body.style.background),
+    "rgb(11, 8, 16)",
+  );
+
+  // Settings change the live app: features, slots, people.
+  await click(title("Tools"));
+  await click(text("Project settings"));
+  await page.getByRole("tab", { name: "Features" }).click();
+  await l(".sheet").getByRole("switch", { name: /Progress ring/ }).click();
+  await page.getByRole("tab", { name: "Panels" }).click();
+  await l(".sheet").getByLabel("Left slot").selectOption("files");
+  await page.getByRole("tab", { name: "People" }).click();
+  await l(".sheet").getByLabel("Add a person").fill("Ana");
+  await l(".sheet").getByLabel("Add a person").press("Enter");
+  assert.equal(await l(".sheet .person").count(), 3);
+  await page.keyboard.press("Escape");
+  assert.equal(await l(".ring").count(), 1);
+  assert.equal(await l(".slot .switcher span").allTextContents().then((a) => a.join()), "Files,Links");
+
+  // Switch a panel from its header menu.
+  await l(".slot .switcher").first().click();
+  await l(".slotmenu").getByText("Doc", { exact: true }).click();
+  assert.equal(await l(".slot .switcher span").first().textContent(), "Doc");
+  await pct("0%");
   if (!phone) {
     await click(title("2D game"));
     await text("Player movement prototype").waitFor();

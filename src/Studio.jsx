@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Ellipsis, Layers, Plus } from "lucide-react";
+import { Ellipsis, Layers, Plus, SlidersHorizontal } from "lucide-react";
 import Plan, { Ring } from "./Plan";
 import Slot from "./panels/Slot";
 import { setSlot, slotsOf } from "./panels/registry";
@@ -64,7 +64,7 @@ function Header({ p, update, tools }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
-      <Ring tasks={p.tasks} />
+      {p.features?.ring !== false && <Ring tasks={p.tasks} />}
       <div className="title">
         {naming ? (
           <input
@@ -102,7 +102,7 @@ function Header({ p, update, tools }) {
   );
 }
 
-function First({ create, projects, update, select }) {
+function First({ create, projects, update, select, setup }) {
   const archived = projects.filter((a) => a.archived);
   return (
     <main className="first">
@@ -110,6 +110,10 @@ function First({ create, projects, update, select }) {
         <h1>What are you making?</h1>
         <p>Name it, then split it into parts.</p>
         <NewProject create={create} autoFocus />
+        <button className="setup" onClick={setup}>
+          <SlidersHorizontal />
+          Set up with options
+        </button>
         {archived.length > 0 && (
           <div className="archived">
             <small>Archived</small>
@@ -149,7 +153,18 @@ export default function Studio(props) {
   useEffect(() => {
     show("");
   }, [p?.id]);
-  if (!p) return <First {...props} />;
+  useEffect(() => {
+    document.body.style.background = p?.bg || "#000";
+  }, [p?.bg]);
+  if (!p)
+    return (
+      <>
+        <First {...props} setup={() => show("New project")} />
+        {modal === "New project" && (
+          <NewProjectDialog {...props} show={show} close={() => show("")} />
+        )}
+      </>
+    );
   const set = (key, min, max) => (v) =>
     setLayout((l) => ({ ...l, [key]: Math.max(min, Math.min(max, v)) }));
 
@@ -173,6 +188,7 @@ export default function Studio(props) {
       className="studio"
       style={{
         "--accent": p.tint || accents[0],
+        "--bg": p.bg || "#000000",
         "--top": layout.top + "%",
         "--split": layout.split + "%",
       }}

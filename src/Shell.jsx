@@ -2,15 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Archive,
   ArchiveRestore,
-  Check,
   ClipboardList,
   Copy,
   Download,
   FilePlus2,
-  FolderOpen,
-  Gamepad2,
-  Globe,
-  GraduationCap,
   Layers,
   Plus,
   Settings2,
@@ -20,18 +15,21 @@ import {
 } from "lucide-react";
 import { newProject, progress, sectionsOf, uid } from "./model";
 import { exportProject, importProject } from "./transfer";
+import { ProjectIcon } from "./icons";
+import "./shell.css";
 
-export const colors = ["#5eb8ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
+import {
+  AccentPicker,
+  BackgroundPicker,
+  FeatureToggles,
+  IconGrid,
+  PanelsEditor,
+  Preview,
+  colors,
+  defaultFeatures,
+} from "./editors";
 
-export function projectIcon(name) {
-  return /game/i.test(name)
-    ? Gamepad2
-    : /physics|school|talk|presentation/i.test(name)
-      ? GraduationCap
-      : /portfolio|site|web/i.test(name)
-        ? Globe
-        : FolderOpen;
-}
+export { colors };
 
 /** Modal sheet: traps focus, closes on Escape or a click outside. */
 export function Dialog({ label, close, children, className = "" }) {
@@ -132,7 +130,6 @@ export function Rail({ p, projects, select, show, expanded, setExpanded }) {
       </button>
       <nav>
         {active.map((a, i) => {
-          const Icon = projectIcon(a.name);
           return (
             <button
               key={a.id}
@@ -141,7 +138,7 @@ export function Rail({ p, projects, select, show, expanded, setExpanded }) {
               style={{ "--tint": a.tint || colors[i % colors.length] }}
               onClick={() => select(a.id)}
             >
-              <Icon />
+              <ProjectIcon name={a.icon} />
               {expanded && <span>{a.name}</span>}
             </button>
           );
@@ -184,7 +181,6 @@ export function ProjectsDialog({ p, projects, update, select, show, close }) {
       )}
       <div className="optionslist">
         {rows.map((a, i) => {
-          const Icon = projectIcon(a.name);
           return (
             <div className="projectentry" key={a.id}>
               <button
@@ -195,7 +191,7 @@ export function ProjectsDialog({ p, projects, update, select, show, close }) {
                   close();
                 }}
               >
-                <Icon style={{ color: a.tint || colors[i % colors.length] }} />
+                <ProjectIcon name={a.icon} style={{ color: a.tint || colors[i % colors.length] }} />
                 <span>{a.name}</span>
                 <small>{progress(a.tasks).percent}%</small>
               </button>
@@ -237,112 +233,147 @@ export function ProjectsDialog({ p, projects, update, select, show, close }) {
   );
 }
 
-export function SettingsDialog({
-  p,
-  update,
-  add,
-  remove,
-  say,
-  show,
-  close,
-  resetLayout,
-}) {
-  const [tab, choose] = useState("Project");
-  const [name, type] = useState(p.name);
+export function SettingsDialog({ p, update, add, remove, say, show, close, resetLayout }) {
+  const [tab, choose] = useState("General");
   const [confirm, ask] = useState("");
-  const accent = p.tint || colors[0];
+  const [draft, type] = useState(p.name);
+  const members = p.members || [];
+  const set = (obj) => update(p.id, obj);
+  const setMembers = (list, extra = {}) => set({ members: list, ...extra });
   function duplicate(template) {
     add(
       template
         ? {
-            ...newProject(p.name + " template"),
+            ...newProject(p.name + " template", p),
             sections: sectionsOf(p),
-            tint: p.tint,
           }
         : { ...structuredClone(p), id: uid(), name: p.name + " copy" },
     );
     close();
   }
+  const tabs = ["General", "Look", "Panels", "Features", "People", "Data"];
   return (
     <Dialog label="Settings" close={close} className="settings">
       <div className="segments" role="tablist">
-        {["Project", "Display", "Data"].map((g) => (
+        {tabs.map((g) => (
           <button
             key={g}
             role="tab"
             aria-selected={tab === g}
-            aria-pressed={tab === g}
             onClick={() => choose(g)}
           >
             {g}
           </button>
         ))}
       </div>
-      {tab === "Project" && (
-        <form
-          className="stackform"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            update(p.id, { name: name.trim() });
-            close();
-          }}
-        >
+      {tab === "General" && (
+        <>
           <label>
             Project name
             <input
               className="field"
               name="name"
-              value={name}
-              required
+              value={draft}
               maxLength={80}
-              onChange={(e) => type(e.target.value)}
+              onChange={(e) => {
+                type(e.target.value);
+                if (e.target.value.trim()) set({ name: e.target.value.trim() });
+              }}
+              onBlur={() => type(p.name)}
             />
           </label>
-          <div className="switchline">
-            <div className="spacer" />
-            <button className="primary">Save</button>
-          </div>
-        </form>
+          <span className="group">Icon</span>
+          <IconGrid value={p.icon} onChange={(icon) => set({ icon })} />
+        </>
       )}
-      {tab === "Display" && (
+      {tab === "Look" && (
         <>
-          <div className="switchline">
-            <span>Accent</span>
-            <div className="swatches">
-              {colors.map((c) => (
-                <button
-                  key={c}
-                  title={"Accent " + c}
-                  style={{ background: c }}
-                  aria-pressed={accent === c}
-                  onClick={() => update(p.id, { tint: c })}
-                >
-                  {accent === c && <Check />}
-                </button>
-              ))}
-              <label title="Custom accent" className="customswatch">
-                <input
-                  type="color"
-                  aria-label="Custom accent"
-                  value={accent}
-                  onChange={(e) => update(p.id, { tint: e.target.value })}
-                />
-              </label>
-            </div>
-          </div>
+          <span className="group">Accent</span>
+          <AccentPicker value={p.tint || colors[0]} onChange={(tint) => set({ tint })} />
+          <span className="group">Background</span>
+          <BackgroundPicker value={p.bg} onChange={(bg) => set({ bg })} />
           <div className="switchline">
             <div className="spacer" />
             <button
               onClick={() => {
-                update(p.id, { tint: colors[0] });
+                set({ tint: colors[0], bg: "#000000" });
                 resetLayout();
               }}
             >
-              Reset display
+              Reset look and layout
             </button>
           </div>
         </>
+      )}
+      {tab === "Panels" && (
+        <PanelsEditor value={p} onChange={set} />
+      )}
+      {tab === "Features" && (
+        <FeatureToggles
+          value={{ ...defaultFeatures, ...p.features }}
+          onChange={(features) => set({ features })}
+        />
+      )}
+      {tab === "People" && (
+        <div className="people">
+          {members.map((m) => (
+            <div className="person" key={m.id}>
+              <label className="dot" title={"Color for " + m.name} style={{ background: m.color }}>
+                <input
+                  type="color"
+                  aria-label={"Color for " + m.name}
+                  value={m.color}
+                  onChange={(e) =>
+                    setMembers(members.map((a) => (a.id === m.id ? { ...a, color: e.target.value } : a)))
+                  }
+                />
+              </label>
+              <input
+                className="field"
+                aria-label={"Name of " + m.name}
+                defaultValue={m.name}
+                maxLength={40}
+                onBlur={(e) => {
+                  const name = e.target.value.trim();
+                  if (!name) e.target.value = m.name;
+                  else if (name !== m.name)
+                    setMembers(members.map((a) => (a.id === m.id ? { ...a, name } : a)));
+                }}
+                onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+              />
+              <button
+                title={"Remove " + m.name}
+                onClick={() =>
+                  setMembers(
+                    members.filter((a) => a.id !== m.id),
+                    {
+                      tasks: p.tasks.map((t) =>
+                        t.assignee === m.id ? { ...t, assignee: "" } : t,
+                      ),
+                    },
+                  )
+                }
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+          <input
+            className="field"
+            aria-label="Add a person"
+            placeholder="+ Add a person"
+            maxLength={40}
+            onKeyDown={(e) => {
+              const name = e.target.value.trim();
+              if (e.key !== "Enter" || !name || e.nativeEvent.isComposing) return;
+              setMembers([
+                ...members,
+                { id: uid(), name, color: colors[members.length % colors.length] },
+              ]);
+              e.target.value = "";
+            }}
+          />
+        </div>
       )}
       {tab === "Data" && (
         <>
@@ -400,7 +431,6 @@ export function SettingsDialog({
     </Dialog>
   );
 }
-
 export function ToolsDialog({ show, close, newTask }) {
   return (
     <Dialog label="Tools" close={close}>
@@ -460,19 +490,34 @@ export function PasteDialog({ paste, close }) {
 }
 
 export function NewProjectDialog({ create, show, close }) {
+  const [draft, set] = useState({
+    name: "",
+    icon: "Folder",
+    tint: colors[0],
+    bg: "#000000",
+    panels: ["sketch", "doc"],
+    enabled: undefined,
+    features: { ...defaultFeatures },
+  });
+  const [people, setPeople] = useState("");
+  const patch = (obj) => set((d) => ({ ...d, ...obj }));
+  const names = people
+    .split(/[,\n]/)
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const members = names.map((name, i) => ({ id: uid(), name, color: colors[i % colors.length] }));
   return (
-    <Dialog label="New project" close={close}>
+    <Dialog label="New project" close={close} className="wide">
       <form
-        className="stackform"
+        className="stackform newform"
         onSubmit={(e) => {
           e.preventDefault();
-          const name = e.target.elements.name.value.trim();
-          if (name) {
-            create(name);
-            close();
-          }
+          if (!draft.name.trim()) return;
+          create({ ...draft, name: draft.name.trim(), members });
+          close();
         }}
       >
+        <Preview p={draft} />
         <input
           data-focus
           className="field"
@@ -481,8 +526,30 @@ export function NewProjectDialog({ create, show, close }) {
           placeholder="Project name"
           maxLength={80}
           required
+          value={draft.name}
+          onChange={(e) => patch({ name: e.target.value })}
         />
-        <div className="switchline">
+        <span className="group">Icon</span>
+        <IconGrid value={draft.icon} onChange={(icon) => patch({ icon })} />
+        <span className="group">Accent</span>
+        <AccentPicker value={draft.tint} onChange={(tint) => patch({ tint })} />
+        <span className="group">Background</span>
+        <BackgroundPicker value={draft.bg} onChange={(bg) => patch({ bg })} />
+        <span className="group">Panels</span>
+        <PanelsEditor value={draft} onChange={patch} />
+        <span className="group">Features</span>
+        <FeatureToggles value={draft.features} onChange={(features) => patch({ features })} />
+        <label>
+          People (optional, comma separated)
+          <input
+            className="field"
+            name="people"
+            placeholder="Maya, Sam"
+            value={people}
+            onChange={(e) => setPeople(e.target.value)}
+          />
+        </label>
+        <div className="switchline sticky">
           <button type="button" onClick={() => show("Import project")}>
             <Upload />
             Import
@@ -494,7 +561,6 @@ export function NewProjectDialog({ create, show, close }) {
     </Dialog>
   );
 }
-
 export function ImportDialog({ add, say, close }) {
   const [error, report] = useState("");
   return (

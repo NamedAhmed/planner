@@ -102,7 +102,9 @@ function App() {
       <Studio
         {...{ p, projects, patch, say, select, add }}
         update={update}
-        create={(name) => add(newProject(name))}
+        create={(opts) =>
+          add(typeof opts === "string" ? newProject(opts) : newProject(opts.name, opts))
+        }
         remove={(id) => {
           history.current.delete(id);
           set((arr) => arr.filter((a) => a.id !== id));

@@ -1,0 +1,55 @@
+/* New project sheet and project settings. Flat, hairline borders only. */
+.sheet.wide { width: min(560px, 100%); }
+.sheet .group { font-size: 12px; font-weight: 550; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); margin-top: 4px; }
+.sheet .segments { flex-wrap: wrap; }
+.sheet .segments button { padding: 7px 8px; font-size: 14px; }
+
+.icongrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.icongrid button { aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+.icongrid button:hover { background: #ffffff10; }
+.icongrid button[aria-checked="true"] { background: #ffffff1c; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.swatchrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.swatchrow button, .swatchrow .customswatch { width: 28px; height: 28px; border-radius: 50%; padding: 0; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #ffffff26; color: #0a0a0a; position: relative; }
+.swatchrow button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px #ffffffb0; }
+.swatchrow .customswatch::after { content: "+"; position: absolute; color: var(--muted); font-size: 16px; pointer-events: none; }
+.swatchrow .customswatch input { position: absolute; inset: 0; opacity: 0; }
+
+.toggles { display: flex; flex-direction: column; }
+.toggles button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 4px; text-align: left; border-radius: 10px; }
+.toggles button span { display: flex; flex-direction: column; font-size: 14px; }
+.toggles small { color: var(--faint); font-size: 12px; }
+.toggles i { flex: none; width: 34px; height: 20px; border-radius: 99px; background: #ffffff24; position: relative; transition: background 0.15s; }
+.toggles i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.toggles button[aria-checked="true"] i { background: var(--accent); }
+.toggles button[aria-checked="true"] i::after { transform: translateX(14px); background: #0a0a0a; }
+
+.paneled { display: flex; flex-direction: column; gap: 10px; }
+.slotpick { display: flex; gap: 8px; align-items: flex-end; }
+.slotpick label { flex: 1; }
+.slotpick > button { padding: 9px; }
+.slotpick select { background: #ffffff0f; color: white; }
+.slotpick select option { background: #141414; }
+.chipgrid { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipgrid button { padding: 6px 12px; border-radius: 99px; font-size: 13px; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
+.chipgrid button[aria-checked="true"] { color: white; background: #ffffff14; }
+.chipgrid button:disabled { opacity: 1; cursor: default; box-shadow: inset 0 0 0 1px var(--accent); color: white; }
+.chipgrid .lucide { width: 14px; height: 14px; }
+
+.people { display: flex; flex-direction: column; gap: 8px; }
+.person { display: flex; gap: 8px; align-items: center; }
+.person .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; position: relative; overflow: hidden; cursor: pointer; }
+.person .dot input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+
+.preview { display: grid; gap: 6px; padding: 8px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.preview .pv { background: #ffffff0a; border-radius: 8px; box-shadow: inset 0 0 0 1px #ffffff14; padding: 8px 10px; display: flex; align-items: center; gap: 8px; min-height: 34px; color: var(--muted); }
+.preview .pv.pvplan > .lucide { color: var(--accent); }
+.preview .pv.pvplan b { font-weight: 550; color: white; font-size: 14px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .pvring { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--accent); flex: none; }
+.preview .pvdock { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.preview .pvdock .pv { min-height: 44px; justify-content: center; }
+.preview .lucide { width: 18px; height: 18px; flex: none; }
+
+.newform .sticky { position: sticky; bottom: -18px; background: var(--panel); padding: 10px 0 2px; }
+.welcome .setup { align-self: flex-start; margin-top: 10px; color: var(--faint); font-size: 14px; }
+.sheet .field:focus-visible { outline: 0; }

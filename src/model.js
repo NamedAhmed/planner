@@ -42,8 +42,28 @@ export const PRIORITIES = ["none", "low", "med", "high"];
 
 export const toggleTask = (t) => ({ ...t, status: t.status === 2 ? 0 : 2 });
 
-export function newProject(name) {
-  return { id: uid(), name, tasks: [], sections: [], lines: [], note: "" };
+export const PANEL_IDS = ["sketch", "doc", "files", "links", "team", "diagram", "repo"];
+export const DEFAULT_PANELS = ["sketch", "doc"];
+export const MEMBER_COLORS = ["#5eb8ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
+export const DEFAULT_FEATURES = { steps: true, assignees: true, ring: true, typeAnywhere: true };
+
+/** A fresh project. `opts` may carry icon, tint, bg, panels, enabled, features, members. */
+export function newProject(name, opts = {}) {
+  return normalize({
+    id: uid(),
+    name,
+    tasks: [],
+    sections: [],
+    lines: [],
+    note: "",
+    icon: opts.icon,
+    tint: opts.tint,
+    bg: opts.bg,
+    panels: opts.panels,
+    enabled: opts.enabled,
+    features: opts.features,
+    members: opts.members,
+  });
 }
 
 /** One task per line. Strips bullets and numbering; `[x]` marks it done. */
@@ -204,7 +224,40 @@ export function normalize(raw) {
         parts.push((str(n.title) ? "## " + n.title + "\n" : "") + n.text.trim());
     p.note = parts.join("\n\n");
   }
-  if (p.tint !== undefined && !/^#[0-9a-f]{6}$/i.test(p.tint)) delete p.tint;
+  const hex = (v) => str(v) && /^#[0-9a-f]{6}$/i.test(v);
+  if (!hex(p.tint)) delete p.tint;
+  p.icon = str(p.icon) && /^[A-Z][A-Za-z0-9]*$/.test(p.icon) ? p.icon : "Folder";
+  p.bg = hex(p.bg) ? p.bg : "#000000";
+  const ids = (a) => (Array.isArray(a) ? a.filter((x) => str(x) && x) : []);
+  const slots = ids(p.panels);
+  const left = slots[0] || DEFAULT_PANELS[0];
+  const right =
+    slots[1] && slots[1] !== left
+      ? slots[1]
+      : DEFAULT_PANELS.find((d) => d !== left);
+  p.panels = [left, right];
+  p.enabled = Array.isArray(p.enabled)
+    ? [...new Set([...ids(p.enabled), left, right])]
+    : [...new Set([...PANEL_IDS, left, right])];
+  const f = p.features && typeof p.features === "object" ? p.features : {};
+  p.features = Object.fromEntries(
+    Object.entries(DEFAULT_FEATURES).map(([k, d]) => [k, typeof f[k] === "boolean" ? f[k] : d]),
+  );
+  const names = new Set();
+  p.members = (Array.isArray(p.members) ? p.members : [])
+    .map((m, i) => {
+      const o = str(m) ? { name: m } : m;
+      if (!o || !str(o.name) || !o.name.trim()) return null;
+      let id = str(o.id) && o.id ? o.id : str(m) ? m : uid();
+      if (names.has(id)) id = uid();
+      names.add(id);
+      return {
+        id,
+        name: o.name.trim(),
+        color: hex(o.color) ? o.color : MEMBER_COLORS[i % MEMBER_COLORS.length],
+      };
+    })
+    .filter(Boolean);
   return p;
 }
 

@@ -385,7 +385,7 @@ function Links({ t, change }) {
   );
 }
 
-function Details({ t, members, change, remove, close }) {
+function Details({ t, members, features, change, remove, close }) {
   const note = useRef(null);
   useEffect(() => {
     const el = note.current;
@@ -413,10 +413,10 @@ function Details({ t, members, change, remove, close }) {
         value={t.description || ""}
         onChange={(e) => change({ description: e.target.value }, "note")}
       />
-      <Steps t={t} change={change} />
+      {features.steps !== false && <Steps t={t} change={change} />}
       <Links t={t} change={change} />
       <div className="detailfoot">
-        {members.length > 0 && (
+        {features.assignees !== false && members.length > 0 && (
           <label className="assign" title="Assignee">
             <User />
             <select
@@ -483,7 +483,7 @@ function Row({ t, p, members, patch, open, setOpen, drag, begin }) {
           value={t.title}
           save={(title) => change({ title })}
         />
-        {t.steps?.length > 0 && (
+        {p.features?.steps !== false && t.steps?.length > 0 && (
           <span
             className="meter"
             title={t.steps.filter((x) => x.done).length + " of " + t.steps.length + " steps"}
@@ -510,6 +510,7 @@ function Row({ t, p, members, patch, open, setOpen, drag, begin }) {
         <Details
           t={t}
           members={members}
+          features={p.features || {}}
           change={change}
           close={() => setOpen("")}
           remove={() => {
@@ -665,7 +666,7 @@ export default function Plan({ p, patch, say, quick }) {
   const { drag, begin } = useTaskDrag(p, patch);
   const keep = (name) => remember((m) => ({ ...m, [p.id]: name }));
   const live = useRef();
-  live.current = { fallback };
+  live.current = { fallback, type: p.features?.typeAnywhere !== false };
 
   // Other buttons focus `quick`; make that open the add box of the last-used section.
   useEffect(() => {
@@ -689,6 +690,7 @@ export default function Plan({ p, patch, say, quick }) {
         e.key.length !== 1 ||
         e.key === " " ||
         !live.current.fallback ||
+        !live.current.type ||
         typing(e.target) ||
         e.target.closest?.(".sketchpad,.sheetveil,.boardfull") ||
         document.querySelector(".sheetveil,.boardfull")
