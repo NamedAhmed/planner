@@ -79,6 +79,16 @@ test("progress counts each task once across uneven sections", () => {
   assert.equal(moveSection(p, "Design", "").tasks[0].tag, "");
 });
 
+test("dates are dropped when loading", () => {
+  const p = normalize({
+    name: "A",
+    deadline: "2026-01-01",
+    tasks: [{ title: "x", end: "2026-01-02" }],
+  });
+  assert.equal("deadline" in p, false);
+  assert.equal("end" in p.tasks[0], false);
+});
+
 test("drag reorder moves tasks between sections and sections among themselves", () => {
   const p = {
     sections: ["Art", "QA"],
@@ -97,6 +107,9 @@ test("drag reorder moves tasks between sections and sections among themselves", 
   );
   assert.deepEqual(moved.sections, ["Art", "QA"]);
   assert.equal(reorderTask(p, "a", "Art", "a"), null);
+  assert.equal(reorderTask(p, "a", "Art", "b"), null, "dropping in place is a no-op");
+  assert.equal(reorderTask(p, "a", "Art", undefined), null);
+  assert.equal(reorderTask(p, "a", "QA", undefined).tasks[1].tag, "QA");
   assert.equal(p.tasks[1].tag, "QA");
   assert.deepEqual(reorderSection(p, "QA", "Art").sections, ["QA", "Art"]);
   assert.deepEqual(reorderSection(p, "Art").sections, ["QA", "Art"]);

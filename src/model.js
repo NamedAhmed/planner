@@ -1,23 +1,5 @@
 export const uid = () => crypto.randomUUID();
-export const storageKey = "planner-v1";
-
-export const day = (date = new Date()) =>
-  [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-export const pretty = (date) =>
-  new Date(date + "T12:00:00").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-
-export const starters = {
-  Game: ["Concept", "Art", "Gameplay", "Sound", "Playtesting", "Polish"],
-  App: ["Research", "Prototype", "Design", "Development", "Testing", "Release"],
-  School: ["Research", "Outline", "First draft", "Review", "Presentation"],
-};
+export const storageKey = "planner-bare-1";
 
 export const sectionOf = (t) => t.tag?.trim() || "General";
 export const sectionsOf = (p) => [
@@ -98,12 +80,21 @@ export function moveSection(p, name, newName) {
   return { sections: [...new Set(sections)], tasks };
 }
 
+/** Visible order per section, for spotting a drop that changes nothing. */
+const layout = (tasks) => {
+  const by = {};
+  for (const t of tasks) (by[sectionOf(t)] ||= []).push(t.id);
+  return JSON.stringify(Object.entries(by).sort(([a], [b]) => (a < b ? -1 : 1)));
+};
+
+/** Move a task into `section`, before task `before` (or last). Null if unchanged. */
 export function reorderTask(p, id, section, before) {
   const task = p.tasks.find((t) => t.id === id);
   if (!task || before === id) return null;
   const tasks = p.tasks.filter((t) => t.id !== id);
   const index = tasks.findIndex((t) => t.id === before);
   tasks.splice(index < 0 ? tasks.length : index, 0, { ...task, tag: section });
+  if (layout(tasks) === layout(p.tasks)) return null;
   return { tasks, sections: sectionsOf(p) };
 }
 
@@ -133,6 +124,7 @@ const str = (v) => typeof v === "string";
 export function normalize(raw) {
   if (!raw || typeof raw !== "object") return null;
   const p = { ...raw };
+  delete p.deadline;
   p.id = str(p.id) && p.id ? p.id : uid();
   p.name = str(p.name) && p.name.trim() ? p.name : "Untitled";
   const seen = new Set();
@@ -142,13 +134,13 @@ export function normalize(raw) {
       let id = str(t.id) && t.id ? t.id : uid();
       if (seen.has(id)) id = uid();
       seen.add(id);
+      const { end, ...rest } = t;
       return {
-        ...t,
+        ...rest,
         id,
         tag: str(t.tag) ? t.tag : "",
         status: t.status === 2 ? 2 : 0,
         description: str(t.description) ? t.description : "",
-        end: str(t.end) ? t.end : "",
         steps: Array.isArray(t.steps)
           ? t.steps
               .filter((s) => s && str(s.title))
@@ -181,7 +173,6 @@ export function normalize(raw) {
     p.note = parts.join("\n\n");
   }
   if (p.tint !== undefined && !/^#[0-9a-f]{6}$/i.test(p.tint)) delete p.tint;
-  if (p.deadline !== undefined && !str(p.deadline)) delete p.deadline;
   return p;
 }
 
