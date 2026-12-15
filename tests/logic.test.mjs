@@ -7,6 +7,8 @@ import {
   sectionsOf,
   sectionProgress,
   progress,
+  taskFraction,
+  reorderSteps,
   moveSection,
   toggleTask,
   reorderTask,
@@ -193,4 +195,34 @@ test("import makes an independent copy and rejects junk", () => {
   assert.throws(() => importProject({ name: "X" }));
   assert.throws(() => importProject({ name: "X", tasks: [{ title: 1 }] }));
   assert.throws(() => importProject(null));
+});
+
+test("steps roll up as fractions into section and overall progress", () => {
+  const steps = (...d) => d.map((done, i) => ({ id: "s" + i, title: "s", done }));
+  const a = { tag: "A", status: 0, steps: steps(true, false, false, false) };
+  const b = { tag: "A", status: 2, steps: steps(false, false) };
+  const c = { tag: "B", status: 0, steps: [] };
+  assert.equal(taskFraction(a), 0.25);
+  assert.equal(taskFraction(b), 1, "a ticked task counts as whole");
+  assert.equal(taskFraction(c), 0);
+  const p = { sections: ["A", "B"], tasks: [a, b, c] };
+  assert.equal(progress([a]).percent, 25);
+  assert.equal(progress([a, b]).percent, 63);
+  assert.equal(progress([a, b]).done, 1);
+  assert.equal(progress(p.tasks).percent, 42);
+  assert.deepEqual(sectionProgress(p).map((s) => s.percent), [63, 0]);
+});
+
+test("steps reorder and new task fields normalize", () => {
+  const s = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.deepEqual(reorderSteps(s, "c", "a").map((x) => x.id), ["c", "a", "b"]);
+  assert.deepEqual(reorderSteps(s, "a", null).map((x) => x.id), ["b", "c", "a"]);
+  const p = normalize({
+    name: "x",
+    tasks: [{ title: "t", priority: 9, links: [{ url: " https://a.b " }, { url: "" }] }],
+  });
+  assert.equal(p.tasks[0].priority, 0);
+  assert.equal(p.tasks[0].assignee, "");
+  assert.equal(p.tasks[0].links.length, 1);
+  assert.equal(p.tasks[0].links[0].url, "https://a.b");
 });

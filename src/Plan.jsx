@@ -1,15 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Plus, Trash2, X } from "lucide-react";
 import {
+  Check,
+  ChevronDown,
+  Flag,
+  GripVertical,
+  Link2,
+  Plus,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
+import "./tasks.css";
+import {
+  PRIORITIES,
   capture,
   moveSection,
-  parseLines,
   progress,
   reorderSection,
+  reorderSteps,
   reorderTask,
-  route,
   sectionOf,
   sectionsOf,
+  taskFraction,
   toggleTask,
   uid,
 } from "./model";
@@ -229,46 +241,75 @@ function InPlace({ value, save, label, className = "", placeholder }) {
   );
 }
 
-function Details({ t, change, remove, close }) {
+const memberId = (m) => (typeof m === "string" ? m : m?.id ?? m?.name ?? "");
+const memberName = (m) => (typeof m === "string" ? m : m?.name ?? m?.id ?? "");
+
+/** Drag a step by its grip; the list reorders live and saves on release. */
+function Steps({ t, change }) {
   const steps = t.steps || [];
+  const [order, setOrder] = useState(null);
+  const shown = order || steps;
+  function grab(e, id) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    const list = e.currentTarget.closest(".steplist");
+    let cur = steps;
+    setOrder(cur);
+    const move = (ev) => {
+      const rows = [...list.querySelectorAll("[data-step]")].filter(
+        (el) => el.dataset.step !== id,
+      );
+      const next = rows.find((el) => {
+        const r = el.getBoundingClientRect();
+        return ev.clientY < r.top + r.height / 2;
+      });
+      const out = reorderSteps(cur, id, next?.dataset.step || null);
+      if (out.some((x, i) => x !== cur[i])) setOrder((cur = out));
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      document.body.classList.remove("reordering");
+      if (cur.some((x, i) => x !== steps[i])) change({ steps: cur });
+      setOrder(null);
+    };
+    document.body.classList.add("reordering");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+  const set = (id, obj) =>
+    change({ steps: steps.map((a) => (a.id === id ? { ...a, ...obj } : a)) });
   return (
-    <div
-      className="details"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          close();
-        }
-      }}
-    >
-      <textarea
-        aria-label={"Note for " + t.title}
-        placeholder="Add a note…"
-        rows={Math.min(5, (t.description || "").split("\n").length)}
-        value={t.description || ""}
-        onChange={(e) => change({ description: e.target.value }, "note")}
-      />
-      {steps.map((s) => (
-        <div className="step" key={s.id}>
+    <div className="steplist">
+      {shown.map((s) => (
+        <div className="step" data-step={s.id} key={s.id}>
+          <span
+            className="grip"
+            title="Drag to reorder"
+            onPointerDown={(e) => grab(e, s.id)}
+          >
+            <GripVertical />
+          </span>
           <button
             className={"tick small" + (s.done ? " done" : "")}
             aria-pressed={s.done}
             title={(s.done ? "Reopen step " : "Finish step ") + s.title}
-            onClick={() =>
-              change({
-                steps: steps.map((a) =>
-                  a.id === s.id ? { ...a, done: !a.done } : a,
-                ),
-              })
-            }
+            onClick={() => set(s.id, { done: !s.done })}
           >
             {s.done && <Check />}
           </button>
-          <span className={s.done ? "struck" : ""}>{s.title}</span>
+          <InPlace
+            className={"steptitle" + (s.done ? " struck" : "")}
+            label={"step " + s.title}
+            value={s.title}
+            save={(title) => set(s.id, { title })}
+          />
           <button
             className="ghost"
             title={"Remove step " + s.title}
-            onClick={() => change({ steps: steps.filter((a) => a !== s) })}
+            onClick={() => change({ steps: steps.filter((a) => a.id !== s.id) })}
           >
             <X />
           </button>
@@ -280,13 +321,128 @@ function Details({ t, change, remove, close }) {
         placeholder="+ Add a step"
         onKeyDown={(e) => {
           const v = e.target.value.trim();
-          if (e.key === "Enter" && v) {
+          if (e.key === "Enter" && v && !e.nativeEvent.isComposing) {
             change({ steps: [...steps, { id: uid(), title: v, done: false }] });
             e.target.value = "";
           }
         }}
       />
+    </div>
+  );
+}
+
+function Links({ t, change }) {
+  const links = t.links || [];
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const add = () => {
+    const u = url.trim();
+    if (!u) return;
+    change({ links: [...links, { id: uid(), url: u, title: title.trim() }] });
+    setUrl("");
+    setTitle("");
+  };
+  const onKey = (e) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+  };
+  const href = (u) => (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u);
+  return (
+    <div className="links">
+      {links.map((l) => (
+        <div className="linkrow" key={l.id}>
+          <Link2 />
+          <a href={href(l.url)} target="_blank" rel="noreferrer noopener">
+            {l.title || l.url}
+          </a>
+          <button
+            className="ghost"
+            title={"Remove link " + (l.title || l.url)}
+            onClick={() => change({ links: links.filter((a) => a.id !== l.id) })}
+          >
+            <X />
+          </button>
+        </div>
+      ))}
+      <div className="linkadd">
+        <input
+          aria-label="Link URL"
+          placeholder="+ Link URL"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={onKey}
+        />
+        {url.trim() && (
+          <input
+            aria-label="Link title"
+            placeholder="Title (optional)"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={onKey}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Details({ t, members, change, remove, close }) {
+  const note = useRef(null);
+  useEffect(() => {
+    const el = note.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [t.description]);
+  const who = t.assignee || "";
+  const known = members.some((m) => memberId(m) === who);
+  return (
+    <div
+      className="details"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.target.closest("input,textarea")) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <textarea
+        ref={note}
+        aria-label={"Description of " + t.title}
+        placeholder="Description (markdown)"
+        rows={2}
+        value={t.description || ""}
+        onChange={(e) => change({ description: e.target.value }, "note")}
+      />
+      <Steps t={t} change={change} />
+      <Links t={t} change={change} />
       <div className="detailfoot">
+        {members.length > 0 && (
+          <label className="assign" title="Assignee">
+            <User />
+            <select
+              aria-label="Assignee"
+              value={who}
+              onChange={(e) => change({ assignee: e.target.value })}
+            >
+              <option value="">Unassigned</option>
+              {!known && who && <option value={who}>{who}</option>}
+              {members.map((m) => (
+                <option key={memberId(m)} value={memberId(m)}>
+                  {memberName(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          className={"prio" + (t.priority ? " set" : "")}
+          data-level={t.priority || 0}
+          title={"Priority: " + PRIORITIES[t.priority || 0] + " (click to change)"}
+          onClick={() => change({ priority: ((t.priority || 0) + 1) % 4 })}
+        >
+          <Flag />
+          {t.priority > 0 && PRIORITIES[t.priority]}
+        </button>
         <div className="spacer" />
         <button className="ghost" title={"Delete " + t.title} onClick={remove}>
           <Trash2 />
@@ -297,7 +453,7 @@ function Details({ t, change, remove, close }) {
   );
 }
 
-function Row({ t, p, patch, open, setOpen, drag, begin }) {
+function Row({ t, p, members, patch, open, setOpen, drag, begin }) {
   const change = (obj, key) =>
     patch(
       { tasks: p.tasks.map((a) => (a.id === t.id ? { ...a, ...obj } : a)) },
@@ -327,6 +483,20 @@ function Row({ t, p, patch, open, setOpen, drag, begin }) {
           value={t.title}
           save={(title) => change({ title })}
         />
+        {t.steps?.length > 0 && (
+          <span
+            className="meter"
+            title={t.steps.filter((x) => x.done).length + " of " + t.steps.length + " steps"}
+          >
+            <i style={{ "--w": Math.round(100 * taskFraction(t)) + "%" }} />
+            <b>
+              {t.steps.filter((x) => x.done).length}/{t.steps.length}
+            </b>
+          </span>
+        )}
+        {t.priority > 0 && (
+          <Flag className="prioflag" data-level={t.priority} aria-label={PRIORITIES[t.priority] + " priority"} />
+        )}
         <button
           className={"chev" + (t.description ? " hasnote" : "")}
           title={"Details for " + t.title}
@@ -339,6 +509,7 @@ function Row({ t, p, patch, open, setOpen, drag, begin }) {
       {open && (
         <Details
           t={t}
+          members={members}
           change={change}
           close={() => setOpen("")}
           remove={() => {
@@ -351,25 +522,11 @@ function Row({ t, p, patch, open, setOpen, drag, begin }) {
   );
 }
 
-function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) {
+function Section({ name, p, patch, say, open, setOpen, remember, drag, begin, adding, add }) {
   const rows = p.tasks.filter((t) => sectionOf(t) === name);
   const { total, percent } = progress(rows);
+  const members = p.members || [];
   const slot = drag?.target?.section === name ? drag.target : null;
-  const [adding, add] = useState(false);
-  const [pulse, setPulse] = useState(false);
-  const last = useRef(percent);
-  useEffect(() => {
-    const was = last.current;
-    last.current = percent;
-    if (percent === 100 && was < 100 && total) {
-      setPulse(true);
-      const timer = setTimeout(() => setPulse(false), 1400);
-      return () => {
-        clearTimeout(timer);
-        setPulse(false);
-      };
-    }
-  }, [percent, total]);
   function drop(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -378,7 +535,7 @@ function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) 
   }
   return (
     <section
-      className={"section" + (pulse ? " pulse" : "") + (percent === 100 && total ? " full" : "")}
+      className="section"
       data-section={name}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => drop(e)}
@@ -420,6 +577,7 @@ function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) 
           <Row
             t={t}
             p={p}
+            members={members}
             patch={patch}
             open={open === t.id}
             setOpen={setOpen}
@@ -436,31 +594,37 @@ function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) 
           className="addtask"
           rows="1"
           autoFocus
+          defaultValue={adding.seed}
+          ref={(el) => {
+            if (el && !el.dataset.ready) {
+              el.dataset.ready = "1";
+              el.setSelectionRange(el.value.length, el.value.length);
+            }
+          }}
           aria-label={"Add a task to " + name}
           placeholder="Add a task…"
           onInput={(e) =>
             (e.target.rows = Math.min(6, e.target.value.split("\n").length))
           }
-          onBlur={(e) => !e.target.value.trim() && add(false)}
+          onBlur={(e) => !e.target.value.trim() && add(null)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") add(false);
+            if (e.key === "Escape") add(null);
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              const items = parseLines(e.target.value).map((t) => ({
-                ...t,
-                id: uid(),
-                tag: name,
-              }));
+              const items = capture(p, e.target.value, name);
               if (!items.length) return;
-              patch({ tasks: [...p.tasks, ...items] });
-              remember(name);
+              patch({
+                tasks: [...p.tasks, ...items],
+                sections: [...new Set([...sectionsOf(p), ...items.map((t) => t.tag)])],
+              });
+              remember(items.at(-1).tag);
               e.target.value = "";
               e.target.rows = 1;
             }
           }}
         />
       ) : (
-        <button className="addbutton" onClick={() => add(true)}>
+        <button className="addbutton" onClick={() => add({ name, seed: "" })}>
           <Plus />
           Add task
         </button>
@@ -494,17 +658,28 @@ function SectionInput({ p, patch, say, placeholder = "+ Section" }) {
 
 export default function Plan({ p, patch, say, quick }) {
   const [open, setOpen] = useState("");
-  const [text, type] = useState("");
+  const [adding, add] = useState(null); // { name, seed }
   const [last, remember] = useState({});
   const sections = sectionsOf(p);
   const fallback = sections.includes(last[p.id]) ? last[p.id] : sections[0];
-  const target = text.trim()
-    ? route(text.split("\n")[0], sections, fallback).section
-    : fallback || "General";
   const { drag, begin } = useTaskDrag(p, patch);
   const keep = (name) => remember((m) => ({ ...m, [p.id]: name }));
+  const live = useRef();
+  live.current = { fallback };
 
-  // Type anywhere: a printable key outside a field starts a quick-add.
+  // Other buttons focus `quick`; make that open the add box of the last-used section.
+  useEffect(() => {
+    if (!quick) return;
+    quick.current = {
+      focus: () =>
+        live.current.fallback && add({ name: live.current.fallback, seed: "" }),
+    };
+    return () => {
+      quick.current = null;
+    };
+  }, [quick]);
+
+  // Type anywhere: a printable key outside a field opens the add box.
   useEffect(() => {
     function key(e) {
       if (
@@ -513,85 +688,44 @@ export default function Plan({ p, patch, say, quick }) {
         e.altKey ||
         e.key.length !== 1 ||
         e.key === " " ||
+        !live.current.fallback ||
         typing(e.target) ||
         e.target.closest?.(".sketchpad,.sheetveil,.boardfull") ||
         document.querySelector(".sheetveil,.boardfull")
       )
         return;
       e.preventDefault();
-      type((v) => v + e.key);
-      quick.current?.focus();
+      add((a) =>
+        a ? { ...a, seed: a.seed + e.key } : { name: live.current.fallback, seed: e.key },
+      );
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  function submit() {
-    const items = capture(p, text, fallback);
-    if (!items.length) return;
-    patch({
-      tasks: [...p.tasks, ...items],
-      sections: [...new Set([...sections, ...items.map((t) => t.tag)])],
-    });
-    keep(items.at(-1).tag);
-    type("");
-    say(
-      items.length === 1
-        ? "Added to " + items[0].tag
-        : items.length + " tasks added",
-    );
-  }
-
   return (
-    <>
-      <div className="quick">
-        <Plus />
-        <textarea
-          ref={quick}
-          rows="1"
-          name="quick"
-          aria-label="Quick add"
-          placeholder={
-            sections.length
-              ? "Add a task… or “" + (sections[1] || sections[0]) + ": …”"
-              : "Add a task…"
-          }
-          value={text}
-          onChange={(e) => type(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              type("");
-              e.target.blur();
-            }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
+    <div className="sections">
+      {sections.map((name) => (
+        <Section
+          key={name}
+          {...{ name, p, patch, say, open, setOpen, drag, begin }}
+          adding={adding?.name === name ? adding : null}
+          add={add}
+          remember={keep}
         />
-        {text.trim() && <span className="target">→ {target}</span>}
-      </div>
-      <div className="sections">
-        {sections.map((name) => (
-          <Section
-            key={name}
-            {...{ name, p, patch, say, open, setOpen, drag, begin }}
-            remember={keep}
-          />
-        ))}
-        {sections.length > 0 && (
-          <div className="sectionadd">
-            <SectionInput {...{ p, patch, say }} />
-          </div>
-        )}
-        {!sections.length && (
-          <div className="starter">
-            <h2>What are the parts?</h2>
-            <p>Type section names, separated by commas.</p>
-            <SectionInput {...{ p, patch, say }} placeholder="Section names" />
-          </div>
-        )}
-      </div>
-    </>
+      ))}
+      {sections.length > 0 && (
+        <div className="sectionadd">
+          <SectionInput {...{ p, patch, say }} />
+        </div>
+      )}
+      {!sections.length && (
+        <div className="starter">
+          <h2>What are the parts?</h2>
+          <p>Type section names, separated by commas.</p>
+          <SectionInput {...{ p, patch, say }} placeholder="Section names" />
+        </div>
+      )}
+    </div>
   );
 }
