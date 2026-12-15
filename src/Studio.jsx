@@ -1,752 +1,293 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  Archive,
   Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  Plus,
-  X,
-  Ellipsis,
-  Search,
-  Share2,
+  Download,
+  Layers,
   Maximize2,
-  Minimize2,
-  Undo2,
-  Redo2,
-  LockKeyhole,
-  ListChecks,
-  Flag,
-  ArrowDown,
-  ArrowUp,
+  Plus,
+  Settings2,
+  Trash2,
+  Upload,
+  X,
 } from "lucide-react";
-
+import Plan, { Ring } from "./Plan";
+import Notes from "./Notes";
+import Sketch from "./Sketch";
 import {
+  convertLine,
+  pretty,
   progress,
+  sectionProgress,
   sectionsOf,
-  sectionOf,
-  toggleTask,
-  moveSection,
-  reorderTask,
-} from "./studioModel";
-import { Selection } from "./PlanTools";
-import { stages, pretty, day } from "./plan";
+  uid,
+} from "./model";
+import { exportProject, importProject } from "./transfer";
 
-import "./studio.css";
+const accents = ["#5eb8ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
+const layoutKey = "planner-layout";
 
-import {
-  Meter,
-  Rail,
-  Controls,
-  ToolWindow,
-  PanelChoice,
-  getPrefs,
-  colors,
-} from "./StudioShell";
-import StudioDialogs from "./StudioDialogs";
-import "./desk.css";
-function Section({
-  name,
-  rows,
-  visible,
-  p,
-  save,
-  create,
-  open,
-  patch,
-  hide,
-  filtering,
-  say,
-  closed,
-  fold,
-  selected,
-  pick,
-  selection,
-}) {
-  const [stepsFor, expand] = useState("");
-  const [adding, add] = useState(false),
-    [editing, edit] = useState(false),
-    [menu, more] = useState(false);
-  const { done, total, percent } = progress(rows);
-  const sections = sectionsOf(p),
-    i = sections.indexOf(name);
-  function reorder(delta) {
-    [sections[i], sections[i + delta]] = [sections[i + delta], sections[i]];
-    patch({ sections });
-    more(false);
-  }
-  const input = useRef(null);
-  function drop(e, before) {
-    e.preventDefault();
-    e.stopPropagation();
-    const obj = reorderTask(
-      p,
-      e.dataTransfer.getData("text/plain"),
-      name,
-      before,
-    );
-    if (obj) patch(obj);
-  }
-  const items = rows.filter(
-    (t) => visible.has(t.id) && (!hide || t.status !== 2),
-  );
+function useNarrow() {
+  const query = "(max-width: 800px)";
+  const [narrow, set] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query),
+      change = () => set(m.matches);
+    m.addEventListener("change", change);
+    return () => m.removeEventListener("change", change);
+  }, []);
+  return narrow;
+}
+
+/** Close a floating element on Escape or a click outside it. */
+function useDismiss(ref, close) {
+  useEffect(() => {
+    const down = (e) => !ref.current?.contains(e.target) && close();
+    const key = (e) => e.key === "Escape" && close();
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, []);
+}
+
+function NewProject({ create, placeholder = "+ New project", autoFocus }) {
   return (
-    <section
-      className="part"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => drop(e)}
-    >
-      <div className="parthead">
-        {editing ? (
-          <form
-            className="inline"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const v = e.target.elements.rename.value.trim();
-              if (!v) return;
-              if (v !== name && sections.includes(v))
-                return say("That section already exists.");
-              patch(moveSection(p, name, v));
-              edit(false);
-            }}
-          >
-            <input
-              name="rename"
-              aria-label="Section name"
-              autoFocus
-              defaultValue={name}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") edit(false);
-              }}
-            />
-            <button title="Save section">
-              <Check />
-            </button>
-            <button
-              type="button"
-              title="Cancel rename"
-              onClick={() => edit(false)}
-            >
-              <X />
-            </button>
-          </form>
-        ) : (
-          <>
-            <button
-              className="partname"
-              aria-expanded={!closed}
-              disabled={filtering}
-              onClick={() => fold(!closed)}
-            >
-              {closed ? <ChevronRight /> : <ChevronDown />}
-              <strong>{name}</strong>
-              <small>
-                {done}/{total}
-              </small>
-            </button>
-            <div className="partprogress">
-              <div>
-                <i style={{ width: percent + "%" }} />
-              </div>
-              <span>{percent}%</span>
-            </div>
-            <button
-              disabled={selection}
-              title={"Add task to " + name}
-              onClick={() => {
-                fold(false);
-                add(true);
-                requestAnimationFrame(() => input.current?.focus());
-              }}
-            >
-              <Plus />
-            </button>
-            <button title={"Options for " + name} onClick={() => more(!menu)}>
-              <Ellipsis />
-            </button>
-          </>
+    <input
+      className="newproject"
+      name="project"
+      aria-label="New project name"
+      placeholder={placeholder}
+      autoFocus={autoFocus}
+      maxLength={80}
+      onKeyDown={(e) => {
+        const v = e.target.value.trim();
+        if (e.key === "Enter" && v) {
+          create(v);
+          e.target.value = "";
+        }
+      }}
+    />
+  );
+}
+
+function Rail({ p, projects, select, update, create, close }) {
+  const [menu, show] = useState(null);
+  const [archive, browse] = useState(false);
+  const active = projects.filter((a) => !a.archived),
+    archived = projects.filter((a) => a.archived);
+  return (
+    <aside className="rail glass">
+      <div className="brand">
+        <Layers />
+        <span>Projects</span>
+        {close && (
+          <button title="Close projects" onClick={close}>
+            <X />
+          </button>
         )}
       </div>
-      {menu && (
-        <div className="partmenu">
+      <nav>
+        {active.map((a) => (
           <button
+            key={a.id}
+            className="railproject"
+            aria-current={a.id === p?.id}
+            style={{ "--tint": a.tint || "var(--accent)" }}
             onClick={() => {
-              edit(true);
-              more(false);
+              select(a.id);
+              close?.();
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              show({ id: a.id, x: e.clientX, y: e.clientY });
             }}
           >
-            Rename
+            <span className="railname">
+              <span>{a.name}</span>
+              <small>{progress(a.tasks).percent}%</small>
+            </span>
+            <span className="railbars" aria-hidden="true">
+              {sectionProgress(a).map((s) => (
+                <i key={s.name} title={s.name + " " + s.percent + "%"}>
+                  <b style={{ width: s.percent + "%" }} />
+                </i>
+              ))}
+            </span>
           </button>
-          <button disabled={i === 0} onClick={() => reorder(-1)}>
-            <ArrowUp />
-            Up
+        ))}
+      </nav>
+      <NewProject create={create} />
+      {archived.length > 0 && (
+        <div className="archived">
+          <button className="ghost" onClick={() => browse(!archive)}>
+            <Archive />
+            Archived ({archived.length})
           </button>
-          <button
-            disabled={i === sections.length - 1}
-            onClick={() => reorder(1)}
-          >
-            <ArrowDown />
-            Down
-          </button>
-          {!total && (
-            <button onClick={() => patch(moveSection(p, name, ""))}>
-              Remove
-            </button>
-          )}
-        </div>
-      )}
-      {!closed && (
-        <>
-          {items.map((t) => {
-            const dependency =
-              t.status !== 2 &&
-              p.tasks.find((a) => a.id === t.after && a.status !== 2);
-            const marked = selected.includes(t.id);
-            return (
-              <React.Fragment key={t.id}>
-                <div
-                  className={
-                    "workrow " +
-                    (t.status === 2 ? "complete" : "") +
-                    (marked ? " chosen" : "")
-                  }
-                  onDrop={(e) => drop(e, t.id)}
-                  draggable={!selection}
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData("text/plain", t.id)
-                  }
-                >
-                  <button
-                    className={
-                      selection ? "mark multick" : "mark state" + t.status
-                    }
-                    title={
-                      selection
-                        ? "Select " + t.title
-                        : (t.status === 2 ? "Reopen " : "Complete ") + t.title
-                    }
-                    aria-pressed={selection ? marked : t.status === 2}
-                    onClick={() =>
-                      selection ? pick(t.id) : save(toggleTask(t))
-                    }
-                  >
-                    {(selection ? marked : t.status === 2) && <Check />}
-                  </button>
-                  <button
-                    className="worktitle"
-                    onClick={() => (selection ? pick(t.id) : open(t))}
-                  >
-                    <span>
-                      {t.status !== 2 &&
-                        ["High", "Urgent"].includes(t.priority) && (
-                          <Flag
-                            className={"prio " + t.priority}
-                            aria-label={t.priority}
-                          />
-                        )}
-                      {t.title}
-                    </span>
-                    {t.end && t.status !== 2 && (
-                      <small
-                        className={"duedate " + (t.end < day() ? "late" : "")}
-                      >
-                        {t.end === day() ? "Today" : pretty(t.end)}
-                      </small>
-                    )}
-                    {t.who && (
-                      <b
-                        title={t.who}
-                        style={{
-                          "--tint":
-                            colors[
-                              Math.max(0, p.people.indexOf(t.who)) %
-                                colors.length
-                            ],
-                        }}
-                      >
-                        {t.who[0].toUpperCase()}
-                      </b>
-                    )}
-                  </button>
-                  {!selection && dependency && (
-                    <button
-                      className="locked"
-                      title={"Open prerequisite " + dependency.title}
-                      onClick={() => open(dependency)}
-                    >
-                      <LockKeyhole />
-                    </button>
-                  )}
-                  {!selection && t.steps?.length > 0 && (
-                    <button
-                      className="stepbadge"
-                      aria-expanded={stepsFor === t.id}
-                      title={"Steps for " + t.title}
-                      onClick={() => expand(stepsFor === t.id ? "" : t.id)}
-                    >
-                      <ListChecks />
-                      {t.steps.filter((s) => s.done).length}/{t.steps.length}
-                    </button>
-                  )}
-                </div>
-                {!selection && t.steps?.length > 0 && stepsFor === t.id && (
-                  <div className="nestedsteps">
-                    {t.steps.map((s) => (
-                      <label key={s.id}>
-                        <input
-                          type="checkbox"
-                          checked={!!s.done}
-                          onChange={() =>
-                            save({
-                              ...t,
-                              steps: t.steps.map((a) =>
-                                a === s ? { ...a, done: !a.done } : a,
-                              ),
-                            })
-                          }
-                        />
-                        <span>{s.title}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </React.Fragment>
-            );
-          })}
-          {!selection && (adding || !total) && (
-            <form
-              className="inline addinline"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (create(e.target.elements.title.value, { tag: name })) {
-                  e.target.reset();
-                  add(true);
-                  e.target.elements.title.rows = 1;
-                  e.target.elements.title.focus();
-                }
-              }}
-            >
-              <Plus />
-              <textarea
-                ref={input}
-                rows="1"
-                name="title"
-                autoFocus={adding}
-                onInput={(e) =>
-                  (e.target.rows = Math.min(
-                    6,
-                    e.target.value.split("\n").length,
-                  ))
-                }
-                placeholder={"Add a task to " + name + "…"}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") add(false);
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault();
-                    e.currentTarget.form.requestSubmit();
-                  }
-                }}
-              />
-              <button title="Add task">Add</button>
-              {total > 0 && (
-                <button
-                  title="Close input"
-                  type="button"
-                  onClick={() => add(false)}
-                >
-                  <X />
-                </button>
-              )}
-            </form>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-function Plan(props) {
-  const { p, patch, show, open, say, q, query, zoom, focus } = props;
-  const [filter, choose] = useState(null);
-  const previousCount = useRef(p.tasks.length);
-  useEffect(() => {
-    if (p.tasks.length > previousCount.current) choose(null);
-    previousCount.current = p.tasks.length;
-  }, [p.tasks.length]);
-  const tasks = props.tasks.filter(
-    (t) =>
-      filter === null ||
-      (filter === "open" ? t.status !== 2 : t.status === filter),
-  );
-  const filtering = !!q || filter !== null;
-  useEffect(() => {
-    if (q) choose(null);
-  }, [q]);
-
-  const { prefs, update, undoPlan, canUndo, canRedo, modal } = props;
-  const [adding, add] = useState(false),
-    [selection, select] = useState(false),
-    [selected, mark] = useState([]);
-  const hide = !filtering && !!prefs.hide,
-    folded = prefs.folded || [];
-  function finish() {
-    select(false);
-    mark([]);
-  }
-  function pick(id) {
-    mark((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
-    );
-  }
-  useEffect(() => {
-    function handle(e) {
-      if (
-        modal ||
-        props.picking ||
-        e.target.closest(".sketchpad") ||
-        e.target.closest("input,textarea,select,[contenteditable=true]")
-      )
-        return;
-      if (e.key === "Escape") {
-        finish();
-        return;
-      }
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat) {
-        if (e.key.toLowerCase() === "n") {
-          e.preventDefault();
-          open(null);
-        }
-        if (e.key === "/") {
-          e.preventDefault();
-          show("Search");
-        }
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        finish();
-        undoPlan(e.shiftKey);
-      }
-    }
-    window.addEventListener("keydown", handle);
-    return () => window.removeEventListener("keydown", handle);
-  });
-  const sections = sectionsOf(p),
-    visible = new Set(tasks.map((t) => t.id));
-  const collapsed =
-    sections.length > 0 && sections.every((n) => folded.includes(n));
-  const selectable = tasks
-    .filter(
-      (t) =>
-        filtering ||
-        (!folded.includes(sectionOf(t)) && (!hide || t.status !== 2)),
-    )
-    .map((t) => t.id);
-  const allSelected =
-    selectable.length > 0 && selectable.every((id) => selected.includes(id));
-  const parts = useRef(null);
-  useEffect(() => {
-    const box = parts.current,
-      key = "studio-scroll-" + p.id;
-    box.scrollTop = Number(sessionStorage.getItem(key)) || 0;
-    const store = () => sessionStorage.setItem(key, box.scrollTop);
-    box.addEventListener("scroll", store);
-    return () => box.removeEventListener("scroll", store);
-  }, [p.id]);
-  function insert(name) {
-    const v = name.trim();
-    if (!v) return;
-    if (sections.includes(v)) return say("That section already exists.");
-    patch({ sections: [...sections, v] });
-    query("");
-    add(false);
-    update({ folded: folded.filter((n) => n !== v) });
-  }
-  return (
-    <section className="planpane glass">
-      <div className="planhead">
-        <div className="scaption">
-          <button
-            title="Switch project"
-            className="projectname"
-            onClick={() => show("Projects")}
-          >
-            <h1>{p.name}</h1>
-            <ChevronDown />
-          </button>
-          {p.deadline && (
-            <button className="targetdate" onClick={() => show("Workspace")}>
-              Due {pretty(p.deadline)}
-            </button>
-          )}
-          <div className="spacer" />
-          <button
-            title="Undo plan change"
-            disabled={!canUndo}
-            onClick={() => {
-              finish();
-              undoPlan();
-            }}
-          >
-            <Undo2 />
-          </button>
-          <button
-            title="Redo plan change"
-            disabled={!canRedo}
-            onClick={() => {
-              finish();
-              undoPlan(true);
-            }}
-          >
-            <Redo2 />
-          </button>
-          <button title="Search tasks" onClick={() => show("Search")}>
-            <Search />
-          </button>
-          <button title="Project tools" onClick={() => show("Tools")}>
-            <Ellipsis />
-          </button>
-          <button
-            title="Share"
-            className="sharebutton"
-            onClick={() => show("Share")}
-          >
-            <Share2 />
-            <span>Share</span>
-          </button>
-          <button
-            className="enlarge"
-            title={zoom === "plan" ? "Restore plan" : "Expand plan"}
-            onClick={() => focus(zoom ? "" : "plan")}
-          >
-            {zoom ? <Minimize2 /> : <Maximize2 />}
-          </button>
-        </div>
-      </div>
-      <div className="plancore">
-        <Meter
-          p={p}
-          filter={filter}
-          choose={(v) => {
-            finish();
-            query("");
-            choose(v);
-            parts.current.scrollTop = 0;
-          }}
-        />
-        <div className="taskzone">
-          <div className="planstats">
-            {filtering ? (
+          {archive &&
+            archived.map((a) => (
               <button
-                className="clearfilter"
+                key={a.id}
+                title={"Restore " + a.name}
                 onClick={() => {
-                  query("");
-                  choose(null);
-                  finish();
+                  update(a.id, { archived: false });
+                  select(a.id);
                 }}
               >
-                {tasks.length} ·{" "}
-                {q || (filter === "open" ? "Open" : stages[filter])}
-                <X />
+                {a.name}
               </button>
-            ) : (
-              <span>
-                {sections.length}{" "}
-                {sections.length === 1 ? "section" : "sections"}
-              </span>
-            )}
-            <div className="spacer" />
-            <button
-              aria-pressed={selection}
-              onClick={() => (selection ? finish() : select(true))}
-            >
-              {selection ? "Cancel" : "Select"}
-            </button>
-            {!filtering && (
-              <>
-                <button
-                  aria-pressed={hide}
-                  onClick={() => {
-                    finish();
-                    update({ hide: !hide });
-                  }}
-                >
-                  {hide ? "Show done" : "Hide done"}
-                </button>
-                <button
-                  title={collapsed ? "Expand all" : "Collapse all"}
-                  onClick={() => update({ folded: collapsed ? [] : sections })}
-                >
-                  {collapsed ? <ChevronDown /> : <ChevronUp />}
-                </button>
-              </>
-            )}
-            <button
-              className="newsection"
-              onClick={() => {
-                add(true);
-                finish();
-              }}
-            >
-              <Plus />
-              Add section
-            </button>
-          </div>
-          {adding && (
-            <form
-              className="inline newpart"
-              onSubmit={(e) => {
-                e.preventDefault();
-                insert(e.target.elements.section.value);
-                choose(null);
-                requestAnimationFrame(() =>
-                  parts.current?.lastElementChild?.scrollIntoView({
-                    block: "nearest",
-                  }),
-                );
-              }}
-            >
-              <input
-                name="section"
-                aria-label="Section name"
-                autoFocus
-                placeholder="Section name"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") add(false);
-                }}
-              />
-              <button>Add section</button>
-              <button
-                type="button"
-                title="Cancel section"
-                onClick={() => add(false)}
-              >
-                <X />
-              </button>
-            </form>
-          )}
-          {selection && (
-            <Selection
-              {...{ p, patch, say, finish, allSelected }}
-              ids={selected.filter((id) => selectable.includes(id))}
-              chooseAll={() => mark(allSelected ? [] : selectable)}
-            />
-          )}
-          <div
-            className={"parts" + (prefs.list ? " listparts" : "")}
-            ref={parts}
-          >
-            {filtering && !tasks.length && <p>No tasks match this filter.</p>}
-            {sections.map((name) => {
-              const rows = p.tasks.filter((t) => sectionOf(t) === name);
-              if (filtering && !rows.some((t) => visible.has(t.id)))
-                return null;
-              return (
-                <Section
-                  key={name}
-                  {...props}
-                  {...{
-                    name,
-                    rows,
-                    visible,
-                    hide,
-                    filtering,
-                    selected,
-                    pick,
-                    selection,
-                  }}
-                  closed={!filtering && folded.includes(name)}
-                  fold={(v) =>
-                    update({
-                      folded: v
-                        ? [...folded, name]
-                        : folded.filter((a) => a !== name),
-                    })
-                  }
-                />
-              );
-            })}
-            {!sections.length && (
-              <div className="starter">
-                <h2>What are the parts of this project?</h2>
-                <p>Start with one section, or use a starting set.</p>
-                <div>
-                  {Object.entries({
-                    App: [
-                      "Research",
-                      "Prototype",
-                      "Design",
-                      "Development",
-                      "Testing",
-                      "Release",
-                    ],
-                    Game: [
-                      "Concept",
-                      "Art",
-                      "Gameplay",
-                      "Sound",
-                      "Playtesting",
-                      "Polish",
-                    ],
-                    School: [
-                      "Research",
-                      "Outline",
-                      "First draft",
-                      "Review",
-                      "Presentation",
-                    ],
-                  }).map(([label, names]) => (
-                    <button
-                      key={label}
-                      title={names.join(", ")}
-                      onClick={() => patch({ sections: names })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+            ))}
         </div>
-      </div>
-    </section>
+      )}
+      {menu && (
+        <RailMenu
+          {...menu}
+          close={() => show(null)}
+          archive={() => update(menu.id, { archived: true })}
+        />
+      )}
+    </aside>
   );
 }
-function Split({ vertical = false, onChange, initial, reset, label }) {
+
+function RailMenu({ x, y, close, archive }) {
+  const box = useRef();
+  useDismiss(box, close);
+  return (
+    <div className="railmenu glass" ref={box} style={{ left: x, top: y }}>
+      <button
+        onClick={() => {
+          archive();
+          close();
+        }}
+      >
+        <Archive />
+        Archive
+      </button>
+    </div>
+  );
+}
+
+function SettingsPopover({ p, update, remove, add, say, close }) {
+  const box = useRef(),
+    file = useRef();
+  const [confirm, ask] = useState(false);
+  useDismiss(box, close);
+  return (
+    <div className="popover glass" ref={box} role="dialog" aria-label="Settings">
+      <h4>Accent</h4>
+      <div className="swatches">
+        {accents.map((c) => (
+          <button
+            key={c}
+            title={"Accent " + c}
+            style={{ background: c }}
+            aria-pressed={(p.tint || accents[0]) === c}
+            onClick={() => update(p.id, { tint: c })}
+          >
+            {(p.tint || accents[0]) === c && <Check />}
+          </button>
+        ))}
+        <label title="Custom accent" className="customswatch">
+          <input
+            type="color"
+            aria-label="Custom accent"
+            value={p.tint || accents[0]}
+            onChange={(e) => update(p.id, { tint: e.target.value })}
+          />
+        </label>
+      </div>
+      <button onClick={() => exportProject(p)}>
+        <Download />
+        Export project
+      </button>
+      <button onClick={() => file.current.click()}>
+        <Upload />
+        Import project…
+      </button>
+      <input
+        type="file"
+        hidden
+        ref={file}
+        accept=".json,application/json"
+        onChange={async (e) => {
+          const f = e.target.files[0];
+          e.target.value = "";
+          if (!f) return;
+          try {
+            add(importProject(JSON.parse(await f.text())));
+            say("Project imported");
+            close();
+          } catch {
+            say("That file isn’t a Planner project.");
+          }
+        }}
+      />
+      <button
+        onClick={() => {
+          update(p.id, { archived: true });
+          close();
+        }}
+      >
+        <Archive />
+        Archive project
+      </button>
+      {confirm ? (
+        <div className="confirm">
+          <span>Delete “{p.name}”?</span>
+          <button onClick={() => ask(false)}>Keep</button>
+          <button
+            className="danger"
+            onClick={() => {
+              remove(p.id);
+              close();
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      ) : (
+        <button className="danger" onClick={() => ask(true)}>
+          <Trash2 />
+          Delete project
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Split({ vertical = false, value, set, reset, label }) {
   const drag = useRef(null);
   return (
     <div
-      className="split"
+      className={"split" + (vertical ? " vertical" : "")}
       title={label}
       role="separator"
       aria-label={label}
-      aria-valuenow={Math.round(initial)}
+      aria-valuenow={Math.round(value)}
       aria-orientation={vertical ? "horizontal" : "vertical"}
       tabIndex={0}
-      onDoubleClick={() => onChange(reset)}
+      onDoubleClick={() => set(reset)}
       onKeyDown={(e) => {
-        if (e.key.startsWith("Arrow")) {
-          e.preventDefault();
-          onChange(
-            initial + (["ArrowUp", "ArrowLeft"].includes(e.key) ? -3 : 3),
-          );
-        }
+        if (!e.key.startsWith("Arrow")) return;
+        e.preventDefault();
+        set(value + (["ArrowUp", "ArrowLeft"].includes(e.key) ? -3 : 3));
       }}
       onPointerDown={(e) => {
-        const rect = e.currentTarget.parentElement.getBoundingClientRect();
+        const r = e.currentTarget.parentElement.getBoundingClientRect();
         drag.current = {
           start: vertical ? e.clientY : e.clientX,
-          size: vertical ? rect.height : rect.width,
-          value: initial,
+          size: vertical ? r.height : r.width,
+          value,
         };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (d)
-          onChange(
+          set(
             d.value +
               (100 * ((vertical ? e.clientY : e.clientX) - d.start)) / d.size,
           );
@@ -757,138 +298,277 @@ function Split({ vertical = false, onChange, initial, reset, label }) {
     </div>
   );
 }
-export default function Studio(props) {
-  const { p, show, modal } = props;
-  const [prefs, change] = useState(() => getPrefs(p.id)),
-    [zoom, focus] = useState(""),
-    [mobile, tab] = useState("plan"),
-    [side, pick] = useState(null);
-  const { expanded = false, split = 50, top = 52, slots, rail = true } = prefs;
-  function update(obj) {
-    const next = { ...prefs, ...obj };
-    change(next);
-    try {
-      localStorage.setItem("studio-" + p.id, JSON.stringify(next));
-    } catch {
-      props.say("Couldn’t save layout on this device.");
-    }
-  }
-  function setSlots(next, v, layout = {}) {
-    update({ ...layout, slots: next });
-    focus("");
-    if (v) tab(v);
-    else if (!next.includes(mobile)) tab("plan");
-  }
-  useEffect(() => {
-    const escape = (e) => {
-      if (e.key === "Escape" && !modal) {
-        if (side !== null) pick(null);
-        else focus("");
-      }
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [modal, side]);
-  useEffect(() => {
-    const narrow = matchMedia("(max-width: 800px)");
-    const adapt = () => {
-      if (narrow.matches) focus("");
-    };
-    narrow.addEventListener("change", adapt);
-    return () => narrow.removeEventListener("change", adapt);
-  }, []);
-  const controls = <Controls {...{ show, slots, tab, mobile, pick }} />;
-  const custom = { ...props, prefs, update };
+
+function Thumbnail({ p, open }) {
+  const labels = p.sketchLabels || [];
   return (
-    <main
-      className={[
-        "studio",
-        rail ? "" : "norail",
-        zoom ? "zoomed" : "",
-        slots.length ? "" : "solo",
-        prefs.compact ? "compact" : "",
-        prefs.owners === false ? "noowners" : "",
-        prefs.dates === false ? "nodates" : "",
-      ].join(" ")}
-      data-tab={mobile}
-      style={{
-        "--split": split + "%",
-        "--top": top + "%",
-        "--accent": p.tint || props.accent,
-        "--glass": (prefs.shade ?? 50) / 100,
-      }}
-    >
-      {rail ? (
-        <Rail
-          {...props}
-          expanded={expanded}
-          setExpanded={(v) => update({ expanded: v })}
-        >
-          {controls}
-        </Rail>
-      ) : (
-        <div className="noRailControls">{controls}</div>
-      )}
-      <div className="stagearea">
-        <div
-          className={
-            "workplan " +
-            (mobile === "plan" ? "currentpanel " : "") +
-            (zoom === "plan" ? "big" : "")
-          }
-        >
-          <Plan {...custom} zoom={zoom} focus={focus} picking={side !== null} />
-        </div>
-        {slots.length > 0 && (
-          <>
-            <Split
-              label="Resize project and panels"
-              vertical
-              initial={top}
-              reset={52}
-              onChange={(v) => update({ top: Math.max(34, Math.min(70, v)) })}
-            />
-            <div className={"dock count" + slots.length}>
-              {slots.map((v, i) => (
-                <React.Fragment key={v}>
-                  {i === 1 && (
-                    <Split
-                      label="Resize lower panels"
-                      initial={split}
-                      reset={50}
-                      onChange={(v) =>
-                        update({ split: Math.max(30, Math.min(70, v)) })
-                      }
-                    />
-                  )}
-                  <ToolWindow
-                    {...custom}
-                    id={v}
-                    index={i}
-                    zoom={zoom}
-                    focus={focus}
-                    mobile={mobile}
-                    pick={pick}
-                    hide={() => setSlots(slots.filter((s) => s !== v))}
-                  />
-                </React.Fragment>
-              ))}
-            </div>
-          </>
+    <button className="thumb" title="Open whiteboard" onClick={open}>
+      <svg viewBox="0 0 900 460" aria-hidden="true">
+        {p.lines.map((line, i) => (
+          <polyline
+            key={i}
+            points={line}
+            fill="none"
+            stroke={p.inkColors?.[i] || "#82cfff"}
+            strokeWidth="6"
+            strokeLinecap="round"
+          />
+        ))}
+        {labels.map((a, i) => (
+          <text key={i} x={a.x} y={a.y} fill={a.color} fontSize="26">
+            {a.text}
+          </text>
+        ))}
+      </svg>
+      {!p.lines.length && !labels.length && <span>Tap to sketch</span>}
+      <Maximize2 />
+    </button>
+  );
+}
+
+function Header({ p, update, settings, openSettings }) {
+  const [dating, date] = useState(false);
+  const [naming, name] = useState(false);
+  return (
+    <div className="planhead">
+      <Ring tasks={p.tasks} />
+      <div className="title">
+        {naming ? (
+          <input
+            className="nameinput"
+            aria-label="Project name"
+            defaultValue={p.name}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v) update(p.id, { name: v });
+              name(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.target.blur();
+              if (e.key === "Escape") {
+                e.target.value = p.name;
+                e.target.blur();
+              }
+            }}
+          />
+        ) : (
+          <h1>
+            <button title="Rename project" onClick={() => name(true)}>
+              {p.name}
+            </button>
+          </h1>
+        )}
+        {dating ? (
+          <input
+            type="date"
+            aria-label="Target date"
+            autoFocus
+            value={p.deadline || ""}
+            onChange={(e) => update(p.id, { deadline: e.target.value })}
+            onBlur={() => date(false)}
+          />
+        ) : (
+          <button className="deadline" onClick={() => date(true)}>
+            {p.deadline ? "Due " + pretty(p.deadline) : "+ Target date"}
+          </button>
         )}
       </div>
-      {side !== null && (
-        <PanelChoice
-          prefs={prefs}
-          update={update}
-          slots={slots}
-          change={setSlots}
-          side={side}
-          setSide={pick}
-          close={() => pick(null)}
+      <div className="spacer" />
+      <button
+        className="gear"
+        title="Settings"
+        aria-expanded={settings}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={openSettings}
+      >
+        <Settings2 />
+      </button>
+    </div>
+  );
+}
+
+function First({ create, projects, update, select }) {
+  const archived = projects.filter((a) => a.archived);
+  return (
+    <main className="first">
+      <section className="glass welcome">
+        <h1>What are you making?</h1>
+        <p>Name it. You’ll split it into parts next.</p>
+        <NewProject
+          create={create}
+          autoFocus
+          placeholder="A small 2D game with Sam"
         />
+        {archived.length > 0 && (
+          <div className="archived">
+            <small>Archived</small>
+            {archived.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => {
+                  update(a.id, { archived: false });
+                  select(a.id);
+                }}
+              >
+                {a.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+export default function Studio(props) {
+  const { p, patch, say, update } = props;
+  const narrow = useNarrow();
+  const [layout, setLayout] = useState(() => {
+    try {
+      return { top: 52, split: 50, ...JSON.parse(localStorage[layoutKey]) };
+    } catch {
+      return { top: 52, split: 50 };
+    }
+  });
+  const [settings, openSettings] = useState(false);
+  const [rail, openRail] = useState(false);
+  const [board, openBoard] = useState(false);
+  const quick = useRef(null);
+  useEffect(() => {
+    localStorage[layoutKey] = JSON.stringify(layout);
+  }, [layout]);
+  useEffect(() => {
+    openSettings(false);
+  }, [p?.id]);
+  if (!p) return <First {...props} />;
+  const set = (key, min, max) => (v) =>
+    setLayout((l) => ({ ...l, [key]: Math.max(min, Math.min(max, v)) }));
+
+  function findTask(title, reveal) {
+    const t = p.tasks.find(
+      (a) => a.title.toLowerCase() === title.trim().toLowerCase(),
+    );
+    if (t && reveal) {
+      const el = document.querySelector(`[data-task="${t.id}"]`);
+      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      el?.classList.add("flash");
+      setTimeout(() => el?.classList.remove("flash"), 1200);
+    }
+    return t;
+  }
+  function toTask(index) {
+    const sections = sectionsOf(p);
+    const r = convertLine(p.note || "", index, sections, sections[0]);
+    if (!r) return;
+    patch({
+      note: r.text,
+      tasks: [...p.tasks, { id: uid(), title: r.title, tag: r.section, status: 0 }],
+      sections: sections.includes(r.section)
+        ? sections
+        : [...sections, r.section],
+    });
+    say("Added to " + r.section);
+  }
+
+  const whiteboard = (
+    <Sketch {...props} hint="Sketch an idea, or drop an image here" />
+  );
+  return (
+    <main
+      className="studio"
+      style={{
+        "--accent": p.tint || accents[0],
+        "--top": layout.top + "%",
+        "--split": layout.split + "%",
+      }}
+    >
+      {(!narrow || rail) && (
+        <>
+          {narrow && <div className="veil" onClick={() => openRail(false)} />}
+          <Rail {...props} close={narrow ? () => openRail(false) : null} />
+        </>
       )}
-      {modal && <StudioDialogs key={modal} {...custom} tab={tab} pick={pick} />}
+      <div className="stage">
+        <section className="plan glass">
+          <Header
+            p={p}
+            update={update}
+            settings={settings}
+            openSettings={() => openSettings(!settings)}
+          />
+          {settings && (
+            <SettingsPopover {...props} close={() => openSettings(false)} />
+          )}
+          <Plan p={p} patch={patch} say={say} quick={quick} />
+        </section>
+        {!narrow && (
+          <Split
+            vertical
+            label="Resize plan"
+            value={layout.top}
+            reset={52}
+            set={set("top", 30, 75)}
+          />
+        )}
+        <div className="dock">
+          <section className="panel boardpanel glass">
+            <h2>Whiteboard</h2>
+            {narrow ? (
+              <Thumbnail p={p} open={() => openBoard(true)} />
+            ) : (
+              whiteboard
+            )}
+          </section>
+          {!narrow && (
+            <Split
+              label="Resize whiteboard and notes"
+              value={layout.split}
+              reset={50}
+              set={set("split", 25, 75)}
+            />
+          )}
+          <section className="panel notespanel glass">
+            <h2>Notes</h2>
+            <Notes
+              p={p}
+              patchNote={(note) => patch({ note })}
+              toTask={toTask}
+              findTask={findTask}
+            />
+          </section>
+        </div>
+      </div>
+      {narrow && board && (
+        <div className="boardfull">
+          <section className="panel glass">
+            <div className="boardhead">
+              <h2>Whiteboard</h2>
+              <button title="Close whiteboard" onClick={() => openBoard(false)}>
+                <X />
+              </button>
+            </div>
+            {whiteboard}
+          </section>
+        </div>
+      )}
+      <nav className="phonebar glass">
+        <button onClick={() => openRail(true)}>
+          <Layers />
+          Projects
+        </button>
+        <button
+          className="plus"
+          title="Quick add"
+          onClick={() => {
+            scrollTo({ top: 0, behavior: "smooth" });
+            quick.current?.focus();
+          }}
+        >
+          <Plus />
+        </button>
+      </nav>
     </main>
   );
 }
