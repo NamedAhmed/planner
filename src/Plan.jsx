@@ -102,9 +102,13 @@ function useTaskDrag(p, patch) {
         if (obj) live.current.patch(obj);
       }
       // The release can land on a title; don't let that open the rename box.
-      const eat = (ev) => ev.stopPropagation();
-      window.addEventListener("click", eat, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", eat, true), 50);
+      const eat = (ev) => {
+        if (!ev.target.closest?.(".sections")) return;
+        ev.stopPropagation();
+        window.removeEventListener("click", eat, true);
+      };
+      window.addEventListener("click", eat, true);
+      setTimeout(() => window.removeEventListener("click", eat, true), 300);
     };
     const place = () => {
       s.ghost.style.transform = `translate3d(${s.px - s.dx}px, ${s.py - s.dy}px, 0)`;

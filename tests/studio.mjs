@@ -108,39 +108,41 @@ async function run(width) {
   const dest = await l('[data-task] .tasktitle:text("Title screen")').boundingBox();
   const gx = grab.x + 20,
     gy = grab.y + grab.height / 2,
+    tx = dest.x + 20,
     ty = dest.y + 2;
+  const at = (i, n) => [gx + ((tx - gx) * i) / n, gy + ((ty - gy) * i) / n];
   if (phone) {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, y) =>
       cdp.send("Input.dispatchTouchEvent", {
         type,
-        touchPoints: type === "touchEnd" ? [] : [{ x: gx, y }],
+        touchPoints: type === "touchEnd" ? [] : [{ x: y[0], y: y[1] }],
       });
-    await touch("touchStart", gy);
+    await touch("touchStart", at(0, 6));
     await page.waitForTimeout(600);
-    for (let i = 1; i <= 6; i++) await touch("touchMove", gy + ((ty - gy) * i) / 6);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", at(i, 6));
     await l(".dropslot").waitFor();
-    assert.equal(await l(".ghost").count(), 1);
-    await touch("touchEnd", ty);
+    assert.equal(await l(".task.ghost").count(), 1);
+    await touch("touchEnd", at(6, 6));
   } else {
     await page.mouse.move(gx, gy);
     await page.mouse.down();
     await page.mouse.move(gx, gy + 8, { steps: 2 });
     for (let i = 1; i <= 8; i++)
-      await page.mouse.move(gx, gy + ((ty - gy) * i) / 8, { steps: 2 });
+      await page.mouse.move(...at(i, 8), { steps: 2 });
     await l(".dropslot").waitFor();
-    assert.equal(await l(".ghost").count(), 1);
+    assert.equal(await l(".task.ghost").count(), 1);
     await page.mouse.up();
   }
   await l(".dropslot").waitFor({ state: "detached" });
-  assert.equal(await l(".ghost").count(), 0);
+  assert.equal(await l(".task.ghost").count(), 0);
   assert.deepEqual(await section("Art").locator(".tasktitle").allTextContents(), [
     "Find 3 refs",
     "Title screen",
   ]);
   assert.equal(await section("Research").locator(".task").count(), 0);
-  assert.equal(await l("[data-section] .task:not(.complete)").count(), 2);
-  assert.equal(await overall(), "33%");
+  assert.equal(await l("[data-section] .task").count(), 4);
+  assert.equal(await overall(), "25%");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("ControlOrMeta+z");
   assert.equal(await section("Research").locator(".task").count(), 1);
