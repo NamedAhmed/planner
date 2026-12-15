@@ -21,16 +21,29 @@ async function run(width) {
   const overall = () => l(".overall").textContent();
   const section = (name) => l(`[data-section="${name}"]`);
 
-  // Blank start: no sample projects, just the question.
+  // Blank start: projects saved under the old key are ignored.
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "planner-v1",
+      JSON.stringify([{ id: "x", name: "Old", tasks: [] }]),
+    ),
+  );
   await page.goto(base);
   await text("What are you making?").waitFor();
   assert.equal(await l(".rail").count(), 0);
+  assert.equal(await text("Old").count(), 0);
+  assert.equal(await l(".chips").count(), 0);
+  assert.equal(await l('[placeholder*="Sam"]').count(), 0);
 
   // Create a project, then its sections.
   await l("[name=project]").fill("2D game");
   await l("[name=project]").press("Enter");
   await text("What are the parts?").waitFor();
   assert.equal(await l("[data-section]").count(), 0);
+  assert.equal(await l(".starter button").count(), 0);
+  assert.equal(await l('[type="date"]').count(), 0);
+  assert.equal(await overall(), "0%");
+  assert.equal(await l(".ring small").count(), 0);
   await l('[aria-label="New section"]').fill("Research, Demos, Art");
   await l('[aria-label="New section"]').press("Enter");
   assert.equal(await l("[data-section]").count(), 3);
@@ -89,11 +102,63 @@ async function run(width) {
   await text("Enemy behaviour").waitFor();
   assert.equal(await overall(), "25%");
 
-  // Settings are one small popover.
-  await click(title("Settings"));
-  await text("Export project").waitFor();
+  // Drag Find 3 refs (Research) above Title screen (Art): a gap shows where
+  // it lands, and it moves across sections. Mouse drags; touch long-presses.
+  const grab = await l('[data-task] .tasktitle:text("Find 3 refs")').boundingBox();
+  const dest = await l('[data-task] .tasktitle:text("Title screen")').boundingBox();
+  const gx = grab.x + 20,
+    gy = grab.y + grab.height / 2,
+    ty = dest.y + 2;
+  if (phone) {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, y) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x: gx, y }],
+      });
+    await touch("touchStart", gy);
+    await page.waitForTimeout(600);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", gy + ((ty - gy) * i) / 6);
+    await l(".dropslot").waitFor();
+    assert.equal(await l(".ghost").count(), 1);
+    await touch("touchEnd", ty);
+  } else {
+    await page.mouse.move(gx, gy);
+    await page.mouse.down();
+    await page.mouse.move(gx, gy + 8, { steps: 2 });
+    for (let i = 1; i <= 8; i++)
+      await page.mouse.move(gx, gy + ((ty - gy) * i) / 8, { steps: 2 });
+    await l(".dropslot").waitFor();
+    assert.equal(await l(".ghost").count(), 1);
+    await page.mouse.up();
+  }
+  await l(".dropslot").waitFor({ state: "detached" });
+  assert.equal(await l(".ghost").count(), 0);
+  assert.deepEqual(await section("Art").locator(".tasktitle").allTextContents(), [
+    "Find 3 refs",
+    "Title screen",
+  ]);
+  assert.equal(await section("Research").locator(".task").count(), 0);
+  assert.equal(await l("[data-section] .task:not(.complete)").count(), 2);
+  assert.equal(await overall(), "33%");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("ControlOrMeta+z");
+  assert.equal(await section("Research").locator(".task").count(), 1);
+
+  // Settings is a tabbed dialog; the header "…" opens Tools.
+  await click(title("Tools"));
+  await text("Paste tasks").waitFor();
+  await click(text("Project settings"));
+  await page.getByRole("tab", { name: "Data" }).click();
+  await text("Export project file").waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await l(".popover").count(), 0);
+  assert.equal(await l(".sheet").count(), 0);
+  if (!phone) {
+    await click(title("Project settings"));
+    await page.getByRole("tab", { name: "Display" }).click();
+    await text("Accent").waitFor();
+    await page.keyboard.press("Escape");
+  }
 
   // Whiteboard: on a phone it is a thumbnail that opens full screen.
   if (phone) await click(title("Open whiteboard"));
@@ -128,14 +193,23 @@ async function run(width) {
     1,
   );
 
-  // Rail (a sheet on phones) shows each project's % and takes a new project.
-  if (phone) await click(text("Projects"));
-  await l(".rail").getByText("25%").waitFor();
-  await l(".rail [name=project]").fill("Physics talk");
-  await l(".rail [name=project]").press("Enter");
-  if (phone) await click(title("Close projects"));
+  // The rail (the Projects dialog on phones) switches projects.
+  if (phone) {
+    await click(text("Projects"));
+    await l(".sheet").getByText("25%").waitFor();
+    await click(l(".sheet").getByText("New project"));
+  } else {
+    assert.equal(await l(".rail nav button[title]").count(), 2);
+    await click(title("New project"));
+  }
+  await l(".sheet [name=name]").fill("Physics talk");
+  await l(".sheet [name=name]").press("Enter");
   await text("What are the parts?").waitFor();
   assert.equal(await overall(), "0%");
+  if (!phone) {
+    await click(title("2D game"));
+    await text("Player movement prototype").waitFor();
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log(width, "studio flow passed");
@@ -147,9 +221,9 @@ async function legacy() {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
-    if (localStorage.getItem("planner-v1")) return;
+    if (localStorage.getItem("planner-bare-1")) return;
     localStorage.setItem(
-      "planner-v1",
+      "planner-bare-1",
       JSON.stringify([
         {
           id: "old",

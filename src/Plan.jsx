@@ -2,17 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Plus, Trash2, X } from "lucide-react";
 import {
   capture,
-  day,
   moveSection,
   parseLines,
-  pretty,
   progress,
   reorderSection,
   reorderTask,
   route,
   sectionOf,
   sectionsOf,
-  starters,
   toggleTask,
   uid,
 } from "./model";
@@ -21,9 +18,9 @@ const typing = (el) =>
   el?.closest?.("input,textarea,select,[contenteditable=true]");
 
 export function Ring({ tasks }) {
-  const { done, total, percent } = progress(tasks);
+  const { done, percent } = progress(tasks);
   return (
-    <div className="ring" title={done + " of " + total + " done"}>
+    <div className="ring">
       <svg viewBox="0 0 120 120" aria-hidden="true">
         <circle cx="60" cy="60" r="52" />
         <circle
@@ -40,12 +37,154 @@ export function Ring({ tasks }) {
         <strong className="overall" aria-live="polite">
           {percent}%
         </strong>
-        <small>
-          {done}/{total}
-        </small>
       </span>
     </div>
   );
+}
+
+/** Section and position under a point, or null when it is outside the plan. */
+function locate(x, y, id) {
+  const box = document.querySelector(".sections");
+  if (!box) return null;
+  const r = box.getBoundingClientRect();
+  if (x < r.left - 24 || x > r.right + 24 || y < r.top - 24 || y > r.bottom + 24)
+    return null;
+  let best = null,
+    gap = Infinity;
+  for (const el of box.querySelectorAll("[data-section]")) {
+    const b = el.getBoundingClientRect();
+    const d = Math.hypot(
+      Math.max(b.left - x, 0, x - b.right),
+      Math.max(b.top - y, 0, y - b.bottom),
+    );
+    if (d < gap) [best, gap] = [el, d];
+  }
+  if (!best) return null;
+  const next = [...best.querySelectorAll("[data-task]")]
+    .filter((el) => el.dataset.task !== id)
+    .find((el) => {
+      const b = el.querySelector(".taskline").getBoundingClientRect();
+      return y < b.top + b.height / 2;
+    });
+  return { section: best.dataset.section, before: next?.dataset.task || null };
+}
+
+/**
+ * Pointer-event reordering. A mouse drags after a few pixels; a finger drags
+ * after a short press, so scrolling still works. A floating copy follows the
+ * pointer while a gap shows where the task will land.
+ */
+function useTaskDrag(p, patch) {
+  const live = useRef();
+  live.current = { p, patch };
+  const [drag, setDrag] = useState(null);
+  const run = useRef(null);
+  useEffect(() => () => run.current?.(true), []);
+
+  function begin(e, id) {
+    if (run.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.target.closest(".tick,.chev,input,textarea,select")) return;
+    const touch = e.pointerType === "touch";
+    const line = e.currentTarget;
+    const s = { x: e.clientX, y: e.clientY, ghost: null, target: null, raf: 0 };
+    const stop = (cancel) => {
+      clearTimeout(s.timer);
+      cancelAnimationFrame(s.raf);
+      for (const [n, f, o] of events) window.removeEventListener(n, f, o);
+      run.current = null;
+      if (!s.ghost) return;
+      s.ghost.remove();
+      document.body.classList.remove("reordering");
+      setDrag(null);
+      const to = s.target;
+      if (!cancel && to) {
+        const obj = reorderTask(live.current.p, id, to.section, to.before);
+        if (obj) live.current.patch(obj);
+      }
+      // The release can land on a title; don't let that open the rename box.
+      const eat = (ev) => ev.stopPropagation();
+      window.addEventListener("click", eat, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", eat, true), 50);
+    };
+    const place = () => {
+      s.ghost.style.transform = `translate3d(${s.px - s.dx}px, ${s.py - s.dy}px, 0)`;
+      const to = locate(s.px, s.py, id);
+      const was = s.target;
+      if (to?.section !== was?.section || to?.before !== was?.before) {
+        s.target = to;
+        setDrag((d) => d && { ...d, target: to });
+      }
+    };
+    const scroll = () => {
+      const box = document.querySelector(".sections");
+      const own = box && box.scrollHeight > box.clientHeight + 1;
+      const r = own ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const edge = 56;
+      const dy =
+        s.py < r.top + edge
+          ? -(r.top + edge - s.py)
+          : s.py > r.bottom - edge
+            ? s.py - (r.bottom - edge)
+            : 0;
+      const step = Math.max(-16, Math.min(16, dy / 3));
+      if (step) {
+        if (own) box.scrollTop += step;
+        else scrollBy(0, step);
+        place();
+      }
+      s.raf = requestAnimationFrame(scroll);
+    };
+    const lift = () => {
+      clearTimeout(s.timer);
+      const b = line.getBoundingClientRect();
+      s.dx = s.px - b.left;
+      s.dy = s.py - b.top;
+      const g = document.createElement("div");
+      g.className = "task ghost";
+      g.style.width = b.width + "px";
+      g.append(line.cloneNode(true));
+      document.body.append(g);
+      s.ghost = g;
+      document.body.classList.add("reordering");
+      getSelection()?.removeAllRanges();
+      navigator.vibrate?.(8);
+      s.target = locate(s.px, s.py, id);
+      setDrag({ id, h: b.height, target: s.target });
+      place();
+      s.raf = requestAnimationFrame(scroll);
+    };
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      s.px = ev.clientX;
+      s.py = ev.clientY;
+      if (s.ghost) {
+        ev.preventDefault();
+        return place();
+      }
+      const far = Math.hypot(s.px - s.x, s.py - s.y);
+      if (touch) far > 8 && stop(true); // the finger is scrolling
+      else if (far > 5) lift();
+    };
+    const up = (ev) => ev.pointerId === e.pointerId && stop(false);
+    const cancel = (ev) => ev.pointerId === e.pointerId && stop(true);
+    const key = (ev) => ev.key === "Escape" && stop(true);
+    const block = (ev) => s.ghost && ev.cancelable && ev.preventDefault();
+    const menu = (ev) => touch && ev.preventDefault();
+    const events = [
+      ["pointermove", move],
+      ["pointerup", up],
+      ["pointercancel", cancel],
+      ["keydown", key],
+      ["touchmove", block, { passive: false }],
+      ["contextmenu", menu],
+    ];
+    for (const [n, f, o] of events) window.addEventListener(n, f, o);
+    s.px = s.x;
+    s.py = s.y;
+    run.current = stop;
+    if (touch) s.timer = setTimeout(lift, 380);
+  }
+  return { drag, begin };
 }
 
 /** Click to edit text in place. Enter or blur saves, Escape cancels. */
@@ -144,15 +283,6 @@ function Details({ t, change, remove, close }) {
         }}
       />
       <div className="detailfoot">
-        <label>
-          Due
-          <input
-            type="date"
-            aria-label={"Due date for " + t.title}
-            value={t.end || ""}
-            onChange={(e) => change({ end: e.target.value })}
-          />
-        </label>
         <div className="spacer" />
         <button className="ghost" title={"Delete " + t.title} onClick={remove}>
           <Trash2 />
@@ -163,7 +293,7 @@ function Details({ t, change, remove, close }) {
   );
 }
 
-function Row({ t, p, patch, open, setOpen }) {
+function Row({ t, p, patch, open, setOpen, drag, begin }) {
   const steps = t.steps || [];
   const change = (obj, key) =>
     patch(
@@ -172,16 +302,14 @@ function Row({ t, p, patch, open, setOpen }) {
     );
   return (
     <div
-      className={"task" + (t.status === 2 ? " complete" : "")}
-      draggable
-      onDragStart={(e) => {
-        if (typing(e.target)) return e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.setData("planner/task", t.id);
-      }}
+      className={
+        "task" +
+        (t.status === 2 ? " complete" : "") +
+        (drag?.id === t.id && drag.target ? " lifted" : "")
+      }
       data-task={t.id}
     >
-      <div className="taskline">
+      <div className="taskline" onPointerDown={(e) => begin(e, t.id)}>
         <button
           className={"tick" + (t.status === 2 ? " done" : "")}
           aria-pressed={t.status === 2}
@@ -199,11 +327,6 @@ function Row({ t, p, patch, open, setOpen }) {
         {steps.length > 0 && (
           <small className="meta">
             {steps.filter((s) => s.done).length}/{steps.length}
-          </small>
-        )}
-        {t.end && t.status !== 2 && (
-          <small className={"meta" + (t.end < day() ? " late" : "")}>
-            {t.end === day() ? "Today" : pretty(t.end)}
           </small>
         )}
         <button
@@ -230,9 +353,10 @@ function Row({ t, p, patch, open, setOpen }) {
   );
 }
 
-function Section({ name, p, patch, say, open, setOpen, remember }) {
+function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) {
   const rows = p.tasks.filter((t) => sectionOf(t) === name);
   const { done, total, percent } = progress(rows);
+  const slot = drag?.target?.section === name ? drag.target : null;
   const [adding, add] = useState(false);
   const [pulse, setPulse] = useState(false);
   const last = useRef(percent);
@@ -248,16 +372,11 @@ function Section({ name, p, patch, say, open, setOpen, remember }) {
       };
     }
   }, [percent, total]);
-  function drop(e, before) {
+  function drop(e) {
     e.preventDefault();
     e.stopPropagation();
-    const task = e.dataTransfer.getData("planner/task");
     const section = e.dataTransfer.getData("planner/section");
-    if (task) {
-      const obj = reorderTask(p, task, name, before);
-      if (obj) patch(obj);
-    } else if (section && section !== name)
-      patch(reorderSection(p, section, name));
+    if (section && section !== name) patch(reorderSection(p, section, name));
   }
   return (
     <section
@@ -301,16 +420,22 @@ function Section({ name, p, patch, say, open, setOpen, remember }) {
         )}
       </header>
       {rows.map((t) => (
-        <div key={t.id} onDrop={(e) => drop(e, t.id)}>
+        <React.Fragment key={t.id}>
+          {slot?.before === t.id && <div className="dropslot" style={{ height: drag.h }} />}
           <Row
             t={t}
             p={p}
             patch={patch}
             open={open === t.id}
             setOpen={setOpen}
+            drag={drag}
+            begin={begin}
           />
-        </div>
+        </React.Fragment>
       ))}
+      {slot && !slot.before && (
+        <div className="dropslot" style={{ height: drag.h }} />
+      )}
       {adding ? (
         <textarea
           className="addtask"
@@ -381,6 +506,7 @@ export default function Plan({ p, patch, say, quick }) {
   const target = text.trim()
     ? route(text.split("\n")[0], sections, fallback).section
     : fallback || "General";
+  const { drag, begin } = useTaskDrag(p, patch);
   const keep = (name) => remember((m) => ({ ...m, [p.id]: name }));
 
   // Type anywhere: a printable key outside a field starts a quick-add.
@@ -393,8 +519,8 @@ export default function Plan({ p, patch, say, quick }) {
         e.key.length !== 1 ||
         e.key === " " ||
         typing(e.target) ||
-        e.target.closest?.(".sketchpad,.popover,.boardfull") ||
-        document.querySelector(".popover,.boardfull,.railmenu")
+        e.target.closest?.(".sketchpad,.sheetveil,.boardfull") ||
+        document.querySelector(".sheetveil,.boardfull")
       )
         return;
       e.preventDefault();
@@ -454,7 +580,7 @@ export default function Plan({ p, patch, say, quick }) {
         {sections.map((name) => (
           <Section
             key={name}
-            {...{ name, p, patch, say, open, setOpen }}
+            {...{ name, p, patch, say, open, setOpen, drag, begin }}
             remember={keep}
           />
         ))}
@@ -466,22 +592,8 @@ export default function Plan({ p, patch, say, quick }) {
         {!sections.length && (
           <div className="starter">
             <h2>What are the parts?</h2>
-            <p>Pick a starting set or type your own, separated by commas.</p>
-            <div className="chips">
-              {Object.entries(starters).map(([label, names]) => (
-                <button
-                  key={label}
-                  title={names.join(", ")}
-                  onClick={() => patch({ sections: names })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <SectionInput
-              {...{ p, patch, say }}
-              placeholder="Research, Demos, Art…"
-            />
+            <p>Type section names, separated by commas.</p>
+            <SectionInput {...{ p, patch, say }} placeholder="Section names" />
           </div>
         )}
       </div>

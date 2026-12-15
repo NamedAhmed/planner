@@ -1,30 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Archive,
-  Check,
-  Download,
-  Layers,
-  Maximize2,
-  Plus,
-  Settings2,
-  Trash2,
-  Upload,
-  X,
-} from "lucide-react";
+import { Ellipsis, Layers, Maximize2, Plus, X } from "lucide-react";
 import Plan, { Ring } from "./Plan";
 import Notes from "./Notes";
 import Sketch from "./Sketch";
+import { capture, convertLine, sectionsOf, uid } from "./model";
 import {
-  convertLine,
-  pretty,
-  progress,
-  sectionProgress,
-  sectionsOf,
-  uid,
-} from "./model";
-import { exportProject, importProject } from "./transfer";
+  ImportDialog,
+  NewProject,
+  NewProjectDialog,
+  PasteDialog,
+  ProjectsDialog,
+  Rail,
+  SettingsDialog,
+  ToolsDialog,
+  colors as accents,
+} from "./Shell";
 
-const accents = ["#5eb8ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
 const layoutKey = "planner-layout";
 
 function useNarrow() {
@@ -37,225 +28,6 @@ function useNarrow() {
     return () => m.removeEventListener("change", change);
   }, []);
   return narrow;
-}
-
-/** Close a floating element on Escape or a click outside it. */
-function useDismiss(ref, close) {
-  useEffect(() => {
-    const down = (e) => !ref.current?.contains(e.target) && close();
-    const key = (e) => e.key === "Escape" && close();
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, []);
-}
-
-function NewProject({ create, placeholder = "+ New project", autoFocus }) {
-  return (
-    <input
-      className="newproject"
-      name="project"
-      aria-label="New project name"
-      placeholder={placeholder}
-      autoFocus={autoFocus}
-      maxLength={80}
-      onKeyDown={(e) => {
-        const v = e.target.value.trim();
-        if (e.key === "Enter" && v) {
-          create(v);
-          e.target.value = "";
-        }
-      }}
-    />
-  );
-}
-
-function Rail({ p, projects, select, update, create, close }) {
-  const [menu, show] = useState(null);
-  const [archive, browse] = useState(false);
-  const active = projects.filter((a) => !a.archived),
-    archived = projects.filter((a) => a.archived);
-  return (
-    <aside className="rail glass">
-      <div className="brand">
-        <Layers />
-        <span>Projects</span>
-        {close && (
-          <button title="Close projects" onClick={close}>
-            <X />
-          </button>
-        )}
-      </div>
-      <nav>
-        {active.map((a) => (
-          <button
-            key={a.id}
-            className="railproject"
-            aria-current={a.id === p?.id}
-            style={{ "--tint": a.tint || "var(--accent)" }}
-            onClick={() => {
-              select(a.id);
-              close?.();
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              show({ id: a.id, x: e.clientX, y: e.clientY });
-            }}
-          >
-            <span className="railname">
-              <span>{a.name}</span>
-              <small>{progress(a.tasks).percent}%</small>
-            </span>
-            <span className="railbars" aria-hidden="true">
-              {sectionProgress(a).map((s) => (
-                <i key={s.name} title={s.name + " " + s.percent + "%"}>
-                  <b style={{ width: s.percent + "%" }} />
-                </i>
-              ))}
-            </span>
-          </button>
-        ))}
-      </nav>
-      <NewProject create={create} />
-      {archived.length > 0 && (
-        <div className="archived">
-          <button className="ghost" onClick={() => browse(!archive)}>
-            <Archive />
-            Archived ({archived.length})
-          </button>
-          {archive &&
-            archived.map((a) => (
-              <button
-                key={a.id}
-                title={"Restore " + a.name}
-                onClick={() => {
-                  update(a.id, { archived: false });
-                  select(a.id);
-                }}
-              >
-                {a.name}
-              </button>
-            ))}
-        </div>
-      )}
-      {menu && (
-        <RailMenu
-          {...menu}
-          close={() => show(null)}
-          archive={() => update(menu.id, { archived: true })}
-        />
-      )}
-    </aside>
-  );
-}
-
-function RailMenu({ x, y, close, archive }) {
-  const box = useRef();
-  useDismiss(box, close);
-  return (
-    <div className="railmenu glass" ref={box} style={{ left: x, top: y }}>
-      <button
-        onClick={() => {
-          archive();
-          close();
-        }}
-      >
-        <Archive />
-        Archive
-      </button>
-    </div>
-  );
-}
-
-function SettingsPopover({ p, update, remove, add, say, close }) {
-  const box = useRef(),
-    file = useRef();
-  const [confirm, ask] = useState(false);
-  useDismiss(box, close);
-  return (
-    <div className="popover glass" ref={box} role="dialog" aria-label="Settings">
-      <h4>Accent</h4>
-      <div className="swatches">
-        {accents.map((c) => (
-          <button
-            key={c}
-            title={"Accent " + c}
-            style={{ background: c }}
-            aria-pressed={(p.tint || accents[0]) === c}
-            onClick={() => update(p.id, { tint: c })}
-          >
-            {(p.tint || accents[0]) === c && <Check />}
-          </button>
-        ))}
-        <label title="Custom accent" className="customswatch">
-          <input
-            type="color"
-            aria-label="Custom accent"
-            value={p.tint || accents[0]}
-            onChange={(e) => update(p.id, { tint: e.target.value })}
-          />
-        </label>
-      </div>
-      <button onClick={() => exportProject(p)}>
-        <Download />
-        Export project
-      </button>
-      <button onClick={() => file.current.click()}>
-        <Upload />
-        Import project…
-      </button>
-      <input
-        type="file"
-        hidden
-        ref={file}
-        accept=".json,application/json"
-        onChange={async (e) => {
-          const f = e.target.files[0];
-          e.target.value = "";
-          if (!f) return;
-          try {
-            add(importProject(JSON.parse(await f.text())));
-            say("Project imported");
-            close();
-          } catch {
-            say("That file isn’t a Planner project.");
-          }
-        }}
-      />
-      <button
-        onClick={() => {
-          update(p.id, { archived: true });
-          close();
-        }}
-      >
-        <Archive />
-        Archive project
-      </button>
-      {confirm ? (
-        <div className="confirm">
-          <span>Delete “{p.name}”?</span>
-          <button onClick={() => ask(false)}>Keep</button>
-          <button
-            className="danger"
-            onClick={() => {
-              remove(p.id);
-              close();
-            }}
-          >
-            Delete
-          </button>
-        </div>
-      ) : (
-        <button className="danger" onClick={() => ask(true)}>
-          <Trash2 />
-          Delete project
-        </button>
-      )}
-    </div>
-  );
 }
 
 function Split({ vertical = false, value, set, reset, label }) {
@@ -326,8 +98,7 @@ function Thumbnail({ p, open }) {
   );
 }
 
-function Header({ p, update, settings, openSettings }) {
-  const [dating, date] = useState(false);
+function Header({ p, update, tools }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
@@ -360,30 +131,10 @@ function Header({ p, update, settings, openSettings }) {
             </button>
           </h1>
         )}
-        {dating ? (
-          <input
-            type="date"
-            aria-label="Target date"
-            autoFocus
-            value={p.deadline || ""}
-            onChange={(e) => update(p.id, { deadline: e.target.value })}
-            onBlur={() => date(false)}
-          />
-        ) : (
-          <button className="deadline" onClick={() => date(true)}>
-            {p.deadline ? "Due " + pretty(p.deadline) : "+ Target date"}
-          </button>
-        )}
       </div>
       <div className="spacer" />
-      <button
-        className="gear"
-        title="Settings"
-        aria-expanded={settings}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={openSettings}
-      >
-        <Settings2 />
+      <button className="gear" title="Tools" onClick={tools}>
+        <Ellipsis />
       </button>
     </div>
   );
@@ -395,12 +146,8 @@ function First({ create, projects, update, select }) {
     <main className="first">
       <section className="glass welcome">
         <h1>What are you making?</h1>
-        <p>Name it. You’ll split it into parts next.</p>
-        <NewProject
-          create={create}
-          autoFocus
-          placeholder="A small 2D game with Sam"
-        />
+        <p>Name it, then split it into parts.</p>
+        <NewProject create={create} autoFocus />
         {archived.length > 0 && (
           <div className="archived">
             <small>Archived</small>
@@ -432,15 +179,14 @@ export default function Studio(props) {
       return { top: 52, split: 50 };
     }
   });
-  const [settings, openSettings] = useState(false);
-  const [rail, openRail] = useState(false);
+  const [modal, show] = useState("");
   const [board, openBoard] = useState(false);
   const quick = useRef(null);
   useEffect(() => {
     localStorage[layoutKey] = JSON.stringify(layout);
   }, [layout]);
   useEffect(() => {
-    openSettings(false);
+    show("");
   }, [p?.id]);
   if (!p) return <First {...props} />;
   const set = (key, min, max) => (v) =>
@@ -472,6 +218,19 @@ export default function Studio(props) {
     say("Added to " + r.section);
   }
 
+  function paste(text) {
+    const sections = sectionsOf(p);
+    const items = capture(p, text, sections[0]);
+    if (!items.length) return;
+    patch({
+      tasks: [...p.tasks, ...items],
+      sections: [...new Set([...sections, ...items.map((t) => t.tag)])],
+    });
+    say(items.length + (items.length === 1 ? " task added" : " tasks added"));
+  }
+  const close = () => show("");
+  const dialog = { ...props, show, close };
+
   const whiteboard = (
     <Sketch {...props} hint="Sketch an idea, or drop an image here" />
   );
@@ -484,23 +243,17 @@ export default function Studio(props) {
         "--split": layout.split + "%",
       }}
     >
-      {(!narrow || rail) && (
-        <>
-          {narrow && <div className="veil" onClick={() => openRail(false)} />}
-          <Rail {...props} close={narrow ? () => openRail(false) : null} />
-        </>
+      {!narrow && (
+        <Rail
+          {...props}
+          show={show}
+          expanded={!!layout.expanded}
+          setExpanded={(expanded) => setLayout((l) => ({ ...l, expanded }))}
+        />
       )}
       <div className="stage">
         <section className="plan glass">
-          <Header
-            p={p}
-            update={update}
-            settings={settings}
-            openSettings={() => openSettings(!settings)}
-          />
-          {settings && (
-            <SettingsPopover {...props} close={() => openSettings(false)} />
-          )}
+          <Header p={p} update={update} tools={() => show("Tools")} />
           <Plan p={p} patch={patch} say={say} quick={quick} />
         </section>
         {!narrow && (
@@ -554,7 +307,7 @@ export default function Studio(props) {
         </div>
       )}
       <nav className="phonebar glass">
-        <button onClick={() => openRail(true)}>
+        <button onClick={() => show("Projects")}>
           <Layers />
           Projects
         </button>
@@ -569,6 +322,25 @@ export default function Studio(props) {
           <Plus />
         </button>
       </nav>
+      {modal === "Projects" && <ProjectsDialog {...dialog} />}
+      {modal === "Settings" && (
+        <SettingsDialog
+          {...dialog}
+          resetLayout={() => setLayout({ top: 52, split: 50 })}
+        />
+      )}
+      {modal === "Tools" && (
+        <ToolsDialog
+          {...dialog}
+          newTask={() => {
+            scrollTo({ top: 0, behavior: "smooth" });
+            quick.current?.focus();
+          }}
+        />
+      )}
+      {modal === "Paste tasks" && <PasteDialog {...dialog} paste={paste} />}
+      {modal === "New project" && <NewProjectDialog {...dialog} />}
+      {modal === "Import project" && <ImportDialog {...dialog} />}
     </main>
   );
 }
