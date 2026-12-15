@@ -298,7 +298,6 @@ function Details({ t, change, remove, close }) {
 }
 
 function Row({ t, p, patch, open, setOpen, drag, begin }) {
-  const steps = t.steps || [];
   const change = (obj, key) =>
     patch(
       { tasks: p.tasks.map((a) => (a.id === t.id ? { ...a, ...obj } : a)) },
@@ -328,11 +327,6 @@ function Row({ t, p, patch, open, setOpen, drag, begin }) {
           value={t.title}
           save={(title) => change({ title })}
         />
-        {steps.length > 0 && (
-          <small className="meta">
-            {steps.filter((s) => s.done).length}/{steps.length}
-          </small>
-        )}
         <button
           className={"chev" + (t.description ? " hasnote" : "")}
           title={"Details for " + t.title}
@@ -359,7 +353,7 @@ function Row({ t, p, patch, open, setOpen, drag, begin }) {
 
 function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) {
   const rows = p.tasks.filter((t) => sectionOf(t) === name);
-  const { done, total, percent } = progress(rows);
+  const { total, percent } = progress(rows);
   const slot = drag?.target?.section === name ? drag.target : null;
   const [adding, add] = useState(false);
   const [pulse, setPulse] = useState(false);
@@ -406,9 +400,6 @@ function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) 
             patch(moveSection(p, name, v));
           }}
         />
-        <small className="count">
-          {done}/{total}
-        </small>
         <div className="bar">
           <i style={{ width: percent + "%" }} />
         </div>
@@ -446,7 +437,7 @@ function Section({ name, p, patch, say, open, setOpen, remember, drag, begin }) 
           rows="1"
           autoFocus
           aria-label={"Add a task to " + name}
-          placeholder={"Add to " + name + "…"}
+          placeholder="Add a task…"
           onInput={(e) =>
             (e.target.rows = Math.min(6, e.target.value.split("\n").length))
           }

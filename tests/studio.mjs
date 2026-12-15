@@ -76,7 +76,7 @@ async function run(width) {
   await text("Make a moodboard").waitFor();
   await page.getByLabel("Note for Find 3 refs").press("Escape");
   assert.equal(await l(".details").count(), 0);
-  assert.equal(await section("Research").locator(".meta").textContent(), "0/1");
+  assert.equal(await l(".meta").count(), 0);
 
   // Rename in place.
   await click(title("Rename Player movement"));

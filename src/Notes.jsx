@@ -55,7 +55,7 @@ export default function Notes({ p, patchNote, toTask, findTask }) {
         <textarea
           aria-label="Project notes"
           spellCheck
-          placeholder={"Jot ideas here.\n- Lines starting with a dash can become tasks"}
+          placeholder="Notes"
           value={text}
           onChange={(e) => patchNote(e.target.value)}
         />
