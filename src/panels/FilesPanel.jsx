@@ -1,0 +1,157 @@
+import React, { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Download, File, ImagePlus, Plus, Trash2, UploadCloud } from "lucide-react";
+import { localFiles, reference } from "../localFiles.js";
+import { download } from "../transfer.js";
+
+const imageType = /^image\/(jpeg|png|webp|gif|avif)$/;
+const readable = (f) =>
+  f.type.startsWith("text/") || /\.(js|json|md|csv|txt|tsx|jsx|py|css)$/i.test(f.name);
+
+function Preview({ file }) {
+  const [url, point] = useState("");
+  const [text, load] = useState("");
+  useEffect(() => {
+    let live = true;
+    const u = URL.createObjectURL(file);
+    point(u);
+    if (readable(file))
+      file
+        .slice(0, 160000)
+        .text()
+        .then((s) => live && load(s));
+    return () => {
+      live = false;
+      URL.revokeObjectURL(u);
+    };
+  }, [file]);
+  if (!url) return null;
+  if (imageType.test(file.type)) return <img src={url} alt={file.name} />;
+  if (file.type === "application/pdf") return <iframe title={file.name} src={url} />;
+  if (file.type.startsWith("audio/")) return <audio controls src={url} />;
+  if (file.type.startsWith("video/")) return <video controls src={url} />;
+  if (readable(file)) return <pre>{text}</pre>;
+  return <p className="muted">Download this file to open it.</p>;
+}
+
+function Thumb({ file }) {
+  const [src, set] = useState("");
+  useEffect(() => {
+    if (!imageType.test(file.type)) return;
+    const u = URL.createObjectURL(file);
+    set(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return src ? <img alt="" loading="lazy" src={src} /> : <File />;
+}
+
+const size = (n) =>
+  n < 1024 ? n + " B" : n < 1048576 ? Math.ceil(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+
+export default function FilesPanel({ p, say }) {
+  const input = useRef();
+  const [rows, set] = useState([]);
+  const [selected, select] = useState("");
+  const [confirm, ask] = useState(false);
+  const [over, hover] = useState(false);
+  const current = rows.find((a) => a.id === selected);
+
+  async function run(action, payload) {
+    try {
+      set(await localFiles(p.id, action, payload));
+      select("");
+      ask(false);
+    } catch {
+      say("Couldn't reach file storage.");
+    }
+  }
+  useEffect(() => {
+    run("list");
+  }, [p.id]);
+
+  const add = (files) => files.length && run("add", [...files]);
+  return (
+    <div
+      className={"files" + (over ? " over" : "")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        hover(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && hover(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        hover(false);
+        add(e.dataTransfer.files);
+      }}
+    >
+      <input
+        hidden
+        type="file"
+        multiple
+        ref={input}
+        aria-label="Add files"
+        onChange={(e) => {
+          add(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      {current ? (
+        <>
+          <div className="pagebar">
+            <button title="Back to files" onClick={() => select("")}>
+              <ArrowLeft />
+            </button>
+            <span className="grow">{current.file.name}</span>
+            {imageType.test(current.file.type) && (
+              <button
+                title="Use on whiteboard"
+                onClick={async () => {
+                  await reference(p.id, current.file);
+                  window.dispatchEvent(new CustomEvent("planner-reference", { detail: p.id }));
+                  say("Whiteboard image updated");
+                }}
+              >
+                <ImagePlus />
+              </button>
+            )}
+            <button title="Download" onClick={() => download(current.file.name, current.file)}>
+              <Download />
+            </button>
+            {confirm ? (
+              <button onClick={() => run("remove", current.id)}>Remove</button>
+            ) : (
+              <button title="Remove file" onClick={() => ask(true)}>
+                <Trash2 />
+              </button>
+            )}
+          </div>
+          <div className="filepreview">
+            <Preview key={current.id} file={current.file} />
+          </div>
+        </>
+      ) : rows.length ? (
+        <>
+          <div className="pagebar">
+            <div className="spacer" />
+            <button title="Add files" onClick={() => input.current.click()}>
+              <Plus />
+            </button>
+          </div>
+          <div className="filelist">
+            {rows.map(({ id, file }) => (
+              <button key={id} onClick={() => select(id)}>
+                <Thumb file={file} />
+                <span>{file.name}</span>
+                <small>{size(file.size)}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <button className="dropzone" onClick={() => input.current.click()}>
+          <UploadCloud />
+          Drop files here
+        </button>
+      )}
+    </div>
+  );
+}

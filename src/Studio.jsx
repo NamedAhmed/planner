@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Ellipsis, Layers, Maximize2, Plus, X } from "lucide-react";
+import { Ellipsis, Layers, Plus } from "lucide-react";
 import Plan, { Ring } from "./Plan";
-import Notes from "./Notes";
-import Sketch from "./Sketch";
-import { capture, convertLine, sectionsOf, uid } from "./model";
+import Slot from "./panels/Slot";
+import { setSlot, slotsOf } from "./panels/registry";
+import useNarrow from "./panels/useNarrow";
+import { capture, sectionsOf } from "./model";
 import {
   ImportDialog,
   NewProject,
@@ -17,18 +18,6 @@ import {
 } from "./Shell";
 
 const layoutKey = "planner-layout";
-
-function useNarrow() {
-  const query = "(max-width: 800px)";
-  const [narrow, set] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const m = matchMedia(query),
-      change = () => set(m.matches);
-    m.addEventListener("change", change);
-    return () => m.removeEventListener("change", change);
-  }, []);
-  return narrow;
-}
 
 function Split({ vertical = false, value, set, reset, label }) {
   const drag = useRef(null);
@@ -68,33 +57,6 @@ function Split({ vertical = false, value, set, reset, label }) {
     >
       <i />
     </div>
-  );
-}
-
-function Thumbnail({ p, open }) {
-  const labels = p.sketchLabels || [];
-  return (
-    <button className="thumb" title="Open whiteboard" onClick={open}>
-      <svg viewBox="0 0 900 460" aria-hidden="true">
-        {p.lines.map((line, i) => (
-          <polyline
-            key={i}
-            points={line}
-            fill="none"
-            stroke={p.inkColors?.[i] || "#82cfff"}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-        ))}
-        {labels.map((a, i) => (
-          <text key={i} x={a.x} y={a.y} fill={a.color} fontSize="26">
-            {a.text}
-          </text>
-        ))}
-      </svg>
-      {!p.lines.length && !labels.length && <span>Tap to sketch</span>}
-      <Maximize2 />
-    </button>
   );
 }
 
@@ -180,7 +142,6 @@ export default function Studio(props) {
     }
   });
   const [modal, show] = useState("");
-  const [board, openBoard] = useState(false);
   const quick = useRef(null);
   useEffect(() => {
     localStorage[layoutKey] = JSON.stringify(layout);
@@ -191,32 +152,6 @@ export default function Studio(props) {
   if (!p) return <First {...props} />;
   const set = (key, min, max) => (v) =>
     setLayout((l) => ({ ...l, [key]: Math.max(min, Math.min(max, v)) }));
-
-  function findTask(title, reveal) {
-    const t = p.tasks.find(
-      (a) => a.title.toLowerCase() === title.trim().toLowerCase(),
-    );
-    if (t && reveal) {
-      const el = document.querySelector(`[data-task="${t.id}"]`);
-      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      el?.classList.add("flash");
-      setTimeout(() => el?.classList.remove("flash"), 1200);
-    }
-    return t;
-  }
-  function toTask(index) {
-    const sections = sectionsOf(p);
-    const r = convertLine(p.note || "", index, sections, sections[0]);
-    if (!r) return;
-    patch({
-      note: r.text,
-      tasks: [...p.tasks, { id: uid(), title: r.title, tag: r.section, status: 0 }],
-      sections: sections.includes(r.section)
-        ? sections
-        : [...sections, r.section],
-    });
-    say("Added to " + r.section);
-  }
 
   function paste(text) {
     const sections = sectionsOf(p);
@@ -231,9 +166,8 @@ export default function Studio(props) {
   const close = () => show("");
   const dialog = { ...props, show, close };
 
-  const whiteboard = (
-    <Sketch {...props} hint="Sketch an idea, or drop an image here" />
-  );
+  const [left, right] = slotsOf(p);
+  const slotProps = { p, patch, say };
   return (
     <main
       className="studio"
@@ -266,46 +200,18 @@ export default function Studio(props) {
           />
         )}
         <div className="dock">
-          <section className="panel boardpanel glass">
-            <h2>Whiteboard</h2>
-            {narrow ? (
-              <Thumbnail p={p} open={() => openBoard(true)} />
-            ) : (
-              whiteboard
-            )}
-          </section>
+          <Slot id={left} {...slotProps} onPick={(id) => patch(setSlot(p, 0, id))} />
           {!narrow && (
             <Split
-              label="Resize whiteboard and notes"
+              label="Resize panels"
               value={layout.split}
               reset={50}
               set={set("split", 25, 75)}
             />
           )}
-          <section className="panel notespanel glass">
-            <h2>Notes</h2>
-            <Notes
-              p={p}
-              patchNote={(note) => patch({ note })}
-              toTask={toTask}
-              findTask={findTask}
-            />
-          </section>
+          <Slot id={right} {...slotProps} onPick={(id) => patch(setSlot(p, 1, id))} />
         </div>
       </div>
-      {narrow && board && (
-        <div className="boardfull">
-          <section className="panel glass">
-            <div className="boardhead">
-              <h2>Whiteboard</h2>
-              <button title="Close whiteboard" onClick={() => openBoard(false)}>
-                <X />
-              </button>
-            </div>
-            {whiteboard}
-          </section>
-        </div>
-      )}
       <nav className="phonebar glass">
         <button onClick={() => show("Projects")}>
           <Layers />

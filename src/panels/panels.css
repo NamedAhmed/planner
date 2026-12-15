@@ -1,0 +1,79 @@
+/* Bottom-slot panels: flat, no glows, no outlines. */
+.slothead { position: relative; flex: none; margin: 0 0 6px -6px; }
+.switcher { display: inline-flex; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 8px; font-size: 13px; font-weight: 550; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); background: none; }
+.switcher:hover, .switcher[aria-expanded="true"] { color: #fff; background: #ffffff12; }
+.switcher .lucide { width: 15px; height: 15px; }
+.switcher .lucide:last-child { width: 12px; height: 12px; }
+.slotmenu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 190px; padding: 4px; border-radius: 12px; background: #141414; display: flex; flex-direction: column; }
+.slotmenu button { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; font-size: 14px; text-align: left; background: none; }
+.slotmenu button:hover { background: #ffffff12; }
+.slotmenu .lucide { width: 16px; height: 16px; flex: none; }
+.slotmenu span { flex: 1; }
+
+.muted { color: var(--faint); font-size: 14px; margin: 6px 2px; }
+.pagebar { flex: none; display: flex; align-items: center; gap: 4px; margin-bottom: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pagebar .spacer { flex: 1; }
+.pagebar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pagebar button { padding: 4px 9px; border-radius: 8px; font-size: 13px; color: var(--faint); background: none; white-space: nowrap; }
+.pagebar button:hover, .pagebar button.on { color: #fff; background: #ffffff12; }
+.pagebar .lucide { width: 15px; height: 15px; }
+.pagebar input { width: 110px; font-size: 13px; padding: 4px 8px; border-radius: 8px; background: #ffffff12; }
+.pagebar small { color: var(--faint); white-space: nowrap; }
+
+.doc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.notemirror .h1, .notemirror .h2, .notemirror .h3 { font-weight: 650; color: #fff; }
+.notemirror .h3 { color: #ffffffd0; }
+
+.files, .resources, .team, .diagram { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: #fff3 transparent; }
+.files.over { background: #ffffff0a; border-radius: 12px; }
+.dropzone { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--faint); background: none; border-radius: 12px; }
+.dropzone:hover { color: #fff; background: #ffffff08; }
+.filelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.filelist button { display: grid; justify-items: start; gap: 4px; padding: 8px; border-radius: 10px; background: #ffffff0c; text-align: left; min-width: 0; }
+.filelist button:hover { background: #ffffff14; }
+.filelist img, .filelist .lucide { width: 100%; height: 64px; object-fit: cover; border-radius: 6px; }
+.filelist .lucide { padding: 18px; color: var(--faint); }
+.filelist span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.filelist small { color: var(--faint); }
+.filepreview { flex: 1; min-height: 0; overflow: auto; }
+.filepreview img, .filepreview iframe, .filepreview video { max-width: 100%; border-radius: 10px; }
+.filepreview iframe { width: 100%; height: 100%; border: 0; }
+.filepreview pre { white-space: pre-wrap; font-size: 13px; margin: 0; }
+
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.row > a, .row > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
+.row > a:hover { background: #ffffff0c; }
+.row > a span { flex: 1; min-width: 0; display: grid; overflow: hidden; text-overflow: ellipsis; }
+.row small { color: var(--faint); }
+.row .lucide { width: 15px; height: 15px; flex: none; }
+.row > button { padding: 5px; border-radius: 8px; color: var(--faint); background: none; }
+.row > button:hover:not(:disabled) { color: #fff; background: #ffffff12; }
+.row select { max-width: 120px; font-size: 12px; color: var(--faint); background: #ffffff0c; border-radius: 8px; padding: 4px 6px; }
+
+.inlineform { display: flex; gap: 6px; margin-bottom: 8px; }
+.inlineform.stack { flex-direction: column; max-width: 280px; }
+.inlineform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: #ffffff12; font-size: 14px; }
+.inlineform button { padding: 7px 12px; border-radius: 10px; background: #ffffff18; }
+
+.team section { margin-bottom: 12px; }
+.team header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.team header b { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; color: #000; background: #ffffff60; }
+.team header span { flex: 1; font-size: 14px; }
+.team header small { color: var(--faint); }
+.team .check { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #ffffff14; }
+.team .check .lucide { width: 12px; height: 12px; opacity: 0; }
+.team .check:hover .lucide { opacity: 1; }
+
+.diagram .canvas { position: relative; flex: none; margin: 4px; }
+.diagram svg { position: absolute; inset: 0; pointer-events: none; }
+.diagram .node { position: absolute; width: 156px; height: 36px; padding: 0 10px; border-radius: 10px; background: #ffffff12; font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diagram .node:hover { background: #ffffff1c; }
+.diagram .node.done { color: var(--faint); text-decoration: line-through; }
+.diagram .node.on { background: color-mix(in srgb, var(--accent), transparent 70%); }
+.diagram > small { margin-top: 8px; }
+
+@media (max-width: 800px) {
+  .slot { min-height: 220px; }
+  .slot .doc .notebody { min-height: 160px; }
+}

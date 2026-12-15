@@ -26,3 +26,40 @@ export async function reference(key, write) {
     db.close();
   }
 }
+
+// Keep imported file bytes out of localStorage, project links and JSON exports.
+export async function localFiles(project, action = "list", payload) {
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("planner-library", 1);
+    req.onupgradeneeded = () =>
+      req.result
+        .createObjectStore("files", { keyPath: "id" })
+        .createIndex("project", "project");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(
+        "files",
+        action === "list" ? "readonly" : "readwrite",
+      );
+      const store = tx.objectStore("files");
+      if (action === "add")
+        for (const file of payload)
+          store.add({
+            file,
+            id: crypto.randomUUID(),
+            project,
+            time: Date.now(),
+          });
+      if (action === "remove") store.delete(payload);
+      const rows = store.index("project").getAll(project);
+      tx.oncomplete = () =>
+        resolve(rows.result.sort((a, b) => b.time - a.time));
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
