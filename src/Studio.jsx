@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Ellipsis, Layers, Plus, SlidersHorizontal } from "lucide-react";
+import { Ellipsis, Layers, Plus, Share2, SlidersHorizontal } from "lucide-react";
+import { syncEnabled } from "./sync/client";
 import Plan, { Ring } from "./Plan";
 import Slot from "./panels/Slot";
 import { setSlot, slotsOf } from "./panels/registry";
@@ -14,6 +15,7 @@ import {
   Rail,
   SettingsDialog,
   ToolsDialog,
+  JoinDialog,
   colors as accents,
 } from "./Shell";
 
@@ -60,7 +62,7 @@ function Split({ vertical = false, value, set, reset, label }) {
   );
 }
 
-function Header({ p, update, tools }) {
+function Header({ p, update, tools, sync, share }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
@@ -95,6 +97,24 @@ function Header({ p, update, tools }) {
         )}
       </div>
       <div className="spacer" />
+      {sync && sync.peers.length > 0 && (
+        <div className="avatars" aria-label="People here">
+          {sync.peers.slice(0, 4).map((x) => (
+            <i key={x.id} title={x.name} style={{ background: x.color }}>
+              {(x.name || "?").trim().charAt(0).toUpperCase()}
+            </i>
+          ))}
+          {sync.peers.length > 4 && <i className="more">+{sync.peers.length - 4}</i>}
+        </div>
+      )}
+      {sync && ["live", "offline", "error"].includes(sync.status) && (
+        <span className={"syncstate " + sync.status}>{sync.status === "live" ? "Live" : "Offline"}</span>
+      )}
+      {syncEnabled && share && (
+        <button className="gear" title="Share" onClick={share}>
+          <Share2 />
+        </button>
+      )}
       <button className="gear" title="Tools" onClick={tools}>
         <Ellipsis />
       </button>
@@ -160,6 +180,7 @@ export default function Studio(props) {
     return (
       <>
         <First {...props} setup={() => show("New project")} />
+        {props.join && <JoinDialog {...props.join} />}
         {modal === "New project" && (
           <NewProjectDialog {...props} show={show} close={() => show("")} />
         )}
@@ -203,8 +224,8 @@ export default function Studio(props) {
       )}
       <div className="stage">
         <section className="plan glass">
-          <Header p={p} update={update} tools={() => show("Tools")} />
-          <Plan p={p} patch={patch} say={say} quick={quick} />
+          <Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share} />
+          <Plan p={p} patch={patch} say={say} quick={quick} peers={props.sync?.peers} setViewing={props.sync?.setViewing} />
         </section>
         {!narrow && (
           <Split
@@ -244,6 +265,7 @@ export default function Studio(props) {
           <Plus />
         </button>
       </nav>
+      {props.join && <JoinDialog {...props.join} />}
       {modal === "Projects" && <ProjectsDialog {...dialog} />}
       {modal === "Settings" && (
         <SettingsDialog
@@ -254,6 +276,7 @@ export default function Studio(props) {
       {modal === "Tools" && (
         <ToolsDialog
           {...dialog}
+          share={props.share}
           newTask={() => {
             scrollTo({ top: 0, behavior: "smooth" });
             quick.current?.focus();

@@ -17,6 +17,7 @@ export function useProjectSync(project, onRemote, opts = {}) {
   const [shared, setShared] = useState(!!opts.active);
   const [status, setStatus] = useState(syncEnabled ? "local" : "off");
   const [peers, setPeers] = useState([]);
+  const [synced, setSynced] = useState(0);
   const id = project?.id;
   const me = useMemo(() => getGuest(), []);
   const ref = useRef({ project, onRemote, chan: null, lastSent: "", viewing: "" });
@@ -30,21 +31,21 @@ export function useProjectSync(project, onRemote, opts = {}) {
     if (!cur || !remote) return;
     const merged = mergeProjects(cur, { ...remote, id: cur.id });
     if (JSON.stringify(merged) !== JSON.stringify(cur)) {
-      ref.current.lastSent = JSON.stringify(merged); // don't echo back what we just received
+      const m = JSON.stringify(merged);
+      if (m === JSON.stringify({ ...remote, id: cur.id })) ref.current.lastSent = m; // remote already has it all
       ref.current.onRemote?.(merged);
     }
   }, []);
 
-  // channel: row changes, broadcast, presence
+  // channel: broadcast + presence. Initial/catch-up state comes from get_project.
   useEffect(() => {
     if (!syncEnabled || !shared || !isUuid(id)) return;
     let dead = false;
     setStatus("connecting");
+    ref.current.rev = null;
     const chan = supabase.channel(`p:${id}`, { config: { presence: { key: me.id }, broadcast: { self: false } } });
     ref.current.chan = chan;
     chan
-      .on("postgres_changes", { event: "*", schema: "public", table: "projects", filter: `id=eq.${id}` },
-        (e) => e.new?.data && merge(e.new.data))
       .on("broadcast", { event: "doc" }, ({ payload }) => payload && merge(payload))
       .on("presence", { event: "sync" }, () => {
         const st = chan.presenceState();
@@ -56,28 +57,42 @@ export function useProjectSync(project, onRemote, opts = {}) {
         if (s === "SUBSCRIBED") {
           setStatus("live");
           await chan.track({ ...me, taskId: ref.current.viewing || "" });
-          // catch up on anything missed while disconnected
-          const { data } = await supabase.from("projects").select("data").eq("id", id).maybeSingle();
-          if (!dead && data?.data) merge(data.data);
+          const { data } = await supabase.rpc("get_project", { p_id: id });
+          if (dead) return;
+          ref.current.rev = data?.rev ?? 0;
+          if (data?.data) merge(data.data);
+          setSynced((n) => n + 1); // push local edits made before we knew the rev
         } else if (s === "CLOSED") setStatus("offline");
         else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") setStatus("error");
       });
     return () => { dead = true; ref.current.chan = null; supabase.removeChannel(chan); setPeers([]); };
   }, [id, shared, me, merge]);
 
-  // publish (debounced upsert + instant broadcast)
+  // publish: instant broadcast, debounced put_project (retries after merging on conflict)
   useEffect(() => {
     if (!syncEnabled || !shared || !isUuid(id) || !project) return;
     const json = JSON.stringify(project);
     if (json === ref.current.lastSent) return;
-    const t = setTimeout(async () => {
-      const { error } = await supabase.from("projects").upsert({ id, data: JSON.parse(json) });
-      if (error) setStatus("error");
-      else { ref.current.lastSent = json; setStatus((s) => (s === "error" ? "live" : s)); }
-    }, DEBOUNCE);
     ref.current.chan?.send({ type: "broadcast", event: "doc", payload: JSON.parse(json) }).catch?.(() => {});
+    if (ref.current.rev == null) return; // channel not ready; the catch-up above re-runs this
+    const t = setTimeout(async () => {
+      let doc = JSON.parse(json);
+      for (let i = 0; i < 4; i++) {
+        const { data, error } = await supabase.rpc("put_project", { p_id: id, p_data: doc, p_rev: ref.current.rev });
+        if (error || !data) { setStatus("error"); return; }
+        ref.current.rev = data.rev;
+        if (data.ok) {
+          ref.current.lastSent = JSON.stringify(doc);
+          setStatus((s) => (s === "error" ? "live" : s));
+          return;
+        }
+        doc = mergeProjects(doc, { ...data.data, id });
+        const merged = JSON.stringify(doc);
+        if (merged !== JSON.stringify(ref.current.project)) ref.current.onRemote?.(doc);
+      }
+    }, DEBOUNCE);
     return () => clearTimeout(t);
-  }, [project, id, shared]);
+  }, [project, id, shared, synced]);
 
   const share = useCallback(() => {
     if (!syncEnabled || !isUuid(id)) return null;

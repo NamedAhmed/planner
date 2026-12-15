@@ -14,6 +14,7 @@ The unguessable project uuid in `?p=<id>` is the capability. Never add a "list p
 - `merge.js`: `mergeProjects(a, b)`, `stampChanges(prev, next)`.
 - `join.js`: `parseJoinId()`, `joinFromUrl()` (async, returns doc or null), `getGuest()`, `setGuestName(name)`.
 - `useProjectSync.js`: `useProjectSync(project, onRemote, { active })` returns `{ status, peers, share, setViewing }`.
+- Security: anon has no table access. Reads/writes go through RPCs `get_project(id)` and `put_project(id, data, rev)` (migration 0002); live updates use broadcast channel `p:<id>`.
 
 ## Wiring
 1. Every local edit to a project must go through `stampChanges(prev, next)` before saving. It sets `updatedAt` on changed tasks/members, writes tombstones in `deleted`, and bumps the doc `updatedAt`. Without it, last-writer-wins has nothing to compare.

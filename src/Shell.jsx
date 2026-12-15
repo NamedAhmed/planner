@@ -9,10 +9,12 @@ import {
   Layers,
   Plus,
   Settings2,
+  Share2,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
+import { syncEnabled } from "./sync/client";
 import { newProject, progress, sectionsOf, uid } from "./model";
 import { exportProject, importProject } from "./transfer";
 import { ProjectIcon } from "./icons";
@@ -316,6 +318,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
       )}
       {tab === "People" && (
         <div className="people">
+          {!syncEnabled && <small className="note">Sharing is off. Add the Supabase keys to turn it on (docs/sync.md).</small>}
           {members.map((m) => (
             <div className="person" key={m.id}>
               <label className="dot" title={"Color for " + m.name} style={{ background: m.color }}>
@@ -431,7 +434,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
     </Dialog>
   );
 }
-export function ToolsDialog({ show, close, newTask }) {
+export function ToolsDialog({ show, close, newTask, share }) {
   return (
     <Dialog label="Tools" close={close}>
       <div className="optionslist">
@@ -452,6 +455,17 @@ export function ToolsDialog({ show, close, newTask }) {
           <Layers />
           Projects
         </button>
+        {syncEnabled && share && (
+          <button
+            onClick={() => {
+              close();
+              share();
+            }}
+          >
+            <Share2 />
+            Share
+          </button>
+        )}
         <button onClick={() => show("Settings")}>
           <Settings2 />
           Project settings
@@ -587,6 +601,37 @@ export function ImportDialog({ add, say, close }) {
         }}
       />
       {error && <p role="alert">{error}</p>}
+    </Dialog>
+  );
+}
+
+/** Opening a share link: ask for a name, nothing else. */
+export function JoinDialog({ name: initial, accept, decline }) {
+  const [name, type] = useState(initial || "");
+  const ok = name.trim().length > 0;
+  return (
+    <Dialog label="Join project" close={decline}>
+      <form
+        className="joinform"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) accept(name.trim());
+        }}
+      >
+        <p>Someone shared a project with you. What should they call you?</p>
+        <input
+          className="field"
+          aria-label="Your name"
+          placeholder="Your name"
+          maxLength={40}
+          data-focus
+          value={name}
+          onChange={(e) => type(e.target.value)}
+        />
+        <button className="primary" disabled={!ok}>
+          Open project
+        </button>
+      </form>
     </Dialog>
   );
 }

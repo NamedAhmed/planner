@@ -453,7 +453,7 @@ function Details({ t, members, features, change, remove, close }) {
   );
 }
 
-function Row({ t, p, members, patch, open, setOpen, drag, begin }) {
+function Row({ t, p, members, patch, open, setOpen, drag, begin, watchers }) {
   const change = (obj, key) =>
     patch(
       { tasks: p.tasks.map((a) => (a.id === t.id ? { ...a, ...obj } : a)) },
@@ -477,6 +477,13 @@ function Row({ t, p, members, patch, open, setOpen, drag, begin }) {
         >
           {t.status === 2 && <Check />}
         </button>
+        {watchers?.length > 0 && (
+          <span className="watchers" title={watchers.map((w) => w.name).join(", ") + " viewing"}>
+            {watchers.slice(0, 3).map((w) => (
+              <i key={w.id} style={{ background: w.color }} />
+            ))}
+          </span>
+        )}
         <InPlace
           className="tasktitle"
           label={t.title}
@@ -523,7 +530,7 @@ function Row({ t, p, members, patch, open, setOpen, drag, begin }) {
   );
 }
 
-function Section({ name, p, patch, say, open, setOpen, remember, drag, begin, adding, add }) {
+function Section({ name, p, patch, say, open, setOpen, remember, drag, begin, adding, add, peers }) {
   const rows = p.tasks.filter((t) => sectionOf(t) === name);
   const { total, percent } = progress(rows);
   const members = p.members || [];
@@ -584,6 +591,7 @@ function Section({ name, p, patch, say, open, setOpen, remember, drag, begin, ad
             setOpen={setOpen}
             drag={drag}
             begin={begin}
+            watchers={peers?.filter((x) => x.taskId === t.id)}
           />
         </React.Fragment>
       ))}
@@ -657,8 +665,11 @@ function SectionInput({ p, patch, say, placeholder = "+ Section" }) {
   );
 }
 
-export default function Plan({ p, patch, say, quick }) {
+export default function Plan({ p, patch, say, quick, peers, setViewing }) {
   const [open, setOpen] = useState("");
+  useEffect(() => {
+    setViewing?.(open);
+  }, [open]);
   const [adding, add] = useState(null); // { name, seed }
   const [last, remember] = useState({});
   const sections = sectionsOf(p);
@@ -710,7 +721,7 @@ export default function Plan({ p, patch, say, quick }) {
       {sections.map((name) => (
         <Section
           key={name}
-          {...{ name, p, patch, say, open, setOpen, drag, begin }}
+          {...{ name, p, patch, say, open, setOpen, drag, begin, peers }}
           adding={adding?.name === name ? adding : null}
           add={add}
           remember={keep}

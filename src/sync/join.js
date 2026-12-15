@@ -29,8 +29,7 @@ export const setGuestName = (name, storage = globalThis.localStorage) =>
 /** Fetch a shared doc. Resolves to { id, data, rev } or null (not found / sync off). */
 export async function fetchProject(id) {
   if (!syncEnabled || !isUuid(id)) return null;
-  const { data, error } = await supabase
-    .from("projects").select("id,data,rev").eq("id", id).maybeSingle();
+  const { data, error } = await supabase.rpc("get_project", { p_id: id });
   if (error || !data) return null;
   return { id: data.id, data: { ...data.data, id: data.id }, rev: data.rev };
 }
@@ -41,4 +40,10 @@ export async function joinFromUrl(search) {
   if (!id) return null;
   const row = await fetchProject(id);
   return row ? row.data : null;
+}
+
+/** Guest as a project member (same id every time, so re-joining never duplicates). */
+export function guestMember(name) {
+  const g = getGuest();
+  return { id: g.id, name: String(name || g.name).trim() || "Guest", color: g.color };
 }
