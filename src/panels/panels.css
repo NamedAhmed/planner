@@ -74,28 +74,95 @@
 .attachments img { max-width: 170px; height: 76px; object-fit: contain; border-radius: 4px; }
 .attachments button:last-child { padding: 5px; }
 .attachments .lucide { width: 14px; height: 14px; }
-.filelist button { cursor: grab; }
+.filelist button { cursor: grab; position: relative; }
+.slot .resource-grip { display: none; touch-action: none; user-select: none; color: var(--faint); }
+.resource-drag { position: fixed; inset: 0 auto auto 0; z-index: 9999; pointer-events: none; max-width: 180px; padding: 5px 8px; font-size: 13px; background: var(--panel); color: var(--accent); border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) {
+  .slot .row > .resource-grip, .filelist .resource-grip { display: grid; place-items: center; width: 32px; height: 36px; flex: none; }
+  .filelist .resource-grip { position: absolute; right: 0; top: 0; background: var(--panel); border-radius: 6px; }
+}
+.pagebar .repo-name { flex: 0 1 auto; min-width: 0; overflow: hidden; display: block; white-space: nowrap; text-overflow: ellipsis; }
 .filelist img { pointer-events: none; }
 
-.diagram { position: relative; display: flex; flex: 1; min-height: 0; }
-.diagram .muted { position: absolute; inset: 40% 0 auto; text-align: center; }
-.diagram .autolayout { position: absolute; z-index: 2; top: 0; right: 0; background: var(--raised); border-radius: 6px; }
-.graphscroll { overflow: auto; flex: 1; min-width: 0; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
-.diagram .canvas { position: relative; margin: 12px 38px 12px 8px; }
+.slot {
+  --wash: color-mix(in srgb, var(--muted) 9%, transparent);
+  --hover: color-mix(in srgb, var(--muted) 16%, transparent);
+  --selected: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.slot select { background: var(--wash); color: var(--muted); padding: 5px 8px; border-radius: 6px; min-width: 0; max-width: 34%; font-size: 13px; }
+.slot option { background: var(--panel); color: var(--muted); }
+.refname { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.refmark { display: inline-flex; position: relative; flex: none; vertical-align: middle; }
+.refmark:empty { display: none; }
+.taskdot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--faint); }
+.taskdot[data-status="1"] { border-color: var(--doing,var(--accent)); }
+.taskdot[data-status="1"]::before { content: ""; display: block; height: 100%; width: 50%; background: var(--doing,var(--accent)); border-radius: 100px 0 0 100px; }
+.taskdot[data-status="2"] { background: var(--done,var(--accent)); border-color: var(--done,var(--accent)); }
+.refmark .initial { display: grid; place-items: center; width: 18px; height: 18px; font-size: 11px; font-weight: 600; font-style: normal; border-radius: 50%; }
+.doc .notes { position: relative; }
+.doc .notemirror, .doc .notebody textarea { padding-right: 62px; }
+.doc .notemirror { color: inherit; }
+.doc .notemirror .converted:has(.taskref) { text-decoration: none; color: inherit; }
+.doc .notebody textarea { caret-color: var(--muted); }
+.doc .totask { right: -59px; max-width: 58px; }
+.doc .taskref {
+  pointer-events: auto; display: inline; padding: 0; border-radius: 4px; color: inherit;
+  background: var(--wash); font: inherit; text-align: left; white-space: inherit; overflow-wrap: inherit;
+}
+.doc .taskref { cursor: pointer; }
+.doc .taskref:hover, .doc .taskref:focus-visible { background: var(--selected); }
+.taskref .refname { white-space: inherit; overflow: visible; }
+.taskref .refmark { display: inline; vertical-align: baseline; }
+.taskref .refmark > [aria-hidden] { visibility: hidden; }
+.taskref .refmark > :last-child:not([aria-hidden]) {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.85);
+}
+.doc .taskpicker {
+  position: absolute; inset: auto 2px 0; z-index: 3; max-height: min(44%, 190px);
+  background: color-mix(in srgb, var(--panel) 94%, var(--muted));
+  border-radius: 10px; overflow: auto; scrollbar-color: var(--line) transparent; padding: 4px;
+}
+.doc .taskpicker.above { inset: 0 2px auto; }
+.taskpicker button { width: 100%; justify-content: start; background: transparent; border-radius: 6px; padding: 7px 9px; }
+.taskpicker button:hover { background: var(--wash); }
+.taskpicker button[aria-selected=true] { background: var(--selected); }
+.taskpicker small { margin-left: auto; max-width: 35%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--faint); }
+.diagram { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.diagram .flowtools { display: flex; align-items: center; gap: 3px; min-height: 34px; flex: none; margin: 0; }
+.flowtools .spacer { flex: 1; }
+.flowtools > span { color: var(--accent); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.diagram .flowtools button, .diagram .flowlane button, .diagram .emptyflow { background: none; color: var(--muted); padding: 7px; font-size: 13px; border-radius: 6px; }
+.diagram .flowtools button:hover, .diagram .flowlane button:hover, .diagram .emptyflow:hover { background: var(--wash); color: inherit; }
+.diagram .flowtools .addflow { color: var(--accent); gap: 3px; margin-left: 6px; }
+.diagram .flowtools input { padding: 5px 8px; }
+.diagram .lucide { width: 15px; height: 15px; }
+.graphscroll { position: relative; overflow: clip; flex: 1; min-height: 0; touch-action: none; user-select: none; cursor: grab; }
+.graphscroll:active { cursor: grabbing; }
+.diagram .emptyflow { position: absolute; left: 50%; top: 40%; transform: translate(-50%,-50%); white-space: nowrap; }
+.diagram .canvas { position: absolute; transform-origin: 0 0; }
+.diagram .flowlane { display: flex; align-items: center; gap: 8px; position: absolute; left: 12px; right: 16px; height: 30px; font-size: 12px; color: var(--muted); }
+.diagram .flowlane::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.diagram .flowlane button { font-size: 12px; font-weight: 550; padding: 4px 0; gap: 4px; max-width: 180px; }
+.diagram .flowlane span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diagram .flowlane button:not(:hover,:focus-visible) svg { opacity: 0; }
 .diagram .canvas > svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.diagram .edge { fill: none; color: var(--edge); cursor: pointer; pointer-events: stroke; }
-.diagram .edge:hover, .diagram .edge:focus-visible { color: var(--accent); }
-.diagram .node { position: absolute; width: 156px; height: 36px; border-radius: 8px; background: var(--raised); touch-action: none; cursor: grab; }
-.diagram .nodetitle, .diagram .assetnode { width: 100%; height: 100%; display: block; padding: 0 12px; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; color: var(--text); }
-.diagram .assetnode { width: 85%; }
-.diagram .node:has(.assetnode img) { height: 48px; }
+.diagram .edge { fill: none; color: var(--faint); cursor: pointer; pointer-events: stroke; }
+.diagram .edge[data-cleared=true] { color: var(--done,var(--accent)); opacity: .55; }
+.diagram .edge:is(:hover,:focus-visible) { color: var(--accent); opacity: 1; }
+.diagram .node { position: absolute; border-radius: 9px; background: color-mix(in srgb,var(--muted) 12%,var(--panel)); }
+.diagram .node[data-state="Blocked"] { background: color-mix(in srgb,var(--muted) 6%,var(--panel)); color: var(--faint); }
+.diagram .node[data-state="Done"]:not(:hover,:focus-within) { opacity: .58; }
+.diagram .node[data-state="Done"] .refname { text-decoration: line-through; }
+.diagram .nodetitle, .diagram .assetnode { color: inherit; background: none; justify-content: flex-start; width: 100%; height: 100%; font-size: 13px; padding: 0 14px 0 10px; }
+.diagram .nodetitle .refname { flex: 1; text-align: left; }
+.diagram .nodetitle > svg { width: 13px; }
+.diagram .assetnode { width: 86%; overflow: hidden; white-space: nowrap; }
 .diagram .assetnode img { height: 100%; width: 100%; object-fit: contain; }
-.diagram .nodehandle { position: absolute; right: -12px; top: 6px; padding: 0; width: 24px; height: 24px; cursor: crosshair; touch-action: none; }
-.diagram .nodehandle:not(:empty) { cursor: pointer; background: var(--raised); }
-.diagram .nodehandle:empty::before { content: ""; width: 9px; height: 9px; background: var(--edge); border-radius: 50%; }
+.diagram .nodehandle { position: absolute; right: -14px; top: 7px; padding: 0; width: 28px; height: 30px; cursor: crosshair; touch-action: none; background: none; }
+.diagram .nodehandle:not(:empty) { cursor: pointer; background: var(--panel); }
+.diagram .nodehandle:empty::before { content: ""; width: 9px; height: 9px; background: var(--faint); border-radius: 50%; }
 .diagram .nodehandle:hover::before, .diagram .on .nodehandle::before { background: var(--accent); }
-.diagram .node.done .nodetitle { color: var(--faint); text-decoration: line-through; }
-.diagram .node.on { background: color-mix(in srgb, var(--accent) 24%, var(--ink)); }
+.diagram .node:is(.on,:hover,:focus-within) { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); color: inherit; }
 @media (hover: hover) {
   .slot:not(:hover):not(:focus-within) :is(.quiet,.drawtools),
   .node:not(:hover):not(:focus-within) .quiet,

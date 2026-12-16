@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { enabledOf, panels } from "./registry.js";
 import { canDrop, dropPoint, prepareDrop, readDrag, receive } from "./drop.js";
+import { nodeHeight, nodeWidth } from "./diagramModel.js";
 import "./panels.css";
 
 export default function Slot({ id, onPick, ...props }) {
@@ -38,7 +39,20 @@ export default function Slot({ id, onPick, ...props }) {
       if (!el || !payloads.length) return;
       const dest = el.dataset.drop;
       if (!payloads.every((a) => canDrop(dest, a))) return;
-      const point = dropPoint(el, x, y);
+      let point = dropPoint(el, x, y);
+      if (dest === "diagram") {
+        // Tasks already belong to a lane. A drop reveals the existing node.
+        const canvas = el.querySelector(".canvas");
+        point = undefined;
+        if (canvas && !payloads.some((a) => a.kind === "task")) {
+          const rect = canvas.getBoundingClientRect();
+          const scale = rect.width / canvas.offsetWidth;
+          point = {
+            x: Math.max(0, (x - rect.left) / scale - nodeWidth / 2),
+            y: Math.max(0, (y - rect.top) / scale - nodeHeight / 2),
+          };
+        }
+      }
       try {
         const assets = await prepareDrop(p.id, dest, payloads);
         if (!active) return;

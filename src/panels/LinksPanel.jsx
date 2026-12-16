@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ArrowUpRight, Link2, Plus, X } from "lucide-react";
 import { uid } from "../model.js";
 import { safeURL } from "./urls.js";
+import { ResourceGrip } from "./FilesPanel.jsx";
 import { startDrag } from "./drop.js";
 
 export default function LinksPanel({ p, patch }) {
@@ -51,7 +52,8 @@ export default function LinksPanel({ p, patch }) {
       <div className="rows">
         {rows.map((b) => (
           <div key={b.id} className="row">
-            <a href={safeURL(b.url)} target="_blank" rel="noreferrer"
+            <ResourceGrip payload={{ kind: "link", url: b.url, title: b.name }} />
+            <a draggable title="Drag onto a task or panel" href={safeURL(b.url)} target="_blank" rel="noreferrer"
               onDragStart={(e) => startDrag(e, { kind: "link", url: b.url, title: b.name })}>
               <Link2 />
               <span>

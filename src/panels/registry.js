@@ -8,10 +8,10 @@ import RepoPanel from "./RepoPanel.jsx";
 
 export const panels = {
   sketch: { name: "Whiteboard", icon: PencilRuler, blurb: "Draw and drop reference images", Component: SketchPanel },
-  doc: { name: "Doc", icon: FileText, blurb: "Pages of notes; ideas become tasks", Component: DocPanel },
-  files: { name: "Files", icon: Files, blurb: "Files kept on this device", Component: FilesPanel },
-  links: { name: "Links", icon: Link2, blurb: "Bookmarks for the project", Component: LinksPanel },
-  diagram: { name: "Diagram", icon: Network, blurb: "How tasks depend on each other", Component: DiagramPanel },
+  doc: { name: "Doc", icon: FileText, blurb: "Type @ to link a task or - to capture an idea", Component: DocPanel },
+  files: { name: "Files", icon: Files, blurb: "Drag a local file onto a task", Component: FilesPanel },
+  links: { name: "Links", icon: Link2, blurb: "Drag a link onto a task", Component: LinksPanel },
+  diagram: { name: "Diagram", icon: Network, blurb: "Drag between tasks to connect them", Component: DiagramPanel },
   repo: { name: "GitHub", icon: GitBranch, blurb: "Import issues from a public repo", Component: RepoPanel },
 };
 

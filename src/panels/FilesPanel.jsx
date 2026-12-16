@@ -1,11 +1,57 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, File, ImagePlus, Plus, Trash2, UploadCloud } from "lucide-react";
+import { ArrowLeft, Download, File, GripVertical, ImagePlus, Plus, Trash2, UploadCloud } from "lucide-react";
 import { localFiles } from "../localFiles.js";
-import { imageType, prepareDrop, receive, startDrag } from "./drop.js";
+import { emit, imageType, prepareDrop, receive, startDrag } from "./drop.js";
 import { download } from "../transfer.js";
 
 const readable = (f) =>
   f.type.startsWith("text/") || /\.(js|json|md|csv|txt|tsx|jsx|py|css)$/i.test(f.name);
+
+// Touch browsers reserve a long press on a link for the system menu.
+// A dedicated grip leaves the rest of the row free to tap or scroll.
+export function ResourceGrip({ payload }) {
+  const drag = useRef();
+  function finish(e, cancel = false) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    d.ghost.remove();
+    if (!cancel && d.moved) emit("drop", e, payload);
+    emit("dragend", e, payload);
+  }
+  useEffect(() => () => {
+    if (drag.current) {
+      drag.current.ghost.remove();
+      window.dispatchEvent(new CustomEvent("planner:dragend"));
+    }
+  }, []);
+  return (
+    <span className="resource-grip" title="Drag onto a task or panel"
+      onPointerDown={(e) => {
+        if (e.button !== 0 || drag.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const ghost = document.createElement("div");
+        ghost.className = "resource-drag";
+        ghost.textContent = payload.name || payload.title;
+        drag.current = { id: e.pointerId, ghost };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || d.id !== e.pointerId) return;
+        if (!d.moved) document.body.append(d.ghost);
+        d.moved = true;
+        d.ghost.style.transform = `translate(${e.clientX}px,${e.clientY - 40}px)`;
+        emit("dragmove", e, payload);
+      }}
+      onPointerUp={(e) => finish(e)}
+      onLostPointerCapture={(e) => finish(e, true)}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+      <GripVertical />
+    </span>
+  );
+}
 
 function Preview({ file }) {
   const [url, point] = useState("");
@@ -138,8 +184,9 @@ export default function FilesPanel({ p, patch, say }) {
           </div>
           <div className="filelist">
             {rows.map(({ id, file }) => (
-              <button key={id} draggable onDragStart={(e) => startDrag(e, { kind: "file", id, name: file.name })}
+              <button key={id} title="Drag onto a task or panel" draggable onDragStart={(e) => startDrag(e, { kind: "file", id, name: file.name })}
                 onClick={() => select(id)}>
+                <ResourceGrip payload={{ kind: "file", id, name: file.name }} />
                 <Thumb file={file} />
                 <span>{file.name}</span>
                 <small>{size(file.size)}</small>
