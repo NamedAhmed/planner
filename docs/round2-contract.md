@@ -24,3 +24,11 @@ Goal: Planner goes from bare base to production. One screen: plan on top, two pa
 ## Rules
 - Commit to your worktree branch; never push. `npm run build` and `npm test` must pass.
 - Don't redesign things outside your scope.
+
+# Round 3 additions (overrides above where different)
+
+Ahmed's verdict: "first time it feels usable", but cluttered and unclear. Every change must REDUCE what's visible: controls appear on hover/focus, icons with tooltips, one obvious action per area. No feature toggles: steps, people, ring, type-anywhere are always on (drop `p.features` from UI).
+
+- Task `status`: 0 todo, 1 in progress, 2 done. Progress math unchanged (steps fractions; in progress counts as 0 unless steps).
+- Members: `{ id, email, name, color }`, identified by email. Google sign-in (Convex Auth) will map email to account.
+- Cross-panel drag bus (no shared module needed): a source dispatches `window` CustomEvents `planner:dragmove` and `planner:drop` with `detail: { payload, x, y }`, and `planner:dragend`. Payload `{ kind: "task"|"image"|"file"|"text"|"link", id?, title?, src?, name?, url? }`. Targets are elements with `data-drop="<panelId>"`; each panel listens and hit-tests its own rect. Panel switcher tabs also carry `data-drop` so dropping on a hidden panel's tab delivers to it. Native drags (OS files, images) use HTML5 DnD with mime `application/x-planner+json` carrying the same payload.
