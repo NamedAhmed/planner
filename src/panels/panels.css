@@ -85,7 +85,6 @@
 .filelist img { pointer-events: none; }
 
 .slot {
-  --wash: color-mix(in srgb, var(--muted) 9%, transparent);
   --hover: color-mix(in srgb, var(--muted) 16%, transparent);
   --selected: color-mix(in srgb, var(--accent) 16%, transparent);
 }

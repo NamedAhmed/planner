@@ -62,6 +62,7 @@
   --subtle: color-mix(in srgb, var(--text) 4%, transparent);
   --surface: color-mix(in srgb, var(--text) 6%, transparent);
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --wash: color-mix(in srgb, var(--text) 7%, transparent);
   --track: color-mix(in srgb, var(--text) 14%, transparent);
   --thumb: color-mix(in srgb, var(--text) 21%, transparent);
   --edge: color-mix(in srgb, var(--text) 42%, transparent);
@@ -75,6 +76,9 @@
 }
 .studio, .projectfields {
   --accent: var(--tint);
+}
+:root[data-theme="paper"] .rail nav button .lucide {
+  color: color-mix(in srgb, var(--tint, var(--muted)) 50%, var(--ink));
 }
 :root[data-theme="paper"] :is(.studio, .projectfields) {
   --accent: color-mix(in srgb, var(--tint) 53%, var(--ink));

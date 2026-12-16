@@ -49,6 +49,7 @@ try {
   await A.getByText("From Bob").waitFor({ timeout: 3000 });
   await shareMenu(A).getByTitle("Bob", { exact: true }).waitFor({ timeout: 8000 });
   await A.keyboard.press("Escape");
+  await A.getByTitle("Start From Bob", { exact: true }).click();
   await A.getByTitle("Complete From Bob", { exact: true }).click();
   await B.getByTitle("Reopen From Bob", { exact: true }).waitFor({ timeout: 3000 });
 

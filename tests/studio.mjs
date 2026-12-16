@@ -74,8 +74,12 @@ async function run(width) {
   assert.equal(await section("Demos").locator(".task").count(), 1);
   await text("Title screen").waitFor();
 
-  // Close the add box, then tick: section hits 100%, overall % rises.
+  // Close the add box, then click the circle: empty -> half -> full -> empty.
   await l(".addtask").press("Escape");
+  await click(title("Start Title screen"));
+  await section("Art").getByText("Title screen").waitFor();
+  assert.equal(await l('.tick.active[aria-pressed="mixed"]').count(), 1);
+  await pct("0%");
   await click(title("Complete Title screen"));
   await pct("33%");
   assert.equal(await section("Art").locator(".pct").textContent(), "100%");
@@ -85,7 +89,7 @@ async function run(width) {
   await click(title("Reopen Title screen"));
   await section("To do").getByText("Title screen").waitFor();
   await pct("0%");
-  await title("Complete Title screen").click({ delay: 550 });
+  await click(title("Start Title screen"));
   await section("In progress").getByText("Title screen").waitFor();
   await pct("0%");
   await click(title("Complete Title screen"));
@@ -99,6 +103,12 @@ async function run(width) {
   await page.getByLabel("Add a step").fill("Make a moodboard");
   await page.getByLabel("Add a step").press("Enter");
   await text("Make a moodboard").waitFor();
+  await click(title("Finish step Make a moodboard"));
+  await title("1 of 1 steps").waitFor();
+  await click(title("Reopen step Make a moodboard"));
+  await title("0 of 1 steps").waitFor();
+  await click(title("Priority: none (click to change)"));
+  await title("Priority: low (click to change)").waitFor();
   await click(title("Details for Find 3 refs"));
   assert.equal(await l(".details").count(), 0);
 
@@ -338,8 +348,111 @@ async function legacy() {
   console.log("legacy data passed");
 }
 
+// Whiteboard, diagram, doc references, themes and backdrop on one fresh project.
+async function features() {
+  const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const l = (s) => page.locator(s),
+    title = (s) => page.getByTitle(s, { exact: true }),
+    text = (s) => page.getByText(s, { exact: true });
+  const left = l(".slot").first();
+  await page.goto(base);
+  await text("What are you making?").waitFor();
+  await l("[name=project]").fill("Feature check");
+  await l("[name=project]").press("Enter");
+  await text("What are the parts?").waitFor();
+  await l('[aria-label="New section"]').fill("Work");
+  await l('[aria-label="New section"]').press("Enter");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.type("Work: Alpha");
+  await page.keyboard.press("Enter");
+  await l(".addtask").fill("Work: Beta");
+  await l(".addtask").press("Enter");
+  await l(".addtask").press("Escape");
+  assert.equal(await l("[data-task]").count(), 2);
+
+  // Whiteboard: sticky note, template, stickies to tasks.
+  const area = l('[aria-label="Sketch area"]');
+  await title("Sticky note").click();
+  const r = await area.boundingBox();
+  await page.mouse.click(r.x + r.width / 3, r.y + r.height / 3);
+  await page.getByLabel("Whiteboard label").fill("Gamma idea");
+  await page.keyboard.press("Enter");
+  await area.locator('[data-kind="sticky"]').waitFor();
+  const before = await area.locator("[data-item]").count();
+  if (await title("Deselect").count()) await title("Deselect").click();
+  await title("Templates").click();
+  await page.getByRole("button", { name: "Moodboard" }).click();
+  assert.ok((await area.locator("[data-item]").count()) > before);
+  await title("Select and resize").click();
+  await area.locator('[data-kind="sticky"]', { hasText: "Gamma idea" }).first().click();
+  await title("Make tasks").click();
+  await l(".wb-pop").getByRole("button", { name: "Work" }).click();
+  await area.locator('[data-kind="task"]').waitFor();
+  assert.equal(await l("[data-task]").count(), 3);
+  await text("Gamma idea").first().waitFor();
+
+  // Diagram: connect two tasks by dragging the handle, then open a task from its node.
+  await left.locator('button[data-drop="diagram"]').click();
+  const alpha = left.locator("[data-node]", { hasText: "Alpha" });
+  const beta = left.locator("[data-node]", { hasText: "Beta" });
+  await alpha.waitFor();
+  const h = await alpha.locator(".nodehandle").boundingBox();
+  const t = await beta.boundingBox();
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await left.getByRole("button", { name: "Remove link: Alpha blocks Beta" }).waitFor();
+  await left.locator("[data-node]", { hasText: "Beta" }).locator(".nodetitle").click();
+  await l('[data-task]:has(.tasktitle:text("Beta")) .details').waitFor();
+
+  // Doc: [[ links a live task.
+  await left.locator('button[data-drop="doc"]').click();
+  const notes = l('[aria-label="Project notes"]');
+  await notes.click();
+  await notes.pressSequentially("See [[Alp");
+  await l(".taskpicker").waitFor();
+  await page.keyboard.press("Enter");
+  assert.match(await notes.inputValue(), /\[\[Alpha\]\]/);
+  await l(".taskref .refname", { hasText: "Alpha" }).first().waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+
+  // Themes switch the root attribute; the rail icons stay readable on Paper.
+  await title("Personal theme").click();
+  const dialog = page.getByRole("dialog", { name: "Personal theme" });
+  await dialog.getByRole("button", { name: "Liquid" }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
+  await dialog.getByRole("button", { name: "Paper" }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "paper");
+  await page.keyboard.press("Escape");
+  const contrast = await page.evaluate(() => {
+    const ch = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const lum = (s) => { const m = s.match(/[\d.]+/g).map(Number).slice(0, 3).map((n) => (s.startsWith("color(") ? n * 255 : n)); return 0.2126 * ch(m[0]) + 0.7152 * ch(m[1]) + 0.0722 * ch(m[2]); };
+    const icon = document.querySelector(".rail nav button .lucide");
+    const color = getComputedStyle(document.querySelector(".rail")).backgroundColor;
+    const a = lum(getComputedStyle(icon).color), c = lum(color);
+    return (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05);
+  });
+  assert.ok(contrast >= 3, "rail icon contrast " + contrast);
+
+  // Project backdrop applies to the canvas only.
+  await title("Project settings").click();
+  await page.getByRole("tab", { name: "Look" }).click();
+  await page.getByRole("button", { name: "Dots", exact: true }).click();
+  assert.equal(await l(".stage").getAttribute("data-backdrop"), "dots");
+  await page.getByRole("button", { name: "None", exact: true }).click();
+  assert.equal(await l(".stage").getAttribute("data-backdrop"), null);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("features passed");
+}
+
 try {
-  await Promise.all([run(1280), run(390), legacy()]);
+  await Promise.all([run(1280), run(390), legacy(), features()]);
 } finally {
   await b.close();
 }

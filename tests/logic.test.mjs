@@ -269,3 +269,13 @@ test("steps reorder and new task fields normalize", () => {
   assert.equal(p.tasks[0].links.length, 1);
   assert.equal(p.tasks[0].links[0].url, "https://a.b");
 });
+
+test("member normalization keeps a profile image", () => {
+  const p = normalize({
+    name: "x",
+    tasks: [],
+    members: [{ id: "a", name: "Ana", image: "https://example.com/a.jpg" }, { id: "b", name: "Bo", image: "javascript:1" }],
+  });
+  assert.equal(p.members[0].image, "https://example.com/a.jpg");
+  assert.equal("image" in p.members[1], false);
+});

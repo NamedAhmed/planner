@@ -290,6 +290,7 @@ export function normalize(raw) {
         id,
         email,
         name,
+        ...(str(o.image) && /^https:\/\//i.test(o.image.trim()) && { image: o.image.trim() }),
         ...(Number.isFinite(o.updatedAt) && { updatedAt: o.updatedAt }),
         color: hex(o.color) ? o.color : MEMBER_COLORS[i % MEMBER_COLORS.length],
       };
