@@ -14,7 +14,7 @@ function Picture({ project, item }) {
   return src ? (
     <image href={src} width={item.width} height={item.height} preserveAspectRatio={item.legacy ? "xMidYMid meet" : "none"} />
   ) : (
-    <text y="26" fill="#aaa" fontSize="22">{item.name} (local file)</text>
+    <text y="26" fill="var(--muted)" fontSize="22">{item.name} (local file)</text>
   );
 }
 
@@ -29,9 +29,9 @@ function Shape({ item: a, project, task }) {
   return (
     <>
       <title>{title}</title>
-      <rect width={a.width} height={a.height} fill="#242424" rx="12" />
-      {a.kind === "task" && <circle cx="26" cy="34" r="9" stroke="#999" strokeWidth="2" fill={task?.status === 2 ? "#aaa" : "none"} />}
-      <text x={a.kind === "task" ? 48 : 18} y="41" fontSize="20" fill="#eee"
+      <rect width={a.width} height={a.height} fill="var(--raised)" rx="12" />
+      {a.kind === "task" && <circle cx="26" cy="34" r="9" stroke="var(--faint)" strokeWidth="2" fill={task?.status === 2 ? "var(--done)" : task?.status === 1 ? "var(--doing)" : "none"} />}
+      <text x={a.kind === "task" ? 48 : 18} y="41" fontSize="20" fill="var(--text)"
         {...(title.length > 19 ? { textLength: 210, lengthAdjust: "spacingAndGlyphs" } : {})}>
         {title.length > 25 ? title.slice(0, 24) + "…" : title}
       </text>

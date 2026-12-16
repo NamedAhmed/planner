@@ -125,14 +125,14 @@
   width: 28px;
   height: 3px;
   border-radius: 3px;
-  background: #ffffff24;
+  background: var(--track);
 }
 .meter i::after {
   content: "";
   position: absolute;
   inset: 0;
   width: var(--w, 0);
-  background: color-mix(in srgb, var(--accent), white 30%);
+  background: var(--done);
 }
 .meter b {
   font-weight: 500;
@@ -143,9 +143,9 @@
   height: 13px;
   color: var(--faint);
 }
-[data-level="1"].prioflag { color: #ffffffa0; }
-[data-level="2"].prioflag { color: #f0c05a; }
-[data-level="3"].prioflag { color: #ff7a6b; }
+[data-level="1"].prioflag { color: var(--faint); }
+[data-level="2"].prioflag { color: var(--warning); }
+[data-level="3"].prioflag { color: var(--danger); }
 
 /* Task detail */
 .plan .details {
@@ -231,7 +231,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--accent), white 35%);
+  color: color-mix(in srgb, var(--accent), var(--text) 35%);
   text-decoration: none;
 }
 .linkrow a:hover {
@@ -284,7 +284,7 @@
 }
 .assign select option,
 .taskstatus option {
-  color: #111;
+  color: var(--text);
 }
 .prio {
   display: flex;
@@ -298,6 +298,6 @@
   width: 15px;
   height: 15px;
 }
-.prio[data-level="1"] { color: #ffffffb0; }
-.prio[data-level="2"] { color: #f0c05a; }
-.prio[data-level="3"] { color: #ff7a6b; }
+.prio[data-level="1"] { color: var(--muted); }
+.prio[data-level="2"] { color: var(--warning); }
+.prio[data-level="3"] { color: var(--danger); }

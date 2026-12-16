@@ -1,0 +1,152 @@
+/* The same palette paints the document and its miniature in the theme picker. */
+:root, [data-theme="black"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #0d0d0d;
+  --raised: #191919;
+  --text: #ffffff;
+  --accent: #5eb8ff;
+  --done: #61d89b;
+  --doing: #5eb8ff;
+  --warning: #f0c05a;
+  --danger: #ff9083;
+  --on-accent: #101925;
+  --scrim: #0009;
+}
+[data-theme="liquid"] {
+  --bg: #0b0e13;
+  --panel: #20252d;
+  --raised: #2a303a;
+  --text: #f6faff;
+  --accent: #8dcaff;
+  --done: #6ee6ae;
+  --doing: #75bfff;
+}
+[data-theme="graphite"] {
+  --bg: #202123;
+  --panel: #2c2d30;
+  --raised: #393a3e;
+  --text: #f5f5f6;
+  --accent: #a9c9fa;
+  --done: #76e1a1;
+  --doing: #87c3ff;
+}
+[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #f1efe9;
+  --panel: #fffefa;
+  --raised: #e9e7df;
+  --text: #25241f;
+  --accent: #165e99;
+  --done: #107548;
+  --doing: #1468bd;
+  --warning: #875500;
+  --danger: #b13029;
+  --on-accent: #fffefa;
+  --scrim: #211f192e;
+}
+[data-theme="midnight"] {
+  --bg: #091222;
+  --panel: #101e34;
+  --raised: #1b2c47;
+  --text: #ebf2ff;
+  --accent: #91baff;
+  --done: #61d9ad;
+  --doing: #72b1ff;
+}
+
+:root, [data-theme] {
+  --line: color-mix(in srgb, var(--text) 11%, transparent);
+  --muted: color-mix(in srgb, var(--text) 77%, transparent);
+  --faint: color-mix(in srgb, var(--text) 60%, transparent);
+  --subtle: color-mix(in srgb, var(--text) 4%, transparent);
+  --surface: color-mix(in srgb, var(--text) 6%, transparent);
+  --hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --track: color-mix(in srgb, var(--text) 14%, transparent);
+  --thumb: color-mix(in srgb, var(--text) 21%, transparent);
+  --edge: color-mix(in srgb, var(--text) 42%, transparent);
+  --shadow: #0005;
+  --ink: #101925;
+  --swatch-mark: #f8fafc;
+}
+:root[data-theme="paper"] {
+  --faint: #68665f;
+  --shadow: #211f1924;
+}
+.studio, .projectfields {
+  --accent: var(--tint);
+}
+:root[data-theme="paper"] :is(.studio, .projectfields) {
+  --accent: color-mix(in srgb, var(--tint) 53%, var(--ink));
+}
+
+/* The default canvas follows the viewer. Project art stays behind the stage. */
+.studio {
+  isolation: isolate;
+  background: var(--canvas);
+}
+.stage {
+  position: relative;
+  --plan-fill: color-mix(in srgb, var(--panel) 88%, var(--canvas));
+  --slot-fill: color-mix(in srgb, var(--bg) 88%, var(--canvas));
+}
+.stage > .plan { background: var(--plan-fill); }
+.stage .dock > .panel.slot { background: var(--slot-fill); }
+.stage[data-backdrop] > .plan { background: color-mix(in srgb, var(--plan-fill) 66%, transparent); }
+.stage[data-backdrop] .dock > .panel.slot { background: color-mix(in srgb, var(--slot-fill) 66%, transparent); }
+[data-backdrop]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+}
+.stage[data-backdrop]::before {
+  z-index: -1;
+  border-radius: 16px;
+}
+[data-backdrop="dots"]::before, [data-backdrop="grid"]::before {
+  background: var(--text);
+  mask-image: var(--pattern);
+  mask-size: var(--tile) var(--tile);
+}
+[data-backdrop="dots"]::before {
+  --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='1.2'/%3E%3C/svg%3E");
+  --tile: 20px;
+  opacity: .32;
+}
+[data-backdrop="grid"]::before {
+  --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M0 0h24v1H1v23H0z'/%3E%3C/svg%3E");
+  --tile: 24px;
+  opacity: .15;
+}
+[data-backdrop="image"]::before {
+  background: var(--picture) center / cover;
+  opacity: .45;
+}
+
+/* Keep filters off the ancestors of fixed drag previews and full-screen boards. */
+:root[data-theme="liquid"] {
+  --frost: blur(22px) saturate(1.28);
+  --rim: inset 0 1px 0 var(--thumb), inset 1px 0 0 var(--surface);
+}
+:root[data-theme="liquid"] :is(.rail, .sheet, .phonebar, .sharemenu, .iconmenu) {
+  background: color-mix(in srgb, var(--panel) 79%, transparent);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  box-shadow: var(--rim), 0 12px 32px var(--shadow);
+}
+:root[data-theme="liquid"] .stage[data-backdrop="image"]::before {
+  filter: blur(8px) saturate(1.3);
+}
+:root[data-theme="liquid"] .stage :is(.plan, .dock > .panel.slot) {
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 69%, transparent);
+  box-shadow: var(--rim), inset 0 -1px 0 var(--line);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="liquid"] :is(.rail, .sheet, .phonebar, .sharemenu, .iconmenu) {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
+}

@@ -167,10 +167,14 @@ export function People({ p, patch, pending, changePending, compact = false }) {
   );
 }
 
+export function BackgroundSwatches({ p, patch }) {
+  return <Swatches label="Background" list={backgrounds} value={p.bg} onChange={bg => patch({ bg })} />;
+}
+
 export function ProjectFields({ p, patch, pending, changePending }) {
   const [name, type] = useState(p.name);
   return (
-    <div className="projectfields" style={{ "--accent": p.tint || colors[0] }}>
+    <div className="projectfields" style={{ "--tint": p.tint || colors[0] }}>
       <div className="identityrow">
         <IconPicker value={p.icon} onChange={icon => patch({ icon })} />
         <input data-focus className="field" name="name" aria-label="Project name"
@@ -183,7 +187,7 @@ export function ProjectFields({ p, patch, pending, changePending }) {
       </div>
       <div>
         <Swatches label="Accent" list={colors} value={p.tint} onChange={tint => patch({ tint })} />
-        <Swatches label="Background" list={backgrounds} value={p.bg} onChange={bg => patch({ bg })} />
+        {!p.id && <BackgroundSwatches p={p} patch={patch} />}
       </div>
       <div>
         <h3>Panels</h3>

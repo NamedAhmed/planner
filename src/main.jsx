@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./app.css";
@@ -9,7 +9,7 @@ import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/r
 import { LogOut } from "lucide-react";
 import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
-import { Home, WelcomeDraft } from "./Shell";
+import { Home, ThemeContext, themes, WelcomeDraft } from "./Shell";
 import { stampChanges } from "./sync/merge";
 import { useProjectSync } from "./sync/useProjectSync";
 import { fetchProject, getGuest, guestMember, parseJoinId, setGuestName } from "./sync/join";
@@ -23,6 +23,36 @@ const readShared = (sharedKey) => {
 };
 const clearJoinUrl = () => history.replaceState(null, "", location.pathname);
 import Studio from "./Studio";
+
+function ThemedApp(props) {
+  const key = "planner-theme" + (props.user ? ":" + props.user.id : "");
+  const [choice, choose] = useState(() => {
+    const stored = localStorage.getItem(key);
+    return Object.hasOwn(themes, stored) ? stored : "black";
+  });
+  useLayoutEffect(() => {
+    const system = matchMedia("(prefers-color-scheme: light)");
+    function apply() {
+      const root = document.documentElement;
+      root.dataset.theme = choice === "system" ? (system.matches ? "paper" : "black") : choice;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content",
+        getComputedStyle(root).getPropertyValue("--bg").trim());
+    }
+    apply();
+    if (choice !== "system") return;
+    system.addEventListener("change", apply);
+    return () => system.removeEventListener("change", apply);
+  }, [choice]);
+  function select(value) {
+    choose(value);
+    localStorage.setItem(key, value);
+  }
+  return (
+    <ThemeContext.Provider value={{ choice, select }}>
+      <App {...props} />
+    </ThemeContext.Provider>
+  );
+}
 
 function App({ user, account, directory }) {
   const suffix = user ? ":" + user.id : "";
@@ -214,10 +244,7 @@ function App({ user, account, directory }) {
     ? { name: user?.name || getGuest().name, accept, decline } : null;
   const props = {
     p, projects, patch, say, select, add, sync, share, update, open, directory: directory || [], account,
-    goHome: () => {
-      document.body.style.background = "#000";
-      showHome(true);
-    },
+    goHome: () => showHome(true),
     join: joinDialog,
     create(opts) {
       const project = typeof opts === "string" ? newProject(opts) : newProject(opts.name, opts);
@@ -265,13 +292,14 @@ function Connected() {
       if (result.status !== "redirect") fail(true);
     }}>{failed || flowError ? "Retry Google sign-in" : "Sign in with Google"}</button>
   );
-  return <App key={user?.id || "local"} {...{ user, directory, account }} />;
+  return <ThemedApp key={user?.id || "local"} {...{ user, directory, account }} />;
 }
 
+document.body.style.removeProperty("background");
 createRoot(document.getElementById("root")).render(
   convex ? (
     <ConvexAuthProvider client={convex} api={api.auth}>
       <Connected />
     </ConvexAuthProvider>
-  ) : <App />,
+  ) : <ThemedApp />,
 );

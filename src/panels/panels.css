@@ -3,21 +3,21 @@
 .pagebar .spacer { flex: 1; }
 .pagebar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pagebar button { padding: 4px 9px; border-radius: 8px; font-size: 13px; color: var(--faint); background: none; white-space: nowrap; }
-.pagebar button:hover, .pagebar button.on { color: #fff; background: #ffffff12; }
+.pagebar button:hover, .pagebar button.on { color: var(--text); background: var(--hover); }
 .pagebar .lucide { width: 15px; height: 15px; }
-.pagebar input { width: 110px; font-size: 13px; padding: 4px 8px; border-radius: 8px; background: #ffffff12; }
+.pagebar input { width: 110px; font-size: 13px; padding: 4px 8px; border-radius: 8px; background: var(--hover); }
 .pagebar small { color: var(--faint); white-space: nowrap; }
 
 .doc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.notemirror .h1, .notemirror .h2, .notemirror .h3 { font-weight: 650; color: #fff; }
-.notemirror .h3 { color: #ffffffd0; }
+.notemirror .h1, .notemirror .h2, .notemirror .h3 { font-weight: 650; color: var(--text); }
+.notemirror .h3 { color: var(--muted); }
 
-.files, .resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: #fff3 transparent; }
+.files, .resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
 .dropzone { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--faint); background: none; border-radius: 12px; }
-.dropzone:hover { color: #fff; background: #ffffff08; }
+.dropzone:hover { color: var(--text); background: var(--subtle); }
 .filelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
-.filelist button { display: grid; justify-items: start; gap: 4px; padding: 8px; border-radius: 10px; background: #ffffff0c; text-align: left; min-width: 0; }
-.filelist button:hover { background: #ffffff14; }
+.filelist button { display: grid; justify-items: start; gap: 4px; padding: 8px; border-radius: 10px; background: var(--subtle); text-align: left; min-width: 0; }
+.filelist button:hover { background: var(--hover); }
 .filelist img, .filelist .lucide { width: 100%; height: 64px; object-fit: cover; border-radius: 6px; }
 .filelist .lucide { padding: 18px; color: var(--faint); }
 .filelist span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
@@ -30,24 +30,24 @@
 .rows { display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .row > a, .row > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
-.row > a:hover { background: #ffffff0c; }
+.row > a:hover { background: var(--subtle); }
 .row > a span { flex: 1; min-width: 0; display: grid; overflow: hidden; text-overflow: ellipsis; }
 .row small { color: var(--faint); }
 .row .lucide { width: 15px; height: 15px; flex: none; }
 .row > button { padding: 5px; border-radius: 8px; color: var(--faint); background: none; }
-.row > button:hover:not(:disabled) { color: #fff; background: #ffffff12; }
-.row select { max-width: 120px; font-size: 12px; color: var(--faint); background: #ffffff0c; border-radius: 8px; padding: 4px 6px; }
+.row > button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.row select { max-width: 120px; font-size: 12px; color: var(--faint); background: var(--subtle); border-radius: 8px; padding: 4px 6px; }
 
 .inlineform { display: flex; gap: 6px; margin-bottom: 8px; }
 .inlineform.stack { flex-direction: column; max-width: 280px; }
-.inlineform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: #ffffff12; font-size: 14px; }
-.inlineform button { padding: 7px 12px; border-radius: 10px; background: #ffffff18; }
+.inlineform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: var(--hover); font-size: 14px; }
+.inlineform button { padding: 7px 12px; border-radius: 10px; background: var(--hover); }
 
-.panel.slot { background: #000; border: 0; border-radius: 0; padding: 6px 10px 10px; container-type: inline-size; }
+.panel.slot { background: var(--bg); border: 0; border-radius: 0; padding: 6px 10px 10px; container-type: inline-size; }
 .slothead { flex: none; position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 0 7px; }
 .slothead button { flex: 0 0 auto; gap: 5px; padding: 7px 8px; font-size: 12px; color: var(--faint); border-radius: 6px; }
-.slothead button:hover, .slothead .switcher { color: #eee; background: #191919; }
-.slotmenu button:focus-visible { color: var(--accent); background: #191919; outline: none; }
+.slothead button:hover, .slothead .switcher { color: var(--text); background: var(--raised); }
+.slotmenu button:focus-visible { color: var(--accent); background: var(--raised); outline: none; }
 .slothead .lucide, .slot .drawtools .lucide { width: 15px; height: 15px; }
 @container (max-width: 460px) {
   .slothead { gap: 1px; justify-content: space-between; }
@@ -56,8 +56,8 @@
 }
 .slot button:focus-visible { outline-offset: -2px; }
 .panelbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.slothead button.receiving, .panelbody.receiving { background: color-mix(in srgb, var(--accent) 16%, #000); color: var(--accent); }
-.slot .drawingview { background: #090909; border-radius: 8px; overflow: hidden; }
+.slothead button.receiving, .panelbody.receiving { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--accent); }
+.slot .drawingview { background: var(--panel); border-radius: 8px; overflow: hidden; }
 .panelbody.receiving .drawingview { background: transparent; }
 .slot .drawingview:has(image, [points]) > span, .thumb:has(image) > span { display: none; }
 .slot .drawingview .selecting [data-item] { cursor: grab; }
@@ -69,7 +69,7 @@
 .boardpages .on, .boardpages button[title] { max-width: 150px; overflow: hidden; text-overflow: ellipsis; display: block; flex-shrink: 0; }
 .boardpages button .lucide { display: block; }
 .attachments { display: flex; flex: none; gap: 6px; max-width: 100%; overflow-x: auto; scrollbar-width: thin; margin: 0 0 8px; }
-.attachments > div { position: relative; flex: none; display: flex; align-items: center; background: #151515; border-radius: 8px; }
+.attachments > div { position: relative; flex: none; display: flex; align-items: center; background: var(--raised); border-radius: 8px; }
 .attachments span, .assetnode span { white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .attachments img { max-width: 170px; height: 76px; object-fit: contain; border-radius: 4px; }
 .attachments button:last-child { padding: 5px; }
@@ -79,23 +79,23 @@
 
 .diagram { position: relative; display: flex; flex: 1; min-height: 0; }
 .diagram .muted { position: absolute; inset: 40% 0 auto; text-align: center; }
-.diagram .autolayout { position: absolute; z-index: 2; top: 0; right: 0; background: #161616; border-radius: 6px; }
-.graphscroll { overflow: auto; flex: 1; min-width: 0; scrollbar-width: thin; scrollbar-color: #fff3 transparent; }
+.diagram .autolayout { position: absolute; z-index: 2; top: 0; right: 0; background: var(--raised); border-radius: 6px; }
+.graphscroll { overflow: auto; flex: 1; min-width: 0; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
 .diagram .canvas { position: relative; margin: 12px 38px 12px 8px; }
 .diagram .canvas > svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.diagram .edge { fill: none; color: #777; cursor: pointer; pointer-events: stroke; }
+.diagram .edge { fill: none; color: var(--edge); cursor: pointer; pointer-events: stroke; }
 .diagram .edge:hover, .diagram .edge:focus-visible { color: var(--accent); }
-.diagram .node { position: absolute; width: 156px; height: 36px; border-radius: 8px; background: #161616; touch-action: none; cursor: grab; }
-.diagram .nodetitle, .diagram .assetnode { width: 100%; height: 100%; display: block; padding: 0 12px; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; color: #eee; }
+.diagram .node { position: absolute; width: 156px; height: 36px; border-radius: 8px; background: var(--raised); touch-action: none; cursor: grab; }
+.diagram .nodetitle, .diagram .assetnode { width: 100%; height: 100%; display: block; padding: 0 12px; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; color: var(--text); }
 .diagram .assetnode { width: 85%; }
 .diagram .node:has(.assetnode img) { height: 48px; }
 .diagram .assetnode img { height: 100%; width: 100%; object-fit: contain; }
 .diagram .nodehandle { position: absolute; right: -12px; top: 6px; padding: 0; width: 24px; height: 24px; cursor: crosshair; touch-action: none; }
-.diagram .nodehandle:not(:empty) { cursor: pointer; background: #222; }
-.diagram .nodehandle:empty::before { content: ""; width: 9px; height: 9px; background: #777; border-radius: 50%; }
+.diagram .nodehandle:not(:empty) { cursor: pointer; background: var(--raised); }
+.diagram .nodehandle:empty::before { content: ""; width: 9px; height: 9px; background: var(--edge); border-radius: 50%; }
 .diagram .nodehandle:hover::before, .diagram .on .nodehandle::before { background: var(--accent); }
 .diagram .node.done .nodetitle { color: var(--faint); text-decoration: line-through; }
-.diagram .node.on { background: color-mix(in srgb, var(--accent) 24%, #111); }
+.diagram .node.on { background: color-mix(in srgb, var(--accent) 24%, var(--ink)); }
 @media (hover: hover) {
   .slot:not(:hover):not(:focus-within) :is(.quiet,.drawtools),
   .node:not(:hover):not(:focus-within) .quiet,
@@ -107,7 +107,7 @@
   .slot .drawtools button { padding: 10px; }
   .slot .drawtools { flex-wrap: wrap; }
   .slot .drawtools .spacer { display: none; }
-  .slot .boardfull .panel { background: #000; padding: 8px; }
+  .slot .boardfull .panel { background: var(--bg); padding: 8px; }
   .slot .boardpages button { padding: 9px; }
   .slot .slothead button { padding-block: 10px; }
 }
