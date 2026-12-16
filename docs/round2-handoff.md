@@ -6,6 +6,8 @@
 
 **Checks:** `npm run build`, `npm test` (30), `tests/studio.mjs` and `tests/collab.mjs` all pass against `npx vite --port 3027`. Port 3017 belongs to T3 Code, so `npm run dev` fails there.
 
+**Round 3 (merged on round2):** calmer create sheet and settings, email people, Google sign-in code (Convex Auth; dev env has placeholder AUTH_GOOGLE_ID/SECRET), home screen, rail that expands on hover, Share popover, panel tabs, whiteboard pages, drag between panels, diagram connections, Parts/Status toggle. All tests pass.
+
 **To deploy (only when Ahmed says "deploy"):**
 1. Run `npx convex deploy` to create the prod deployment.
 2. Set Vercel env `VITE_CONVEX_URL` (prod) and `CONVEX_DEPLOY_KEY`, and set the build to `npx convex deploy --cmd "npm run build"`.
