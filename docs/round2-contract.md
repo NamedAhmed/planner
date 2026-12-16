@@ -32,3 +32,12 @@ Ahmed's verdict: "first time it feels usable", but cluttered and unclear. Every 
 - Task `status`: 0 todo, 1 in progress, 2 done. Progress math unchanged (steps fractions; in progress counts as 0 unless steps).
 - Members: `{ id, email, name, color }`, identified by email. Google sign-in (Convex Auth) will map email to account.
 - Cross-panel drag bus (no shared module needed): a source dispatches `window` CustomEvents `planner:dragmove` and `planner:drop` with `detail: { payload, x, y }`, and `planner:dragend`. Payload `{ kind: "task"|"image"|"file"|"text"|"link", id?, title?, src?, name?, url? }`. Targets are elements with `data-drop="<panelId>"`; each panel listens and hit-tests its own rect. Panel switcher tabs also carry `data-drop` so dropping on a hidden panel's tab delivers to it. Native drags (OS files, images) use HTML5 DnD with mime `application/x-planner+json` carrying the same payload.
+
+# Round 4 additions
+
+Ahmed: "we're cooking". Now polish to world-class, still decluttered.
+- Status colours everywhere (bars, ring, circles, diagram, whiteboard task cards): done = green `var(--done)`, in progress = blue `var(--doing)`, not started = empty track. Theme worker defines both vars in every theme.
+- Task circle: click cycles empty → half (in progress) → full (done) → empty. No separate status menus.
+- Members may carry `image` (Google profile photo URL). Avatar component: `src/Avatar.jsx` `<Avatar member size />` (photo, else initial on member colour); `<Avatars members max />` stacks. Plan worker owns it; others import it.
+- Themes: personal UI theme on `document.documentElement.dataset.theme`, stored per user; project theme = `p.bg` plus optional `p.backdrop` (subtle pattern/image) applied to the project canvas only. All CSS must use theme vars, no hardcoded colours.
+- Live task references: anywhere a task appears outside the plan (doc, whiteboard, diagram), render it from `p.tasks` by id so title/status/assignee stay in sync; clicking it opens the task in the plan (dispatch `window` CustomEvent `planner:opentask` {id}).
