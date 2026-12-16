@@ -40,7 +40,19 @@ export function reorderSteps(steps, id, before) {
 
 export const PRIORITIES = ["none", "low", "med", "high"];
 
-export const toggleTask = (t) => ({ ...t, status: t.status === 2 ? 0 : 2 });
+export const STATUSES = ["To do", "In progress", "Done"];
+const statusOf = (t) => (t.status === 1 || t.status === 2 ? t.status : 0);
+
+export function tasksByStatus(tasks) {
+  const groups = STATUSES.map(() => []);
+  for (const t of tasks) groups[statusOf(t)].push(t);
+  return groups;
+}
+
+export const toggleTask = (t, target = 2) => ({
+  ...t,
+  status: t.status === target ? 0 : target,
+});
 
 export const PANEL_IDS = ["sketch", "doc", "files", "links", "team", "diagram", "repo"];
 export const DEFAULT_PANELS = ["sketch", "doc"];
@@ -121,21 +133,26 @@ export function moveSection(p, name, newName) {
   return { sections: [...new Set(sections)], tasks };
 }
 
-/** Visible order per section, for spotting a drop that changes nothing. */
-const layout = (tasks) => {
-  const by = {};
-  for (const t of tasks) (by[sectionOf(t)] ||= []).push(t.id);
-  return JSON.stringify(Object.entries(by).sort(([a], [b]) => (a < b ? -1 : 1)));
-};
-
-/** Move a task into `section`, before task `before` (or last). Null if unchanged. */
-export function reorderTask(p, id, section, before) {
+/** A numeric destination is a status. Section names are always strings. */
+export function reorderTask(p, id, destination, before) {
   const task = p.tasks.find((t) => t.id === id);
   if (!task || before === id) return null;
+  const byStatus = typeof destination === "number";
+  const group = byStatus ? statusOf : sectionOf;
+  const moved = byStatus
+    ? { ...task, status: destination }
+    : { ...task, tag: destination };
   const tasks = p.tasks.filter((t) => t.id !== id);
   const index = tasks.findIndex((t) => t.id === before);
-  tasks.splice(index < 0 ? tasks.length : index, 0, { ...task, tag: section });
-  if (layout(tasks) === layout(p.tasks)) return null;
+  tasks.splice(index < 0 ? tasks.length : index, 0, moved);
+  // Keep the other view's order when changing only the group is enough.
+  const nextInGroup = (list, row) =>
+    list.slice(list.indexOf(row) + 1).find((t) => group(t) === destination);
+  if (nextInGroup(p.tasks, task) === nextInGroup(tasks, moved)) {
+    if (group(task) === destination) return null;
+    if (byStatus) return { tasks: p.tasks.map((t) => t === task ? moved : t) };
+  }
+  if (byStatus) return { tasks };
   return { tasks, sections: sectionsOf(p) };
 }
 
@@ -180,7 +197,7 @@ export function normalize(raw) {
         ...rest,
         id,
         tag: str(t.tag) ? t.tag : "",
-        status: t.status === 2 ? 2 : 0,
+        status: statusOf(t),
         description: str(t.description) ? t.description : "",
         assignee: str(t.assignee) ? t.assignee : "",
         priority: Number.isInteger(t.priority) && t.priority > 0 && t.priority < 4 ? t.priority : 0,

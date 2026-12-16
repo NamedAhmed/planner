@@ -11,6 +11,7 @@ import {
   reorderSteps,
   moveSection,
   toggleTask,
+  tasksByStatus,
   reorderTask,
   reorderSection,
   convertLine,
@@ -141,6 +142,36 @@ test("new projects start blank", () => {
   assert.deepEqual(load('{"a":1}'), []);
 });
 
+test("click completes or reopens, hold toggles in progress without changing steps", () => {
+  const todo = { status: 0, steps: [{ done: true }, { done: false }] };
+  const active = toggleTask(todo, 1);
+  assert.equal(active.status, 1);
+  assert.equal(taskFraction(active), 0.5);
+  assert.equal(taskFraction({ status: 1 }), 0);
+  assert.deepEqual(toggleTask(active, 1), todo);
+  const done = toggleTask(active);
+  assert.equal(done.status, 2);
+  assert.deepEqual(toggleTask(done), todo);
+  assert.deepEqual(toggleTask(done, 1), active);
+});
+
+test("status groups preserve row order, empty columns and part membership on drop", () => {
+  const a = { id: "a", tag: "Art", status: 0 };
+  const b = { id: "b", tag: "QA", status: 1 };
+  const c = { id: "c", tag: "QA", status: 0 };
+  const p = { tasks: [a, b, c] };
+  assert.deepEqual(tasksByStatus(p.tasks), [[a, c], [b], []]);
+  const moved = reorderTask(p, "a", 1, "b");
+  assert.deepEqual(tasksByStatus(moved.tasks), [[c], [{ ...a, status: 1 }, b], []]);
+  assert.equal(reorderTask(moved, "a", 1, "b"), null);
+  const done = reorderTask(moved, "a", 2, null);
+  assert.deepEqual(tasksByStatus(done.tasks), [[c], [b], [{ ...a, status: 2 }]]);
+  assert.deepEqual(done.tasks.map((t) => t.id), ["a", "b", "c"]);
+  assert.equal(a.status, 0);
+  const invalid = normalize({ tasks: [{ title: "Broken", status: 9 }] });
+  assert.equal(invalid.tasks[0].status, 0);
+});
+
 test("data from the old multi-layout app loads without losing work", () => {
   const [p, broken] = load(
     JSON.stringify([
@@ -167,7 +198,7 @@ test("data from the old multi-layout app loads without losing work", () => {
   );
   assert.equal(p.note, "Brief text\n\n## Ideas\n- jump");
   assert.equal(p.tasks.length, 2);
-  assert.equal(p.tasks[0].status, 0);
+  assert.equal(p.tasks[0].status, 1);
   assert.notEqual(p.tasks[1].id, "a");
   assert.equal(p.tasks[1].steps[0].done, false);
   assert.ok(p.tasks[1].steps[0].id);

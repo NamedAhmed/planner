@@ -1,5 +1,78 @@
 /* Task and section layout for the plan. Loaded after app.css, so these win. */
 
+.planview {
+  display: flex;
+  align-self: flex-start;
+  gap: 2px;
+  margin-top: 6px;
+}
+.planview button {
+  border-radius: 7px;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.plan .sections.bystatus {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: stretch;
+}
+@media (max-width: 800px) {
+  .plan .sections.bystatus {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+}
+.tasktext {
+  flex: 1;
+  min-width: 0;
+}
+.tasktext .tasktitle {
+  width: 100%;
+}
+.tasktext:has(.partlabel) .tasktitle {
+  padding-bottom: 1px;
+}
+.partlabel {
+  display: block;
+  padding: 0 3px 7px;
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.tick.active {
+  border-color: var(--accent);
+  overflow: hidden;
+  justify-content: flex-start;
+}
+.tick.active::before {
+  content: "";
+  width: 50%;
+  height: 100%;
+  background: var(--accent);
+}
+.taskline .tick {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.task:focus-within .chev,
+.step:focus-within .grip {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .section header:not(:hover, :focus-within) .ghost,
+  .task:not(:hover, :focus-within) .chev[aria-expanded="false"] {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  .task .chev,
+  .step .grip,
+  .step .ghost,
+  .linkrow .ghost {
+    opacity: 1;
+  }
+}
+
 .plan .sections {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 20px;
@@ -184,7 +257,7 @@
 }
 
 .plan .detailfoot {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .assign {
@@ -198,7 +271,8 @@
   width: 15px;
   height: 15px;
 }
-.assign select {
+.assign select,
+.taskstatus {
   min-width: 0;
   max-width: 130px;
   font-size: 13px;
@@ -208,7 +282,8 @@
   padding: 3px 0;
   cursor: pointer;
 }
-.assign select option {
+.assign select option,
+.taskstatus option {
   color: #111;
 }
 .prio {
