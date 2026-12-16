@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Download, File, ImagePlus, Plus, Trash2, UploadCloud } from "lucide-react";
-import { localFiles, reference } from "../localFiles.js";
+import { localFiles } from "../localFiles.js";
+import { imageType, prepareDrop, receive, startDrag } from "./drop.js";
 import { download } from "../transfer.js";
 
-const imageType = /^image\/(jpeg|png|webp|gif|avif)$/;
 const readable = (f) =>
   f.type.startsWith("text/") || /\.(js|json|md|csv|txt|tsx|jsx|py|css)$/i.test(f.name);
 
@@ -47,12 +47,16 @@ function Thumb({ file }) {
 const size = (n) =>
   n < 1024 ? n + " B" : n < 1048576 ? Math.ceil(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
 
-export default function FilesPanel({ p, say }) {
+export default function FilesPanel({ p, patch, say }) {
   const input = useRef();
+  const latest = useRef();
+  useLayoutEffect(() => {
+    latest.current = p;
+    return () => { latest.current = null; };
+  });
   const [rows, set] = useState([]);
   const [selected, select] = useState("");
   const [confirm, ask] = useState(false);
-  const [over, hover] = useState(false);
   const current = rows.find((a) => a.id === selected);
 
   async function run(action, payload) {
@@ -66,23 +70,14 @@ export default function FilesPanel({ p, say }) {
   }
   useEffect(() => {
     run("list");
+    const refresh = (e) => e.detail === p.id && run("list");
+    window.addEventListener("planner:files", refresh);
+    return () => window.removeEventListener("planner:files", refresh);
   }, [p.id]);
 
   const add = (files) => files.length && run("add", [...files]);
   return (
-    <div
-      className={"files" + (over ? " over" : "")}
-      onDragOver={(e) => {
-        e.preventDefault();
-        hover(true);
-      }}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && hover(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        hover(false);
-        add(e.dataTransfer.files);
-      }}
-    >
+    <div className="files">
       <input
         hidden
         type="file"
@@ -105,9 +100,14 @@ export default function FilesPanel({ p, say }) {
               <button
                 title="Use on whiteboard"
                 onClick={async () => {
-                  await reference(p.id, current.file);
-                  window.dispatchEvent(new CustomEvent("planner-reference", { detail: p.id }));
-                  say("Whiteboard image updated");
+                  try {
+                    const assets = await prepareDrop(p.id, "sketch", [{ kind: "file", file: current.file }]);
+                    if (!latest.current) return;
+                    patch(receive(latest.current, "sketch", assets));
+                    say("Added to whiteboard");
+                  } catch {
+                    say("Couldn’t add this image");
+                  }
                 }}
               >
                 <ImagePlus />
@@ -138,7 +138,8 @@ export default function FilesPanel({ p, say }) {
           </div>
           <div className="filelist">
             {rows.map(({ id, file }) => (
-              <button key={id} onClick={() => select(id)}>
+              <button key={id} draggable onDragStart={(e) => startDrag(e, { kind: "file", id, name: file.name })}
+                onClick={() => select(id)}>
                 <Thumb file={file} />
                 <span>{file.name}</span>
                 <small>{size(file.size)}</small>

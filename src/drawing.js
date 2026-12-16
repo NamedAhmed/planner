@@ -19,6 +19,7 @@ function dataURI(blob) {
 }
 export async function exportSketch(el, name) {
   const copy = el.cloneNode(true);
+  copy.querySelectorAll("[data-editor]").forEach((node) => node.remove());
   const bounds = el.getBBox();
   const left = Math.min(0, bounds.x - 12),
     top = Math.min(0, bounds.y - 12);
@@ -30,12 +31,10 @@ export async function exportSketch(el, name) {
   copy.setAttribute("height", Math.ceil(height * scale));
   copy.removeAttribute("style");
   copy.setAttribute("font-family", "system-ui, sans-serif");
-  const image = copy.querySelector("image");
-  if (image)
-    image.setAttribute(
-      "href",
-      await dataURI(await (await fetch(image.getAttribute("href"))).blob()),
-    );
+  await Promise.all(Array.from(copy.querySelectorAll("image"), async (image) => {
+    const blob = await (await fetch(image.getAttribute("href"))).blob();
+    image.setAttribute("href", await dataURI(blob));
+  }));
   const img = new Image();
   img.src = await dataURI(
     new Blob([new XMLSerializer().serializeToString(copy)], {
@@ -47,7 +46,7 @@ export async function exportSketch(el, name) {
   canvas.width = img.naturalWidth;
   canvas.height = img.naturalHeight;
   const context = canvas.getContext("2d");
-  context.fillStyle = "#151e31";
+  context.fillStyle = "#000";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(img, 0, 0);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve));

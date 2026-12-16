@@ -1,62 +1,115 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { enabledOf, panels } from "./registry.js";
+import { canDrop, dropPoint, prepareDrop, readDrag, receive } from "./drop.js";
 import "./panels.css";
 
-/** One bottom slot: a compact header switcher over the chosen panel. */
-export default function Slot({ id, onPick, className = "", ...props }) {
-  const [open, set] = useState(false);
+export default function Slot({ id, onPick, ...props }) {
   const box = useRef();
+  const current = useRef();
+  const [focused, setFocused] = useState(false);
+  const { p, say } = props;
+  const { Component } = panels[id];
+  useLayoutEffect(() => {
+    current.current = { p, onPick };
+  });
+  useLayoutEffect(() => {
+    const tab = box.current.querySelector("[aria-pressed=true]");
+    const bar = tab.parentElement;
+    if (tab.offsetLeft < bar.scrollLeft || tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth)
+      bar.scrollLeft = tab.offsetLeft - 12;
+  }, [id]);
+
   useEffect(() => {
-    if (!open) return;
-    const away = (e) => !box.current?.contains(e.target) && set(false);
-    const esc = (e) => e.key === "Escape" && set(false);
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
+    const root = box.current;
+    let mark, active = true;
+    function highlight(next) {
+      if (next === mark) return;
+      mark?.classList.remove("receiving");
+      next?.classList.add("receiving");
+      mark = next;
+    }
+    const clear = () => highlight(null);
+    function targetAt(x, y, payload) {
+      const el = document.elementFromPoint(x, y)?.closest("[data-drop]");
+      return el && root.contains(el) && canDrop(el.dataset.drop, payload) ? el : null;
+    }
+    async function deliver(el, x, y, payloads) {
+      clear();
+      if (!el || !payloads.length) return;
+      const dest = el.dataset.drop;
+      if (!payloads.every((a) => canDrop(dest, a))) return;
+      const point = dropPoint(el, x, y);
+      try {
+        const assets = await prepareDrop(p.id, dest, payloads);
+        if (!active) return;
+        const latest = current.current;
+        latest.onPick(dest, receive(latest.p, dest, assets, point));
+      } catch (error) {
+        say(error.message || "Couldn’t add this item");
+      }
+    }
+    function move({ detail: { x, y, payload } }) {
+      highlight(targetAt(x, y, payload));
+    }
+    function drop({ detail: { x, y, payload } }) {
+      deliver(targetAt(x, y, payload), x, y, [payload]);
+    }
+    function dragOver(e) {
+      e.preventDefault();
+      const el = targetAt(e.clientX, e.clientY);
+      e.dataTransfer.dropEffect = el ? "copy" : "none";
+      highlight(el);
+    }
+    function nativeDrop(e) {
+      e.preventDefault();
+      const { clientX: x, clientY: y } = e;
+      try {
+        deliver(targetAt(x, y), x, y, readDrag(e.dataTransfer));
+      } catch {
+        clear();
+        say("Couldn’t read dropped item");
+      }
+    }
+    const leave = (e) => { if (!root.contains(e.relatedTarget)) clear(); };
+    const handlers = [
+      [window, "planner:dragmove", move], [window, "planner:drop", drop],
+      [window, "planner:dragend", clear], [window, "dragend", clear],
+      [root, "dragover", dragOver], [root, "dragleave", leave], [root, "drop", nativeDrop],
+    ];
+    handlers.forEach(([el, type, handler]) => el.addEventListener(type, handler));
     return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc);
+      active = false;
+      handlers.forEach(([el, type, handler]) => el.removeEventListener(type, handler));
     };
-  }, [open]);
-  const { name, icon: Icon, Component } = panels[id];
+  }, [p.id]);
+
   return (
-    <section className={"panel glass slot " + className}>
-      <div className="slothead" ref={box}>
-        <button
-          className="switcher"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          title="Change panel"
-          onClick={() => set(!open)}
-        >
-          <Icon />
-          <span>{name}</span>
-          <ChevronDown />
-        </button>
-        {open && (
-          <div className="slotmenu" role="menu">
-            {enabledOf(props.p).map((k) => {
-              const I = panels[k].icon;
-              return (
-                <button
-                  key={k}
-                  role="menuitem"
-                  title={panels[k].blurb}
-                  onClick={() => {
-                    set(false);
-                    onPick(k);
-                  }}
-                >
-                  <I />
-                  <span>{panels[k].name}</span>
-                  {k === id && <Check />}
-                </button>
-              );
-            })}
-          </div>
-        )}
+    <section ref={box} className="panel glass slot">
+      <div className={focused ? "slothead slotmenu" : "slothead"} role="toolbar" aria-label="Project panels"
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+        onKeyDown={(e) => {
+          const buttons = Array.from(e.currentTarget.children);
+          const index = buttons.indexOf(e.target);
+          const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[e.key];
+          if (next == null) return;
+          e.preventDefault();
+          buttons.at(next % buttons.length).focus();
+        }}>
+        {enabledOf(p).map((key) => {
+          const { icon: Icon, name, blurb } = panels[key];
+          return (
+            <button key={key} data-drop={key} aria-pressed={key === id}
+              className={key === id ? "switcher" : undefined} tabIndex={key === id ? 0 : -1}
+              title={blurb} onClick={() => onPick(key)}>
+              <Icon /><span>{name}</span>
+            </button>
+          );
+        })}
       </div>
-      <Component key={id} {...props} />
+      <div className="panelbody" data-drop={id}>
+        <Component key={id} {...props} />
+      </div>
     </section>
   );
 }

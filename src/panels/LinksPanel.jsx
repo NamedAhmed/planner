@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ArrowUpRight, Link2, Plus, X } from "lucide-react";
 import { uid } from "../model.js";
 import { safeURL } from "./urls.js";
+import { startDrag } from "./drop.js";
 
 export default function LinksPanel({ p, patch }) {
   const [adding, add] = useState(false);
@@ -50,7 +51,8 @@ export default function LinksPanel({ p, patch }) {
       <div className="rows">
         {rows.map((b) => (
           <div key={b.id} className="row">
-            <a href={safeURL(b.url)} target="_blank" rel="noreferrer">
+            <a href={safeURL(b.url)} target="_blank" rel="noreferrer"
+              onDragStart={(e) => startDrag(e, { kind: "link", url: b.url, title: b.name })}>
               <Link2 />
               <span>
                 {b.name}
