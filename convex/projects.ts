@@ -1,6 +1,8 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { mergeProjects } from "../src/sync/merge.js";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { indexProject } from "./directory";
 
 const MAX_BYTES = 900_000; // Convex documents are limited to 1 MiB
 
@@ -39,11 +41,14 @@ export const save = mutation({
     if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
     if (!row) {
       const rev = 1;
-      await ctx.db.insert("projects", { shareId: id, doc: merged, rev });
+      const owner = (await getAuthUserId(ctx)) ?? undefined;
+      await ctx.db.insert("projects", { shareId: id, doc: merged, rev, owner });
+      await indexProject(ctx, id, merged, owner);
       return { rev };
     }
     if (JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
     await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1 });
+    await indexProject(ctx, id, merged, row.owner, row.doc);
     return { rev: row.rev + 1 };
   },
 });

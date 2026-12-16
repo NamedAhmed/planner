@@ -2,8 +2,18 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
-  // One row per shared project. The share id (uuid) is the capability; there is no list query.
+  users: defineTable({ name: v.string(), email: v.string() }),
+  // Only lightweight project summaries are sent to the home screen.
+  directory: defineTable({
+    project: v.string(),
+    recipient: v.string(),
+    name: v.string(),
+    icon: v.string(),
+    tint: v.string(),
+  }).index("by_recipient", ["recipient"]).index("by_project", ["project"]),
+  // The share id (uuid) remains the capability for guests.
   projects: defineTable({
+    owner: v.optional(v.id("users")),
     shareId: v.string(),
     doc: v.any(),
     rev: v.number(),
