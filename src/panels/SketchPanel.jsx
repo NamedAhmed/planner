@@ -2,19 +2,21 @@ import React, { useState } from "react";
 import { Maximize2, X } from "lucide-react";
 import Sketch from "../Sketch";
 import useNarrow from "./useNarrow";
-import { boardOf } from "./boardModel.js";
+import { boardOf, layout } from "./boardModel.js";
 import BoardItems from "./BoardItems.jsx";
 
 export default function SketchPanel(props) {
   const narrow = useNarrow();
   const [full, open] = useState(false);
   const board = boardOf(props.p);
-  const editor = <Sketch key={board.id} {...props} board={board} />;
+  const editor = <Sketch key={board.id} {...props} board={board} close={narrow ? () => open(false) : undefined} />;
   if (!narrow) return editor;
+  const b = layout(board.items).area;
+  const viewBox = b ? [b.x - 30, b.y - 45, b.width + 60, b.height + 75].join(" ") : "0 0 900 460";
   return (
     <>
       <button className="thumb" title="Open whiteboard" onClick={() => open(true)}>
-        <svg viewBox="0 0 900 460" aria-hidden="true">
+        <svg viewBox={viewBox} aria-hidden="true">
           <BoardItems p={props.p} board={board} />
         </svg>
         {!board.items.length && <span>Tap to sketch</span>}

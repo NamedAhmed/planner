@@ -19,8 +19,16 @@ function dataURI(blob) {
 }
 export async function exportSketch(el, name) {
   const copy = el.cloneNode(true);
+  // SVGs decoded as images don't inherit the project's theme.
+  const originals = el.querySelectorAll("*");
+  copy.querySelectorAll("*").forEach((node, i) => {
+    const style = getComputedStyle(originals[i]);
+    for (const key of ["fill", "stroke"]) {
+      if (node.hasAttribute(key)) node.setAttribute(key, style[key]);
+    }
+  });
   copy.querySelectorAll("[data-editor]").forEach((node) => node.remove());
-  const bounds = el.getBBox();
+  const bounds = el.querySelector("[data-artwork]").getBBox();
   const left = Math.min(0, bounds.x - 12),
     top = Math.min(0, bounds.y - 12);
   const width = Math.max(900, bounds.x + bounds.width + 12) - left,
@@ -32,8 +40,14 @@ export async function exportSketch(el, name) {
   copy.removeAttribute("style");
   copy.setAttribute("font-family", "system-ui, sans-serif");
   await Promise.all(Array.from(copy.querySelectorAll("image"), async (image) => {
-    const blob = await (await fetch(image.getAttribute("href"))).blob();
-    image.setAttribute("href", await dataURI(blob));
+    try {
+      const response = await fetch(image.getAttribute("href"));
+      if (!response.ok) throw new Error("Image unavailable");
+      image.setAttribute("href", await dataURI(await response.blob()));
+    } catch (error) {
+      if (!image.hasAttribute("data-avatar")) throw error;
+      image.remove();
+    }
   }));
   const img = new Image();
   img.src = await dataURI(
@@ -46,7 +60,7 @@ export async function exportSketch(el, name) {
   canvas.width = img.naturalWidth;
   canvas.height = img.naturalHeight;
   const context = canvas.getContext("2d");
-  context.fillStyle = "#000";
+  context.fillStyle = getComputedStyle(el.parentElement).backgroundColor;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(img, 0, 0);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve));

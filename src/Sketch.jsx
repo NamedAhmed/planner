@@ -1,318 +1,555 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  ArrowUpRight, Check, Download, Eraser, Hand, ImagePlus, Minus, MousePointer2,
-  PenLine, Redo2, Square, Trash2, Type, Undo2, X, ZoomIn, ZoomOut,
-} from "lucide-react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Download, Ellipsis, Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { uid } from "./model.js";
-import { arrowPoints, exportSketch } from "./drawing.js";
-import { boardPoint, changeBoard, placeItems } from "./panels/boardModel.js";
-import BoardItems, { legacyImage, transform } from "./panels/BoardItems.jsx";
-import BoardPages from "./panels/BoardPages.jsx";
+import { exportSketch } from "./drawing.js";
+import { between, boardPoint, center, changeBoard, cloneItems, contains, endpoints,
+  expand, layout, moveItem, placeItems, snap, targetAt, union } from "./panels/boardModel.js";
+import BoardItems, { connector, legacyImage, transform } from "./panels/BoardItems.jsx";
+import BoardPages, { Button, Dock } from "./panels/BoardPages.jsx";
 import { emit, imageType, prepareDrop } from "./panels/drop.js";
-import { openAsset, showTask } from "./panels/assets.jsx";
+import { openAsset, useAsset } from "./panels/assets.jsx";
 import { safeURL } from "./panels/urls.js";
+import "./whiteboard.css";
 
-const tools = [
-  [MousePointer2, "select", "Select and resize"], [Hand, "pan", "Pan"],
-  [PenLine, "pen", "Draw"], [Minus, "line", "Straight line"],
-  [Square, "box", "Rectangle"], [ArrowUpRight, "arrow", "Arrow"],
-  [Type, "text", "Text label"], [Eraser, "erase", "Erase object"],
-];
-function payloadFor(a) {
-  if (a.kind === "task") return { kind: "task", id: a.taskId, title: a.title };
-  if (a.kind === "text") return { kind: "text", title: a.text };
-  if (a.kind !== "stroke") return a;
+const editable = a => ["text", "sticky", "box", "ellipse", "diamond", "frame"].includes(a?.kind);
+const shortcuts = { v: "select", h: "pan", p: "pen", e: "erase", t: "text", n: "sticky",
+  a: "arrow", f: "frame", r: "box", o: "ellipse", l: "line" };
+const clipType = "application/x-planner-board";
+let clipboard;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const ids = items => items.map(a => a.id);
+
+function payloadFor(a, p) {
+  if (a.kind === "task") return { kind: "task", id: a.taskId, title: p.tasks.find(t => t.id === a.taskId)?.title };
+  if (editable(a) && a.text) return { kind: "text", title: a.text };
+  if (["image", "file", "link"].includes(a.kind)) return a;
 }
-const initialView = { x: 0, y: 0, zoom: 1 };
-const viewBox = ({ x, y, zoom }) => [x, y, 900 / zoom, 460 / zoom].join(" ");
 
-export default function Sketch({ p, patch, say, board }) {
-  const [tool, choose] = useState("pen");
-  const [color, ink] = useState("#ffcd78");
-  const [label, place] = useState(null);
-  const [selected, select] = useState(null);
-  const [view, setView] = useState(initialView);
+function fit(area, size) {
+  if (!area) return { x: 450, y: 230, zoom: clamp(size.w / 840, .65, 1) };
+  return { ...center(area), zoom: clamp(Math.min((size.w - 56) / Math.max(1, area.width),
+    (size.h - 120) / Math.max(1, area.height + 24)), .015, 1) };
+}
+function viewport({ x, y, zoom }, size) {
+  return [x - size.w / zoom / 2, y - (size.h - 46) / zoom / 2, size.w / zoom, size.h / zoom].join(" ");
+}
+function zoomAt(view, factor, point = view) {
+  const zoom = clamp(view.zoom * factor, .015, 6);
+  return { zoom, x: point.x + (view.x - point.x) * view.zoom / zoom,
+    y: point.y + (view.y - point.y) * view.zoom / zoom };
+}
+
+function TextEditor({ item, view, size, submit, cancel }) {
+  const finished = useRef(false);
+  const sticky = item.kind === "sticky";
+  const width = Math.min(size.w - 20, Math.max(180, (item.width || 260) * (item.sx || 1) * view.zoom));
+  const height = Math.min(size.h - 20, sticky ? 128 : 76);
+  const x = (item.x - view.x) * view.zoom + size.w / 2;
+  const y = (item.y - view.y) * view.zoom + (size.h - 46) / 2;
+  return <textarea aria-label="Whiteboard label" autoFocus className="wb-editor"
+    style={{ width, height, left: clamp(x, 10, size.w - width - 10),
+      top: clamp(y - (item.kind === "text" ? 24 : 0), 10, size.h - height - 10) }}
+    placeholder={sticky ? "Write a note" : "Type here"} defaultValue={item.text || ""}
+    onFocus={e => e.target.select()} onBlur={e => {
+      if (!finished.current) submit(e.target.value.trim());
+    }} onKeyDown={e => {
+      e.stopPropagation();
+      if (e.nativeEvent.isComposing) return;
+      if (e.key === "Escape") { finished.current = true; cancel(); }
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.blur(); }
+    }} />;
+}
+
+export default function Sketch({ p, patch, say, board, close }) {
+  const [tool, setTool] = useState("select");
+  const [color, ink] = useState("var(--accent)");
+  const [label, edit] = useState(null);
+  const [picked, select] = useState([]);
+  const [menu, show] = useState("");
+  const [size, resize] = useState({ w: 900, h: 460 });
+  const [camera, pan] = useState(null);
+  const [overlay, draw] = useState(null);
   const [past, record] = useState([]);
-  const [redo, saveRedo] = useState([]);
-  const svg = useRef(), file = useRef(), gesture = useRef(), preview = useRef(), frame = useRef();
-  const latest = useRef();
-  const previous = useRef(board);
-  const localItems = useRef();
+  const [redo, future] = useState([]);
+  const root = useRef(), svg = useRef(), file = useRef(), gesture = useRef(), space = useRef(false);
+  const touches = useRef(new Map()), previous = useRef(board), own = useRef(), latest = useRef();
+  const legacy = useAsset(p.id, board.id === "home" && !board.legacyEdited ? legacyImage : null);
+  const items = useMemo(() => legacy ? [legacyImage, ...board.items] : board.items, [board.items, legacy]);
+  const { index, boxes, area } = useMemo(() => layout(items), [items]);
+  const selected = picked.map(id => index.get(id)).filter(Boolean);
+  const boxFor = list => union(list.map(id => boxes.get(id)).filter(Boolean));
+  const selection = boxFor(picked);
+  const single = selected.length === 1 && selected[0];
+  const view = camera || fit(area, size);
+  const focus = () => root.current?.focus({ preventScroll: true });
+  const toggle = name => { show(menu === name ? "" : name); focus(); };
+  function choose(next) { setTool(next); select([]); show(""); focus(); }
+  function reset() { choose("select"); edit(null); }
+
   useLayoutEffect(() => {
-    latest.current = p;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width: w, height: h } = entry.contentRect;
+      if (w && h) resize({ w, h });
+    });
+    observer.observe(svg.current);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    latest.current = { p, view, size, label };
     return () => { latest.current = null; };
   });
-  // A drop may come from a tab or another panel, outside this editor's controls.
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = board;
-    if (board.items !== localItems.current && board.items.length > before.items.length) {
-      record((history) => [...history.slice(-49), before]);
-      saveRedo([]);
-      select(null);
-      choose("select");
+    if (board.items === own.current || before.items === board.items) return;
+    if (board.items.length > before.items.length) {
+      record(h => [...h.slice(-49), { before, after: board }]);
+      future([]); select([]); setTool("select");
     }
   }, [board]);
-  function save(change) {
-    localItems.current = change.items;
-    patch(changeBoard(p, change));
-  }
-  const item = (id) => board.items.find((a) => a.id === id) ||
-    (id === "legacy" && !board.legacyEdited ? legacyImage : null);
-
-  function commit(change) {
-    record([...past.slice(-49), board]);
-    saveRedo([]);
-    save(change);
-    select(null);
-  }
-  function replace(a, next) {
-    if (a === legacyImage) {
-      commit({ legacyEdited: true, items: next ? [next, ...board.items] : board.items });
-    } else {
-      commit({ items: next ? board.items.map((b) => b.id === a.id ? next : b) : board.items.filter((b) => b.id !== a.id) });
-    }
-  }
-  function undo() {
-    if (!past.length && !board.items.length) return;
-    saveRedo([...redo, board]);
-    save(past.length ? { legacyEdited: false, ...past.at(-1) } : { items: board.items.slice(0, -1) });
-    record(past.slice(0, -1));
-    select(null);
-  }
-  function restore() {
-    if (!redo.length) return;
-    record([...past, board]);
-    save(redo.at(-1));
-    saveRedo(redo.slice(0, -1));
-    select(null);
-  }
   useEffect(() => {
-    const clear = () => { record([]); saveRedo([]); select(null); place(null); };
+    const clear = () => { record([]); future([]); select([]); edit(null); };
     window.addEventListener("storage", clear);
     return () => window.removeEventListener("storage", clear);
   }, []);
 
+  function save(next, tasks) {
+    own.current = next.items;
+    patch({ ...changeBoard(p, { items: next.items, legacyEdited: !!next.legacyEdited }),
+      ...(tasks && { tasks }) });
+  }
+  function commit(next, selection = [], created) {
+    const after = { items: next, legacyEdited: !!legacy || board.legacyEdited };
+    record(h => [...h.slice(-49), { before: board, after, created }]);
+    future([]); select(selection); show("");
+    if (!camera) pan(view);
+    save(after, created && [...p.tasks, ...created]);
+  }
+  function undo(forward = false) {
+    const entry = (forward ? redo : past).at(-1);
+    if (!entry) return;
+    const { before, after, created } = entry;
+    let tasks;
+    if (created) {
+      // Keep tasks that were subsequently edited in the plan.
+      const byId = new Map(created.map(t => [t.id, t]));
+      tasks = forward ? [...p.tasks, ...created.filter(t => !p.tasks.some(s => s.id === t.id))]
+        : p.tasks.filter(t => JSON.stringify(t) !== JSON.stringify(byId.get(t.id)));
+    }
+    record(forward ? [...past, entry] : past.slice(0, -1));
+    future(forward ? redo.slice(0, -1) : [...redo, entry]);
+    save(forward ? after : before, tasks);
+    reset();
+  }
+  function erase(list = picked) {
+    const removed = new Set(list);
+    const detach = (point, pos) => removed.has(point.id) ? pos : point;
+    commit(items.filter(a => !removed.has(a.id)).map(a => {
+      if (a.kind !== "arrow" || !(removed.has(a.start.id) || removed.has(a.end.id))) return a;
+      const [start, end] = endpoints(a, index);
+      return { ...a, start: detach(a.start, start), end: detach(a.end, end) };
+    }));
+  }
+  function update(fn) {
+    const set = new Set(picked);
+    commit(items.map(a => set.has(a.id) ? fn(a) : a), picked);
+  }
+  function group(on) {
+    const group = on ? uid() : null;
+    update(a => ({ ...a, group }));
+  }
+  function layer(front) {
+    const rest = items.filter(a => !picked.includes(a.id));
+    commit(front ? [...rest, ...selected] : [...selected, ...rest], picked);
+  }
+  function insert(additions, selectAll = true) {
+    setTool("select");
+    commit([...items, ...additions], selectAll ? ids(additions) : []);
+    focus();
+  }
+  function insertTemplate(pattern) {
+    const b = layout(pattern).area;
+    const x = area ? area.x + area.width + 80 : view.x - b.width / 2;
+    const y = view.y - b.height / 2;
+    const next = pattern.map(a => moveItem(a, x - b.x, y - b.y));
+    insert(next, false);
+    pan(fit(layout(next).area, size));
+  }
+  function copySelection() {
+    const set = new Set(expand(items, picked, boxes, true));
+    return items.filter(a => set.has(a.id)).map(a => {
+      if (a.kind !== "arrow") return a;
+      const [start, end] = endpoints(a, index);
+      return { ...a, start: set.has(a.start.id) ? a.start : start, end: set.has(a.end.id) ? a.end : end };
+    });
+  }
+  function duplicate() { insert(cloneItems(copySelection(), 24 / view.zoom, 24 / view.zoom)); }
+  function convert(tag) {
+    const tasks = [];
+    const next = items.map(a => {
+      if (!picked.includes(a.id) || a.kind !== "sticky" || !a.text.trim()) return a;
+      const task = { id: uid(), title: a.text.trim(), tag, status: 0, description: "", steps: [],
+        assignee: "", priority: 0, links: [] };
+      tasks.push(task);
+      return { id: a.id, group: a.group || null, kind: "task", taskId: task.id,
+        x: a.x, y: a.y, width: a.width, height: 86, sx: a.sx || 1, sy: a.sy || 1 };
+    });
+    if (tasks.length) commit(next, [], tasks);
+    focus();
+  }
+  function submit(text) {
+    const a = label;
+    reset();
+    if (!text && (!a.id || a.kind === "text")) return;
+    if (a.id) {
+      if (text !== a.text) commit(items.map(b => b.id === a.id ? { ...b, text } : b), [a.id]);
+    } else insert([{ ...a, id: uid(), text }]);
+  }
   async function upload(files) {
-    const images = Array.from(files).filter((a) => imageType.test(a.type));
+    const images = Array.from(files).filter(a => imageType.test(a.type));
     if (!images.length) return say("Choose a PNG, JPEG, GIF, WebP or AVIF image.");
     try {
-      const assets = await prepareDrop(p.id, "sketch", images.map((file) => ({ kind: "file", file })));
+      const assets = await prepareDrop(p.id, "sketch", images.map(file => ({ kind: "file", file })));
       if (!latest.current) return;
-      const next = placeItems(latest.current, assets, { x: view.x + 450 / view.zoom, y: view.y + 230 / view.zoom });
-      patch(next);
-    } catch {
-      say("Couldn’t load that image");
-    }
+      patch(placeItems(latest.current.p, assets, latest.current.view));
+      reset();
+    } catch { say("Couldn't load that image"); }
   }
-  useEffect(() => {
-    function paste(e) {
-      if (!e.clipboardData?.files.length || e.target.closest?.("input, textarea, [contenteditable=true]")) return;
-      e.preventDefault();
-      upload(e.clipboardData.files);
-    }
-    window.addEventListener("paste", paste);
-    return () => window.removeEventListener("paste", paste);
-  }, [view, p.id]);
 
-  function zoomBy(factor, point) {
-    setView((v) => {
-      const zoom = Math.max(0.25, Math.min(6, v.zoom * factor));
-      const cx = point?.x ?? v.x + 450 / v.zoom, cy = point?.y ?? v.y + 230 / v.zoom;
-      return { zoom, x: cx - (cx - v.x) * v.zoom / zoom, y: cy - (cy - v.y) * v.zoom / zoom };
-    });
+  function copy(e, cut) {
+    if (!selected.length || e.target.closest("input,textarea")) return;
+    e.preventDefault();
+    const content = copySelection();
+    clipboard = { project: p.id, content, token: uid(), count: 0 };
+    e.clipboardData.setData(clipType, clipboard.token);
+    e.clipboardData.setData("text/plain", content.map(a =>
+      a.text || p.tasks.find(t => t.id === a.taskId)?.title || a.name || a.kind).join("\n"));
+    if (cut) erase(ids(content));
+  }
+  function paste(e) {
+    if (e.target.closest("input,textarea,[contenteditable=true]")) return;
+    const data = e.clipboardData;
+    e.preventDefault();
+    if (clipboard?.project === p.id && data.getData(clipType) === clipboard.token) {
+      const b = center(layout(clipboard.content).area);
+      const offset = ++clipboard.count * 24 / view.zoom;
+      const near = Math.abs(b.x - view.x) * view.zoom < size.w / 2 && Math.abs(b.y - view.y) * view.zoom < size.h / 2;
+      insert(cloneItems(clipboard.content, near ? offset : view.x - b.x, near ? offset : view.y - b.y));
+    } else if (data.files.length) upload(data.files);
+    else if (data.getData("text/plain").trim()) {
+      insert([{ id: uid(), kind: "text", text: data.getData("text/plain").trim(), x: view.x, y: view.y, color }]);
+    }
   }
   useEffect(() => {
     const el = svg.current;
-    const wheel = (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+    function wheel(e) {
+      if (gesture.current || latest.current.label) return;
       e.preventDefault();
-      zoomBy(Math.exp(-e.deltaY / 300), boardPoint(el, e.clientX, e.clientY));
-    };
+      const point = boardPoint(el, e.clientX, e.clientY);
+      pan(v => {
+        const current = v || latest.current.view;
+        if (e.ctrlKey || e.metaKey) return zoomAt(current, Math.exp(-e.deltaY / 260), point);
+        const scale = (e.deltaMode === 1 ? 16 : 1) / current.zoom;
+        return { ...current, x: current.x + (e.shiftKey ? e.deltaY : e.deltaX) * scale,
+          y: current.y + (e.shiftKey ? 0 : e.deltaY) * scale };
+      });
+    }
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+  function keyDown(e) {
+    if (e.target.closest("input,textarea,select") || gesture.current) return;
+    const k = e.key.toLowerCase();
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (k === "escape") reset();
+    else if (ctrl && (k === "z" || k === "y")) undo(k === "y" || e.shiftKey);
+    else if (ctrl && k === "a") { choose("select"); select(ids(items)); }
+    else if (ctrl && k === "d" && selected.length) duplicate();
+    else if (ctrl && k === "g" && selected.length) group(!e.shiftKey);
+    else if (ctrl) return;
+    else if (k === " " && e.target === root.current) space.current = true;
+    else if (k === "1") pan(fit(area, size));
+    else if (k === "0") pan({ ...view, zoom: 1 });
+    else if (k === "=" || k === "+" || k === "-") pan(zoomAt(view, k === "-" ? .8 : 1.25));
+    else if (shortcuts[k]) choose(shortcuts[k]);
+    else if (!selected.length) return;
+    else if (k === "backspace" || k === "delete") erase();
+    else if (k === "[" || k === "]") layer(k === "]");
+    else if (k === "enter" && editable(single)) edit(single);
+    else if (k.startsWith("arrow")) {
+      const step = e.shiftKey ? 10 : 1;
+      const dx = k === "arrowleft" ? -step : k === "arrowright" ? step : 0;
+      const dy = k === "arrowup" ? -step : k === "arrowdown" ? step : 0;
+      const moving = new Set(expand(items, picked, boxes, true));
+      commit(items.map(a => moving.has(a.id) ? moveItem(a, dx, dy) : a), picked);
+    } else return;
+    e.preventDefault(); e.stopPropagation();
+  }
 
+  // Capture the affected nodes once. Drag frames only touch their transforms
+  // and any connectors attached to them. Persist one edit on release.
+  function prepareMove(d, list, resize, endpoint) {
+    const moving = new Set(expand(items, list, boxes, true));
+    const nodes = new Map(Array.from(svg.current.querySelectorAll("[data-item]"), n => [n.dataset.item, n]));
+    const arrows = items.filter(a => a.kind === "arrow" &&
+      (moving.has(a.id) || moving.has(a.start.id) || moving.has(a.end.id)));
+    const others = items.filter(a => !moving.has(a.id) && a.kind !== "arrow").map(a => boxes.get(a.id));
+    Object.assign(d, { mode: "move", list, resize, endpoint, nodes, arrows, others, box: boxFor(list),
+      moving: items.filter(a => moving.has(a.id)), preview: new Map(index),
+      payload: !resize && !endpoint && list.length === 1 && payloadFor(d.item, p) });
+  }
+  function renderMove(d, map) {
+    for (const a of d.moving) {
+      if (a.kind !== "arrow") d.nodes.get(a.id)?.setAttribute("transform", transform(map.get(a.id)));
+    }
+    for (const a of d.arrows) {
+      d.nodes.get(a.id)?.firstChild.setAttribute("points", connector(map.get(a.id), map));
+    }
+  }
   function begin(e) {
-    if (gesture.current || ![0, 1].includes(e.button) || label) return;
+    if (![0, 1].includes(e.button) || label) return;
     e.preventDefault();
-    svg.current.closest(".sketchpad").focus({ preventScroll: true });
-    const { x, y } = boardPoint(svg.current, e.clientX, e.clientY);
-    const resizing = e.target.hasAttribute("data-resize");
-    const node = resizing ? selected?.node : e.target.closest("[data-item]");
-    const a = item(node?.dataset.item);
-    const mode = e.button === 1 ? "pan" : tool;
-    if (mode === "erase") {
-      if (a) replace(a, null);
+    focus(); show("");
+    const el = svg.current;
+    const point = boardPoint(el, e.clientX, e.clientY);
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      el.setPointerCapture(e.pointerId);
+      if (touches.current.size === 2) {
+        const [a, b] = touches.current.values();
+        const mid = center(between(a, b));
+        const old = gesture.current;
+        if (old?.mode === "move") renderMove(old, index);
+        if (old?.outside) emit("dragend", e);
+        draw(null);
+        gesture.current = { mode: "pinch", mid, view, anchor: boardPoint(el, mid.x, mid.y),
+          distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) };
+        return;
+      }
+    }
+    if (gesture.current) return;
+    const resize = e.target.hasAttribute("data-resize"), endpoint = e.target.dataset.endpoint;
+    const item = resize || endpoint ? selected[0] : index.get(e.target.closest("[data-item]")?.dataset.item);
+    const mode = e.button === 1 || space.current ? "pan" : tool;
+    if (mode === "erase") { if (item) erase([item.id]); return; }
+    if (mode === "text" || mode === "sticky") {
+      edit(item?.kind === mode ? item : mode === "sticky"
+        ? { kind: mode, color, x: point.x - 90, y: point.y - 74, width: 180, height: 148 }
+        : { kind: mode, color: "currentColor", ...point });
       return;
     }
-    if (mode === "text") {
-      place(a?.kind === "text" ? a : { x, y, color, kind: "text" });
-      return;
+    const d = { id: e.pointerId, point, mode, item, view, clientX: e.clientX, clientY: e.clientY,
+      status: e.target.closest("[data-status]")?.dataset.status, shift: e.shiftKey };
+    if (mode === "select" && item) {
+      const set = expand(items, [item.id], boxes);
+      if (e.shiftKey && picked.includes(item.id) && !resize && !endpoint) {
+        select(picked.filter(id => !set.includes(id))); return;
+      }
+      const list = picked.includes(item.id) ? picked : e.shiftKey ? [...picked, ...set] : set;
+      select(list);
+      prepareMove(d, list, resize, endpoint);
+    } else if (mode === "select") {
+      d.mode = "marquee";
+      d.base = e.shiftKey ? picked : [];
+      select(d.base);
+    } else if (mode === "arrow") {
+      d.start = targetAt(items, point, 10 / view.zoom);
+    } else if (mode === "pen" || mode === "line") {
+      d.points = [[point.x, point.y], [point.x + .25, point.y]].join(" ");
     }
-    const d = { id: e.pointerId, x, y, mode, startX: e.clientX, startY: e.clientY };
-    if (mode === "select" && a) {
-      const bounds = node.getBBox();
-      const selection = { node, bounds, a };
-      select(selection);
-      Object.assign(d, selection, { resizing, payload: payloadFor(a) });
-    } else {
-      select(null);
-      if (mode === "select") d.mode = "pan";
-      if (d.mode === "pan") d.unit = 1 / svg.current.getScreenCTM().a;
-      else d.line = x + "," + y + " " + (x + 1) + "," + y;
-    }
-    svg.current.setPointerCapture(e.pointerId);
+    el.setPointerCapture(e.pointerId);
     gesture.current = d;
   }
-
-  // Only touch the active SVG element while dragging. Persist once on release.
+  function drag(e, d, point) {
+    let dx = point.x - d.point.x, dy = point.y - d.point.y, scale = 1, guides = [];
+    const b = d.box;
+    if (d.payload) {
+      const outside = !svg.current.contains(document.elementFromPoint(e.clientX, e.clientY));
+      if (outside) emit("dragmove", e, d.payload);
+      else if (d.outside) emit("dragend", e);
+      d.outside = outside;
+    }
+    if (d.endpoint) {
+      const target = targetAt(items, point, 12 / view.zoom, d.item[d.endpoint === "start" ? "end" : "start"].id);
+      const next = { ...d.item, [d.endpoint]: target };
+      d.preview.set(next.id, next);
+      draw({ ends: endpoints(next, d.preview), target: boxes.get(target.id) });
+    } else {
+      if (d.resize) {
+        scale = Math.max(.08, 1 + (dx * b.width + dy * b.height) / Math.max(1, b.width ** 2 + b.height ** 2));
+        dx = dy = 0;
+      } else if (!e.altKey && !d.outside) {
+        ({ dx, dy, guides } = snap(b, d.others, dx, dy, 5 / view.zoom));
+      }
+      for (let a of d.moving) {
+        if (a.kind === "arrow" && d.moving.length === 1) {
+          const [start, end] = endpoints(a, index);
+          a = { ...a, start, end };
+        }
+        d.preview.set(a.id, moveItem(a, dx, dy, scale, b));
+      }
+      draw({ guides, box: { x: b.x + dx, y: b.y + dy, width: b.width * scale, height: b.height * scale } });
+    }
+    renderMove(d, d.preview);
+  }
   function move(e) {
     const d = gesture.current;
-    if (!d || d.id !== e.pointerId) return;
-    if (d.mode === "pan") {
-      d.view = { ...view, x: view.x - (e.clientX - d.startX) * d.unit, y: view.y - (e.clientY - d.startY) * d.unit };
-      svg.current.setAttribute("viewBox", viewBox(d.view));
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (d?.mode === "pinch") {
+      const [a, b] = touches.current.values();
+      if (!b) return;
+      const mid = center(between(a, b));
+      const next = zoomAt(d.view, Math.hypot(b.x - a.x, b.y - a.y) / d.distance, d.anchor);
+      pan({ ...next, x: next.x - (mid.x - d.mid.x) / next.zoom, y: next.y - (mid.y - d.mid.y) / next.zoom });
       return;
     }
-    const { x, y } = boardPoint(svg.current, e.clientX, e.clientY);
-    if (d.mode === "select") {
-      const { a, bounds: b } = d;
-      const dx = x - d.x, dy = y - d.y;
-      const ax = a.x || 0, ay = a.y || 0;
-      if (d.resizing) {
-        const sx = a.sx || 1, sy = a.sy || 1;
-        const w = Math.max(b.width, 1), h = Math.max(b.height, 1);
-        const scale = Math.max(0.08, 1 + (dx * w * sx + dy * h * sy) / ((w * sx) ** 2 + (h * sy) ** 2));
-        d.next = { ...a, x: ax + b.x * sx * (1 - scale), y: ay + b.y * sy * (1 - scale), sx: sx * scale, sy: sy * scale };
-      } else {
-        d.next = { ...a, x: ax + dx, y: ay + dy };
-        if (d.payload && !svg.current.contains(document.elementFromPoint(e.clientX, e.clientY))) {
-          emit("dragmove", e, d.payload);
-          d.outside = true;
-        } else if (d.outside) {
-          emit("dragend", e);
-          d.outside = false;
-        }
-      }
-      d.node.setAttribute("transform", transform(d.next));
-      frame.current?.setAttribute("transform", transform(d.next));
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.clientX, dy = e.clientY - d.clientY;
+    if (!d.moved && Math.hypot(dx, dy) < 3 && d.mode !== "pen") return;
+    d.moved = true;
+    if (d.mode === "pan") {
+      pan({ ...d.view, x: d.view.x - dx / d.view.zoom, y: d.view.y - dy / d.view.zoom });
       return;
     }
-    if (d.mode === "box") d.line = [[d.x, d.y], [x, d.y], [x, y], [d.x, y], [d.x, d.y]].join(" ");
-    else if (d.mode === "arrow") d.line = arrowPoints(d.x, d.y, x, y);
-    else if (d.mode === "line") d.line = [[d.x, d.y], [x, y]].join(" ");
-    else d.line += " " + x + "," + y;
-    if (!preview.current.firstChild) {
-      preview.current.append(document.createElementNS("http://www.w3.org/2000/svg", "polyline"));
-    }
-    preview.current.firstChild.setAttribute("points", d.line);
-  }
-
-  function finish(e, cancel = false) {
-    const d = gesture.current;
-    if (!d || d.id !== e.pointerId) return;
-    gesture.current = null;
-    if (d.mode === "pan") {
-      if (!cancel && d.view) setView(d.view);
-      else svg.current.setAttribute("viewBox", viewBox(view));
-    } else if (d.mode === "select") {
-      d.node.setAttribute("transform", transform(d.a));
-      frame.current?.setAttribute("transform", transform(d.a));
-      if (d.outside) {
-        if (!cancel && document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-drop]")?.dataset.drop !== "sketch")
-          emit("drop", e, d.payload);
-        emit("dragend", e);
-      } else if (!cancel && d.next) {
-        replace(d.a, d.next);
-        select({ node: d.node, bounds: d.bounds, a: d.next });
-      }
+    const point = boardPoint(svg.current, e.clientX, e.clientY);
+    const b = between(d.point, point);
+    if (d.mode === "move") drag(e, d, point);
+    else if (d.mode === "marquee") {
+      d.region = b; draw({ region: b });
+    } else if (d.mode === "pen" || d.mode === "line") {
+      d.points = (d.mode === "pen" ? d.points : [d.point.x, d.point.y]) + " " + [point.x, point.y];
+      draw({ points: d.points });
+    } else if (d.mode === "arrow") {
+      const end = targetAt(items, point, 12 / view.zoom, d.start.id);
+      d.next = { kind: "arrow", color, start: d.start, end };
+      draw({ points: connector(d.next, index), target: boxes.get(end.id) });
     } else {
-      preview.current.replaceChildren();
-      if (!cancel) commit({ items: [...board.items, { id: uid(), kind: "stroke", points: d.line, color }] });
+      d.next = { ...b, kind: d.mode, color, text: d.mode === "frame" ? "Frame" : "",
+        width: Math.max(32, b.width), height: Math.max(32, b.height) };
+      draw({ shape: d.next });
     }
   }
 
-  const b = selected?.bounds;
-  const handle = selected ? 10 / (selected.a.sx || 1) / view.zoom : 0;
-  return (
-    <div className="sketchpad" tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.target.matches("input")) return;
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-          e.preventDefault();
-          e.stopPropagation();
-          if (e.shiftKey) restore(); else undo();
-        } else if (e.key === "Escape") select(null);
-        else if (selected && (e.key === "Delete" || e.key === "Backspace")) {
-          e.preventDefault();
-          replace(selected.a, null);
+  function finish(e, cancelled = false) {
+    touches.current.delete(e.pointerId);
+    const d = gesture.current;
+    if (!d) return;
+    if (d.mode === "pinch") {
+      if (!touches.current.size) gesture.current = null;
+      return;
+    }
+    if (d.id !== e.pointerId) return;
+    gesture.current = null;
+    draw(null);
+    if (d.mode === "move") {
+      if (d.moved) renderMove(d, index);
+      if (d.outside) {
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-drop]");
+        if (!cancelled && target && target.dataset.drop !== "sketch") emit("drop", e, d.payload);
+        emit("dragend", e);
+      } else if (!cancelled && d.moved) {
+        commit(items.map(a => d.preview.get(a.id) || a), d.list);
+      } else if (!cancelled && !d.shift && !d.resize && !d.endpoint && d.item.kind === "task") {
+        const id = d.item.taskId;
+        if (d.status) {
+          patch({ tasks: p.tasks.map(t => t.id === id ? { ...t, status: ((t.status || 0) + 1) % 3 } : t) });
+        } else if (p.tasks.some(t => t.id === id)) {
+          close?.();
+          window.dispatchEvent(new CustomEvent("planner:opentask", { detail: { id } }));
         }
-      }}>
+      }
+      return;
+    }
+    if (cancelled || d.mode === "pan") return;
+    if (d.mode === "marquee") {
+      if (d.region) {
+        const hits = items.filter(a => contains(d.region, boxes.get(a.id)));
+        select(expand(items, [...d.base, ...ids(hits)], boxes));
+      }
+    } else if (d.points) {
+      commit([...items, { id: uid(), kind: "stroke", points: d.points, color }]);
+    } else if (d.next) insert([{ ...d.next, id: uid() }]);
+    else if (d.mode !== "arrow") {
+      const frame = d.mode === "frame";
+      const width = frame ? 360 : 164, height = frame ? 220 : 100;
+      insert([{ kind: d.mode, id: uid(), color, text: frame ? "Frame" : "",
+        x: d.point.x - width / 2, y: d.point.y - height / 2, width, height }]);
+    }
+  }
+  function doubleClick(e) {
+    if (tool !== "select") return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const item = index.get(hit?.closest("[data-item]")?.dataset.item);
+    if (!item) edit({ kind: "text", color: "currentColor", ...boardPoint(svg.current, e.clientX, e.clientY) });
+    else if (editable(item)) edit(item);
+    else if (item.kind === "file") openAsset(p.id, item, say);
+    else if (item.kind === "link" && safeURL(item.url)) window.open(item.url, "_blank", "noopener,noreferrer");
+  }
+
+  const b = overlay?.box || selection;
+  const ends = overlay?.ends || (!overlay && single?.kind === "arrow" && endpoints(single, index));
+  const unit = 1 / view.zoom;
+  const more = menu === "more";
+  return <div className="sketchpad wb" tabIndex={0} ref={root} onKeyDown={keyDown}
+    onKeyUp={e => { if (e.key === " ") space.current = false; }}
+    onBlur={() => { space.current = false; }}
+    onCopy={e => copy(e, false)} onCut={e => copy(e, true)} onPaste={paste}>
+    <div className="wb-header">
       <BoardPages p={p} patch={patch} board={board} />
-      <div className="drawingview">
-        <svg ref={svg} viewBox={viewBox(view)} aria-label="Sketch area" className={tool === "select" ? "selecting" : ""}
-          style={{ width: "100%", height: "100%", touchAction: "none", cursor: tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair" }}
-          onPointerDown={begin} onPointerMove={move} onPointerUp={(e) => finish(e)} onPointerCancel={(e) => finish(e, true)}
-          onDoubleClick={(e) => {
-            const a = item(e.target.closest("[data-item]")?.dataset.item);
-            if (!a || tool !== "select") return;
-            if (a.kind === "text") place(a);
-            if (a.kind === "task") showTask(a.taskId);
-            if (a.kind === "file") openAsset(p.id, a, say);
-            if (a.kind === "link" && safeURL(a.url)) window.open(a.url, "_blank", "noopener,noreferrer");
-          }}>
-          <BoardItems p={p} board={board} />
-          <g data-editor="" ref={preview} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" />
-          {selected && (
-            <g ref={frame} data-editor="" transform={transform(selected.a)}>
-              <rect x={b.x - 4} y={b.y - 4} width={b.width + 8} height={b.height + 8} stroke="var(--accent)"
-                fill="none" vectorEffect="non-scaling-stroke" pointerEvents="none" />
-              <circle data-resize="" cx={b.x + b.width + 4} cy={b.y + b.height + 4} r={handle}
-                fill="var(--accent)" style={{cursor:"nwse-resize"}} />
-            </g>
-          )}
-        </svg>
-        {!board.items.length && <span>Draw or drop an image</span>}
-      </div>
-      {label ? (
-        <form className="inline sketchlabel" onSubmit={(e) => {
-          e.preventDefault();
-          const text = e.target.elements.label.value.trim();
-          if (!text) return;
-          if (label.id) replace(label, { ...label, text });
-          else commit({ items: [...board.items, { ...label, id: uid(), text }] });
-          place(null);
-        }}>
-          <input name="label" placeholder="Label" aria-label="Whiteboard label" defaultValue={label.text || ""}
-            autoFocus required onKeyDown={(e) => { if (e.key === "Escape") place(null); }} />
-          <button title="Save label"><Check /></button>
-          <button type="button" title="Cancel label" onClick={() => place(null)}><X /></button>
-        </form>
-      ) : (
-        <div className="drawtools">
-          {tools.map(([Icon, id, title]) => (
-            <button key={id} title={title} aria-label={title} aria-pressed={tool === id}
-              onClick={() => { choose(id); select(null); }}><Icon /></button>
-          ))}
-          <label title="Ink colour" style={{ background: color }}>
-            <input type="color" aria-label="Ink colour" value={color} onChange={(e) => ink(e.target.value)} />
-          </label>
-          <button title="Upload reference" onClick={() => file.current.click()}><ImagePlus /></button>
-          <input type="file" hidden multiple ref={file} accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-            onChange={(e) => { if (e.target.files.length) upload(e.target.files); e.target.value = ""; }} />
-          {selected && <button title="Delete selection" onClick={() => replace(selected.a, null)}><Trash2 /></button>}
-          <div className="spacer" />
-          <button title="Undo stroke" disabled={!past.length && !board.items.length} onClick={undo}><Undo2 /></button>
-          <button title="Redo stroke" disabled={!redo.length} onClick={restore}><Redo2 /></button>
-          <button title="Zoom out" disabled={view.zoom <= 0.25} onClick={() => zoomBy(0.8)}><ZoomOut /></button>
-          <button title="Zoom in" disabled={view.zoom >= 6} onClick={() => zoomBy(1.25)}><ZoomIn /></button>
-          <button title="Download whiteboard" onClick={async () => {
-            try { await exportSketch(svg.current, p.name); }
-            catch { say("Couldn’t export this drawing"); }
-          }}><Download /></button>
-        </div>
-      )}
+      <Button title="Undo" disabled={!past.length} icon={Undo2} onClick={() => undo()} />
+      <Button title="Redo" disabled={!redo.length} icon={Redo2} onClick={() => undo(true)} />
+      <Button title="Fit to content" icon={Maximize} onClick={() => { pan(fit(area, size)); focus(); }} />
+      <Button title="Whiteboard options" icon={Ellipsis} aria-expanded={more} onClick={() => toggle("more")} />
     </div>
-  );
+    <div className="drawingview">
+      <svg ref={svg} viewBox={viewport(view, size)} aria-label="Sketch area" className={tool === "select" ? "selecting" : ""}
+        style={{ width: "100%", height: "100%", touchAction: "none", cursor: tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair" }}
+        onPointerDown={begin} onPointerMove={move} onPointerUp={e => finish(e)}
+        onPointerCancel={e => finish(e, true)} onLostPointerCapture={e => finish(e, true)}
+        onDoubleClick={doubleClick}>
+        <g data-artwork=""><BoardItems p={p} board={board} /></g>
+        <g data-editor="" stroke="var(--accent)" fill="none" pointerEvents="none" strokeWidth={1.5 * unit}>
+          {overlay?.points && <polyline points={overlay.points} stroke={color} strokeWidth={tool === "arrow" ? 3 : 5}
+            strokeLinecap="round" strokeLinejoin="round" />}
+          {overlay?.shape && <g stroke="none"><BoardItems p={p} board={{ items: [{ ...overlay.shape, id: "preview" }] }} /></g>}
+          {overlay?.region && <rect {...overlay.region} fill="var(--accent)" fillOpacity=".12" />}
+          {overlay?.target && <rect {...overlay.target} rx={6} strokeWidth={3 * unit} />}
+          {overlay?.guides?.map(({ key, value, b: other }) => {
+            const span = union([b, other]);
+            return key === "x" ? <line key={key} x1={value} x2={value} y1={span.y} y2={span.y + span.height} /> :
+              <line key={key} y1={value} y2={value} x1={span.x} x2={span.x + span.width} />;
+          })}
+          {b && !label && !ends && <>
+            <rect x={b.x - 4 * unit} y={b.y - 4 * unit} width={b.width + 8 * unit} height={b.height + 8 * unit} />
+            <circle data-resize="" cx={b.x + b.width + 4 * unit} cy={b.y + b.height + 4 * unit}
+              r={6 * unit} pointerEvents="all" fill="var(--panel)" style={{ cursor: "nwse-resize" }} />
+          </>}
+          {ends && ends.map((point, i) => <circle key={i} data-endpoint={i ? "end" : "start"} cx={point.x} cy={point.y}
+            r={6 * unit} pointerEvents="all" fill="var(--panel)" style={{ cursor: "crosshair" }} />)}
+        </g>
+      </svg>
+      {!items.length && !label && !overlay && !menu && <span>Double-click to type or drop an image</span>}
+      {label ? <TextEditor item={label} view={view} size={size} submit={submit} cancel={reset} /> :
+        <Dock p={p} tool={tool} choose={choose} selected={selected} clear={reset} menu={menu} toggle={toggle}
+          edit={edit} editable={editable} erase={() => erase()} group={group} layer={layer} duplicate={duplicate}
+          color={color} paint={c => {
+            ink(c); show("");
+            if (selected.length) update(a => a.color ? { ...a, color: c } : a);
+            focus();
+          }} upload={() => file.current.click()} convert={convert} insert={insertTemplate}
+          addTask={t => insert([{ id: uid(), kind: "task", taskId: t.id, x: view.x - 140, y: view.y - 34, width: 280, height: 68 }])} />}
+      {more && <div className="wb-pop wb-more">
+        <Button title="Zoom out" icon={ZoomOut} onClick={() => pan(zoomAt(view, .8))} />
+        <Button title="Actual size" onClick={() => pan({ ...view, zoom: 1 })}>{Math.round(view.zoom * 100)}%</Button>
+        <Button title="Zoom in" icon={ZoomIn} onClick={() => pan(zoomAt(view, 1.25))} />
+        <Button title="Download whiteboard" icon={Download} onClick={async () => {
+          show("");
+          try { await exportSketch(svg.current, p.name); }
+          catch { say("Couldn't export this drawing"); }
+        }} />
+      </div>}
+      <input hidden type="file" multiple ref={file} accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+        onChange={e => { if (e.target.files.length) upload(e.target.files); e.target.value = ""; }} />
+    </div>
+  </div>;
 }
