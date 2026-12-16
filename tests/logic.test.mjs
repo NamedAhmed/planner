@@ -76,8 +76,8 @@ test("progress counts each task once across uneven sections", () => {
   const next = moveSection(p, "Testing", "QA");
   assert.deepEqual(next.sections, ["Design", "QA", "Launch", "General"]);
   assert.equal(next.tasks[1].tag, "QA");
-  assert.equal(toggleTask(toggleTask(p.tasks[1])).status, 0);
-  assert.equal(toggleTask(p.tasks[1]).status, 2);
+  assert.equal(toggleTask(p.tasks[1]).status, 1);
+  assert.equal(toggleTask(toggleTask(p.tasks[1])).status, 2);
   // Removing a section moves its tasks to General.
   assert.equal(moveSection(p, "Design", "").tasks[0].tag, "");
 });
@@ -142,17 +142,29 @@ test("new projects start blank", () => {
   assert.deepEqual(load('{"a":1}'), []);
 });
 
-test("click completes or reopens, hold toggles in progress without changing steps", () => {
+test("three clicks cycle through in progress, done, and to do without changing steps", () => {
   const todo = { status: 0, steps: [{ done: true }, { done: false }] };
-  const active = toggleTask(todo, 1);
+  const active = toggleTask(todo);
   assert.equal(active.status, 1);
   assert.equal(taskFraction(active), 0.5);
   assert.equal(taskFraction({ status: 1 }), 0);
-  assert.deepEqual(toggleTask(active, 1), todo);
   const done = toggleTask(active);
   assert.equal(done.status, 2);
   assert.deepEqual(toggleTask(done), todo);
-  assert.deepEqual(toggleTask(done, 1), active);
+  assert.equal(toggleTask({}).status, 1);
+});
+
+test("progress splits active work into completed steps and remaining work", () => {
+  const half = { status: 1, steps: [{ done: true }, { done: false }] };
+  const mixed = progress([{ status: 2 }, half, { status: 1 }, { status: 0 }]);
+  assert.equal(mixed.completed, 37.5);
+  assert.equal(mixed.percent, 38);
+  assert.equal(mixed.doing, 37.5);
+  assert.equal(progress([half, { status: 1 }]).doing, 75);
+  assert.equal(progress([{ ...half, status: 0 }]).doing, 0);
+  assert.equal(progress([toggleTask(half)]).completed, 100);
+  assert.equal(progress([]).doing, 0);
+  assert.equal(progress([]).completed, 0);
 });
 
 test("status groups preserve row order, empty columns and part membership on drop", () => {

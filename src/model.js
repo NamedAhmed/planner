@@ -13,12 +13,20 @@ export function taskFraction(t) {
   return steps.length ? steps.filter((s) => s.done).length / steps.length : 0;
 }
 
-/** `done` counts finished tasks; `percent` rolls partial steps in as fractions. */
+/** Checked steps fill the completed segment. Only the unfinished share of
+ * an active task is blue, so the two segments never count work twice. */
 export function progress(tasks) {
-  const total = tasks.length,
-    done = tasks.filter((t) => t.status === 2).length,
-    sum = tasks.reduce((n, t) => n + taskFraction(t), 0);
-  return { done, total, sum, percent: total ? Math.round((100 * sum) / total) : 0 };
+  const total = tasks.length;
+  let done = 0, sum = 0, remaining = 0;
+  for (const task of tasks) {
+    const fraction = taskFraction(task);
+    sum += fraction;
+    if (task.status === 2) done++;
+    if (task.status === 1) remaining += 1 - fraction;
+  }
+  const completed = total ? (100 * sum) / total : 0;
+  const doing = total ? (100 * remaining) / total : 0;
+  return { done, total, sum, completed, doing, percent: Math.round(completed) };
 }
 /** Per-section completion, in section order. */
 export function sectionProgress(p) {
@@ -49,9 +57,9 @@ export function tasksByStatus(tasks) {
   return groups;
 }
 
-export const toggleTask = (t, target = 2) => ({
+export const toggleTask = (t) => ({
   ...t,
-  status: t.status === target ? 0 : target,
+  status: (statusOf(t) + 1) % 3,
 });
 
 export const PANEL_IDS = ["sketch", "doc", "files", "links", "team", "diagram", "repo"];
