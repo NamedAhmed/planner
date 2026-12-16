@@ -237,7 +237,7 @@ export default function Studio(props) {
           />
         )}
         <div className="dock">
-          <Slot id={left} {...slotProps} onPick={(id) => patch(setSlot(p, 0, id))} />
+          <Slot key={p.id + "-0"} id={left} {...slotProps} onPick={(id, change) => patch({ ...setSlot(p, 0, id), ...change })} />
           {!narrow && (
             <Split
               label="Resize panels"
@@ -246,7 +246,7 @@ export default function Studio(props) {
               set={set("split", 25, 75)}
             />
           )}
-          <Slot id={right} {...slotProps} onPick={(id) => patch(setSlot(p, 1, id))} />
+          <Slot key={p.id + "-1"} id={right} {...slotProps} onPick={(id, change) => patch({ ...setSlot(p, 1, id), ...change })} />
         </div>
       </div>
       <nav className="phonebar glass">
