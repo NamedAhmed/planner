@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Archive,
   ArchiveRestore,
+  Check,
   ClipboardList,
   Copy,
   Download,
@@ -9,6 +11,7 @@ import {
   House,
   Link2,
   Layers,
+  Palette,
   Plus,
   Settings2,
   Share2,
@@ -22,7 +25,7 @@ import { exportProject, importProject } from "./transfer";
 import { ProjectIcon } from "./icons";
 import "./shell.css";
 
-import { ProjectFields, People, colors, withEmails } from "./editors";
+import { BackgroundSwatches, ProjectFields, People, colors, withEmails } from "./editors";
 
 export { colors };
 
@@ -91,6 +94,120 @@ export function Dialog({ label, close, children, className = "" }) {
 
 export const WelcomeDraft = React.createContext(null);
 
+export const ThemeContext = React.createContext(null);
+export const themes = {
+  black: "Black", liquid: "Liquid", graphite: "Graphite",
+  paper: "Paper", midnight: "Midnight blue", system: "System",
+};
+
+function ThemePicker() {
+  const { choice, select } = React.useContext(ThemeContext);
+  return (
+    <div className="themechoices" role="group" aria-label="Personal theme">
+      {Object.entries(themes).map(([id, name]) => (
+        <button key={id} aria-pressed={id === choice} onClick={() => select(id)}
+          title={id === "system" ? "Follow system appearance" : name}>
+          <i data-theme={id} aria-hidden="true">
+            <b data-theme={id === "system" ? "black" : undefined} />
+            <b data-theme={id === "system" ? "paper" : undefined} />
+          </i>
+          {name}
+          {id === choice && <Check aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ThemeButton({ rail }) {
+  const [open, toggle] = useState(false);
+  return (
+    <>
+      <button title="Personal theme" aria-label="Personal theme" onClick={() => toggle(true)}>
+        <Palette />{rail && <span>Theme</span>}
+      </button>
+      {open && createPortal(
+        <Dialog label="Personal theme" close={() => toggle(false)}>
+          <ThemePicker />
+        </Dialog>, document.body
+      )}
+    </>
+  );
+}
+
+// Only local raster data is allowed here. Imported projects can't load remote URLs.
+export function canvasBackdrop(value) {
+  if (value === "dots" || value === "grid") return { "data-backdrop": value };
+  if (typeof value === "string" && /^data:image\/(jpeg|webp|png);base64,[a-zA-Z0-9+/]+=*$/.test(value)) {
+    return { "data-backdrop": "image", style: { "--picture": 'url("' + value + '")' } };
+  }
+  return {};
+}
+
+async function readBackdrop(file) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  // Bound the inline image so a photo doesn't fill the local project cache.
+  for (const quality of [0.78, 0.55, 0.32]) {
+    const data = canvas.toDataURL("image/jpeg", quality);
+    if (data.length < 240000 && data.startsWith("data:image/jpeg;")) return data;
+  }
+  throw new Error("Photo too large");
+}
+
+function Look({ p, patch }) {
+  const file = useRef();
+  const [error, fail] = useState("");
+  const [busy, loading] = useState(false);
+  const backdrop = React.useMemo(() => canvasBackdrop(p.backdrop), [p.backdrop]);
+  const current = backdrop["data-backdrop"] || "none";
+  async function upload(e) {
+    const photo = e.target.files[0];
+    if (!photo) return;
+    e.target.value = "";
+    fail("");
+    loading(true);
+    try {
+      const data = await readBackdrop(photo);
+      if (file.current) patch({ backdrop: data });
+    } catch {
+      fail("Couldn't use this image. Try a smaller JPEG or PNG.");
+    } finally {
+      loading(false);
+    }
+  }
+  return (
+    <div className="look">
+      <h3>Personal theme</h3>
+      <ThemePicker />
+      <h3>Project canvas</h3>
+      <BackgroundSwatches p={p} patch={patch} />
+      <div className="backdrops" role="group" aria-label="Backdrop">
+        {["none", "dots", "grid", "image"].map(id => (
+          <button key={id} aria-pressed={current === id} disabled={busy} onClick={() => {
+            fail("");
+            if (id === "image") file.current.click();
+            else patch({ backdrop: id === "none" ? null : id });
+          }}>
+            <i {...(id === "image" ? current === id ? backdrop : {} : canvasBackdrop(id))} aria-hidden="true">
+              {id === "image" && current !== id && <Upload />}
+            </i>
+            {id === "image" && busy ? "Loading…" : id[0].toUpperCase() + id.slice(1)}
+            {current === id && <Check aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+      <input hidden ref={file} type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} />
+      {error && <p className="danger" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export function NewProject({ create, placeholder = "Project name", autoFocus }) {
   const [name, type] = React.useContext(WelcomeDraft);
   return (
@@ -129,6 +246,7 @@ export function Rail({ p, projects, select, show, goHome }) {
           <button title="New project" onClick={() => show("New project")}><Plus /><span>New project</span></button>
         </nav>
         <div className="railbottom">
+          <ThemeButton rail />
           <button title="Project settings" onClick={() => show("Settings")}><Settings2 /><span>Settings</span></button>
         </div>
       </aside>
@@ -227,7 +345,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
     );
     close();
   }
-  const tabs = ["Project", "Data"];
+  const tabs = ["Project", "Look", "Data"];
   return (
     <Dialog label="Settings" close={close} className="settings">
       <div className="segments" role="tablist">
@@ -246,11 +364,12 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
         <>
           <ProjectFields p={p} patch={set} />
           <button className="resetlook" onClick={() => {
-            set({ tint: colors[0], bg: "#000000" });
+            set({ tint: colors[0], bg: "#000000", backdrop: null });
             resetLayout();
           }}>Reset look and layout</button>
         </>
       )}
+      {tab === "Look" && <Look p={p} patch={set} />}
       {tab === "Data" && (
         <>
           <div className="optionslist">
@@ -502,6 +621,7 @@ export function Home(props) {
       <header>
         <h1>Projects</h1>
         <div className="spacer" />
+        <ThemeButton />
         {account}
         <button title="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
       </header>

@@ -16,6 +16,7 @@ import {
   Share,
   ToolsDialog,
   JoinDialog,
+  canvasBackdrop,
   colors as accents,
 } from "./Shell";
 
@@ -156,9 +157,12 @@ export default function Studio(props) {
   useEffect(() => {
     show("");
   }, [p?.id]);
+  const canvas = p?.bg && p.bg !== "#000000" ? p.bg : "var(--bg)";
   useEffect(() => {
-    document.body.style.background = p?.bg || "#000";
-  }, [p?.bg]);
+    // Match the exposed canvas during overscroll, then restore the personal theme.
+    document.body.style.background = canvas;
+    return () => document.body.style.removeProperty("background");
+  }, [canvas]);
   if (!p)
     return (
       <>
@@ -191,8 +195,8 @@ export default function Studio(props) {
     <main
       className="studio"
       style={{
-        "--accent": p.tint || accents[0],
-        "--bg": p.bg || "#000000",
+        "--tint": p.tint || accents[0],
+        "--canvas": canvas,
         "--top": layout.top + "%",
         "--split": layout.split + "%",
       }}
@@ -200,7 +204,7 @@ export default function Studio(props) {
       {!narrow && (
         <Rail {...props} show={show} />
       )}
-      <div className="stage">
+      <div className="stage" {...canvasBackdrop(p.backdrop)}>
         <section className="plan glass">
           <Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share} />
           <Plan p={p} patch={patch} say={say} quick={quick} peers={props.sync?.peers} setViewing={props.sync?.setViewing} />

@@ -1,18 +1,13 @@
+@import "./themes.css";
+
 :root {
-  color-scheme: dark;
-  --accent: #5eb8ff;
-  --bg: #000000;
-  --panel: #0a0a0a;
-  --line: #ffffff1a;
-  --muted: #ffffffbf;
-  --faint: #ffffff80;
   --gap: 14px;
   font:
     15px/1.5 "Inter Variable",
     -apple-system,
     system-ui,
     sans-serif;
-  color: white;
+  color: var(--text);
   font-synthesis: none;
 }
 * {
@@ -20,7 +15,14 @@
 }
 body {
   margin: 0;
-  background: #000;
+  background: var(--bg);
+}
+::selection {
+  background: color-mix(in srgb, var(--doing) 36%, transparent);
+}
+::placeholder {
+  color: var(--faint);
+  opacity: 1;
 }
 body.reordering,
 body.reordering * {
@@ -59,8 +61,8 @@ button {
 }
 button:hover,
 button[aria-pressed="true"] {
-  color: white;
-  background: #ffffff12;
+  color: var(--text);
+  background: var(--hover);
 }
 :is(button, input, textarea, [role="separator"]):focus-visible {
   outline: 2px solid var(--accent);
@@ -89,13 +91,11 @@ p {
 ::placeholder {
   color: var(--faint);
 }
-.studio,
 .first {
   background: var(--bg);
-  --panel: color-mix(in srgb, var(--bg) 95%, white);
 }
 .glass {
-  border: 1px solid #ffffff12;
+  border: 1px solid var(--hover);
   border-radius: 16px;
   background: var(--panel);
 }
@@ -107,8 +107,8 @@ p {
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
-  background: #f2f2f2;
-  color: #0a0a0a;
+  background: var(--text);
+  color: var(--bg);
   padding: 9px 20px;
   border-radius: 99px;
   z-index: 20;
@@ -155,7 +155,7 @@ p {
   width: 3px;
   height: 32px;
   border-radius: 4px;
-  background: #ffffff40;
+  background: var(--thumb);
 }
 .split.vertical i {
   width: 36px;
@@ -163,7 +163,7 @@ p {
 }
 .split:hover i,
 .split:focus i {
-  background: #ffffffc9;
+  background: var(--muted);
 }
 
 /* ---------- Rail ---------- */
@@ -210,7 +210,7 @@ p {
   color: var(--tint, var(--muted));
 }
 .rail nav button[aria-current="true"] {
-  color: white;
+  color: var(--text);
   background: color-mix(in srgb, var(--tint) 20%, transparent);
 }
 .railbottom {
@@ -222,7 +222,7 @@ p {
   font-size: 14px;
 }
 .newproject:focus {
-  background: #ffffff10;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .archived {
@@ -267,13 +267,12 @@ p {
 }
 .ring circle {
   fill: none;
-  stroke: #ffffff1f;
+  stroke: var(--line);
   stroke-width: 8;
 }
 .ring circle.arc {
-  stroke: var(--accent);
+  stroke: var(--done);
   transition: stroke-dasharray 0.36s ease;
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 30%, transparent));
 }
 .ring span {
   text-align: center;
@@ -297,7 +296,7 @@ p {
   font-size: clamp(22px, 2vw, 32px);
   font-weight: 520;
   letter-spacing: -0.04em;
-  color: white;
+  color: var(--text);
   padding: 0 6px;
   margin-left: -6px;
   line-height: 1.25;
@@ -305,7 +304,7 @@ p {
 }
 .nameinput {
   border-radius: 10px;
-  background: #ffffff10;
+  background: var(--surface);
   width: min(520px, 100%);
 }
 .gear {
@@ -316,7 +315,7 @@ p {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #fff3 transparent;
+  scrollbar-color: var(--thumb) transparent;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 215px), 1fr));
   align-content: start;
@@ -344,14 +343,14 @@ p {
   font-size: 16px;
   font-weight: 560;
   letter-spacing: -0.025em;
-  color: white;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .inplace.editing {
   flex: 1;
   border-radius: 8px;
   padding: 3px 6px;
-  background: #ffffff12;
+  background: var(--hover);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .section .bar {
@@ -359,7 +358,7 @@ p {
   width: clamp(28px, 3vw, 60px);
   height: 4px;
   border-radius: 4px;
-  background: #ffffff24;
+  background: var(--track);
   overflow: hidden;
   flex: none;
 }
@@ -367,7 +366,7 @@ p {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: color-mix(in srgb, var(--accent), white 30%);
+  background: var(--done);
   transition: width 0.32s ease;
 }
 .section .pct {
@@ -381,7 +380,7 @@ p {
   padding: 4px;
 }
 .section.full .pct {
-  color: color-mix(in srgb, var(--accent), white 40%);
+  color: color-mix(in srgb, var(--accent), var(--text) 40%);
 }
 .task.flash {
   animation: flash 1.2s ease-out;
@@ -416,7 +415,7 @@ p {
   top: 0;
   z-index: 40;
   pointer-events: none;
-  background: #141414;
+  background: var(--raised);
   padding: 0 8px;
   will-change: transform;
 }
@@ -432,14 +431,14 @@ p {
   height: 20px;
   padding: 0;
   border-radius: 50%;
-  border: 1.5px solid #ffffff70;
+  border: 1.5px solid var(--edge);
 }
 .tick:hover {
-  border-color: white;
+  border-color: var(--text);
 }
 .tick.done {
-  color: #142236;
-  background: color-mix(in srgb, var(--accent), white 55%);
+  color: var(--bg);
+  background: var(--done);
   border-color: transparent;
 }
 .tick .lucide {
@@ -458,7 +457,7 @@ p {
   text-align: left;
   padding: 7px 3px;
   font-size: 15px;
-  color: #fafaff;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .tasktitle:hover {
@@ -466,7 +465,7 @@ p {
 }
 .complete .tasktitle {
   text-decoration: line-through;
-  color: #ffffff8a;
+  color: var(--faint);
 }
 .chev {
   padding: 4px;
@@ -491,7 +490,7 @@ p {
   margin: 0 0 8px 28px;
   padding: 8px 10px;
   border-radius: 12px;
-  background: #ffffff0b;
+  background: var(--subtle);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -499,7 +498,7 @@ p {
 }
 .details textarea {
   resize: none;
-  color: #f0f4ff;
+  color: var(--text);
   line-height: 1.5;
 }
 .step {
@@ -558,7 +557,7 @@ p {
   margin-top: 4px;
   padding: 7px 10px;
   border-radius: 10px;
-  background: #ffffff10;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--accent);
   line-height: 1.5;
 }
@@ -574,7 +573,7 @@ p {
 }
 .newsection:focus {
   padding-inline: 10px;
-  background: #ffffff10;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .starter {
@@ -591,7 +590,7 @@ p {
   margin: 6px 0 16px;
 }
 .starter .newsection {
-  background: #ffffff0d;
+  background: var(--surface);
   padding-inline: 12px;
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -604,7 +603,7 @@ p {
   display: grid;
   place-items: center;
   padding: 14px;
-  background: #0009;
+  background: var(--scrim);
 }
 .sheet {
   width: min(440px, 100%);
@@ -633,7 +632,7 @@ p {
 .sheet input[type="file"] {
   padding: 9px 12px;
   border-radius: 12px;
-  background: #ffffff0f;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
   width: 100%;
   font-size: 15px;
@@ -668,14 +667,14 @@ p {
   gap: 4px;
   padding: 3px;
   border-radius: 14px;
-  background: #ffffff0d;
+  background: var(--surface);
 }
 .segments button {
   flex: 1;
 }
 .segments button[aria-selected="true"] {
-  color: white;
-  background: #ffffff1c;
+  color: var(--text);
+  background: var(--line);
 }
 .optionslist {
   display: flex;
@@ -686,11 +685,11 @@ p {
 .projectentry > button:first-child {
   justify-content: flex-start;
   padding: 10px 10px;
-  color: white;
+  color: var(--text);
 }
 .optionslist > button:hover,
 .projectentry > button:hover {
-  background: #ffffff12;
+  background: var(--hover);
 }
 .projectentry {
   display: flex;
@@ -713,19 +712,19 @@ p {
   font-variant-numeric: tabular-nums;
 }
 .projectentry [aria-current="true"] {
-  background: #ffffff14;
+  background: var(--hover);
 }
 .primary {
   background: var(--accent);
-  color: #101925;
+  color: var(--on-accent);
   padding: 8px 16px;
 }
 .primary:hover {
-  background: color-mix(in srgb, var(--accent), white 15%);
-  color: #101925;
+  background: color-mix(in srgb, var(--accent), var(--text) 15%);
+  color: var(--on-accent);
 }
 .danger {
-  color: #ffb1a3;
+  color: var(--danger);
 }
 .swatches {
   display: flex;
@@ -739,14 +738,14 @@ p {
   height: 24px;
   padding: 0;
   border-radius: 50%;
-  color: #101925;
+  color: var(--ink);
 }
 .swatches .lucide {
   width: 13px;
   stroke-width: 3;
 }
 .customswatch {
-  background: #ffffff1f;
+  background: var(--line);
   cursor: pointer;
   overflow: hidden;
 }
@@ -788,7 +787,7 @@ p {
   min-height: 0;
   overflow: auto;
   border-radius: 14px;
-  background: #ffffff08;
+  background: var(--subtle);
   scrollbar-width: thin;
 }
 .drawingview svg {
@@ -824,8 +823,8 @@ p {
   cursor: default;
 }
 .drawtools button[aria-pressed="true"] {
-  background: #ffffff19;
-  color: #c6e3ff;
+  background: var(--line);
+  color: var(--accent);
 }
 .drawtools label {
   flex: none;
@@ -845,7 +844,7 @@ p {
 .sketchlabel {
   padding: 4px 6px 4px 12px;
   border-radius: 12px;
-  background: #ffffff10;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .sketchlabel input {
@@ -863,7 +862,7 @@ p {
   flex: 1;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #fff3 transparent;
+  scrollbar-color: var(--thumb) transparent;
 }
 .notemirror,
 .notebody textarea {
@@ -880,7 +879,7 @@ p {
   position: relative;
   z-index: 1;
   min-height: 100%;
-  color: #f5f5fb;
+  color: var(--text);
   pointer-events: none;
 }
 .notemirror > div {
@@ -889,7 +888,7 @@ p {
 .notemirror .converted {
   color: var(--faint);
   text-decoration: line-through;
-  text-decoration-color: #ffffff60;
+  text-decoration-color: var(--edge);
 }
 .notebody textarea {
   position: absolute;
@@ -899,7 +898,7 @@ p {
   resize: none;
   overflow: hidden;
   color: transparent;
-  caret-color: white;
+  caret-color: var(--text);
   background: none;
 }
 .notebody textarea::placeholder {
@@ -915,8 +914,8 @@ p {
   padding: 3px 8px;
   gap: 4px;
   border-radius: 99px;
-  color: color-mix(in srgb, var(--accent), white 35%);
-  background: #ffffff0f;
+  color: color-mix(in srgb, var(--accent), var(--text) 35%);
+  background: var(--surface);
   text-decoration: none;
   opacity: 0.55;
   max-width: 80px;
@@ -958,7 +957,7 @@ p {
   font-size: 18px;
   padding: 13px 16px;
   border-radius: 16px;
-  background: #ffffff10;
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .welcome .newproject:focus {
@@ -1021,7 +1020,7 @@ p {
     aspect-ratio: 900 / 460;
     padding: 0;
     border-radius: 14px;
-    background: #ffffff08;
+    background: var(--subtle);
   }
   .thumb > svg:first-child {
     width: 100%;
@@ -1046,7 +1045,7 @@ p {
     inset: 0;
     z-index: 15;
     padding: 10px;
-    background: #000000f2;
+    background: var(--bg);
   }
   .boardfull .panel {
     flex: 1;
@@ -1075,14 +1074,14 @@ p {
   .phonebar button {
     padding: 10px 18px;
     border-radius: 99px;
-    color: white;
+    color: var(--text);
   }
   .phonebar .plus {
     width: 50px;
     height: 50px;
     padding: 0;
     background: var(--accent);
-    color: #101925;
+    color: var(--on-accent);
   }
   .phonebar .plus .lucide {
     width: 24px;
@@ -1103,5 +1102,5 @@ p {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #ffffff30 transparent;
+  scrollbar-color: var(--thumb) transparent;
 }
