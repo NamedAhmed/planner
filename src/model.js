@@ -243,21 +243,35 @@ export function normalize(raw) {
   p.features = Object.fromEntries(
     Object.entries(DEFAULT_FEATURES).map(([k, d]) => [k, typeof f[k] === "boolean" ? f[k] : d]),
   );
-  const names = new Set();
+  const memberIds = new Set();
+  const emails = new Map();
+  const aliases = new Map();
   p.members = (Array.isArray(p.members) ? p.members : [])
     .map((m, i) => {
       const o = str(m) ? { name: m } : m;
-      if (!o || !str(o.name) || !o.name.trim()) return null;
+      if (!o) return null;
+      const email = str(o.email) ? o.email.trim().toLowerCase() : "";
+      const name = (str(o.name) && o.name.trim()) || email.split("@")[0];
+      if (!name) return null;
       let id = str(o.id) && o.id ? o.id : str(m) ? m : uid();
-      if (names.has(id)) id = uid();
-      names.add(id);
+      if (email && emails.has(email)) {
+        if (!memberIds.has(id)) aliases.set(id, emails.get(email));
+        return null;
+      }
+      if (memberIds.has(id)) id = uid();
+      memberIds.add(id);
+      if (email) emails.set(email, id);
       return {
         id,
-        name: o.name.trim(),
+        email,
+        name,
+        ...(Number.isFinite(o.updatedAt) && { updatedAt: o.updatedAt }),
         color: hex(o.color) ? o.color : MEMBER_COLORS[i % MEMBER_COLORS.length],
       };
     })
     .filter(Boolean);
+  if (aliases.size)
+    p.tasks = p.tasks.map(t => aliases.has(t.assignee) ? { ...t, assignee: aliases.get(t.assignee) } : t);
   return p;
 }
 

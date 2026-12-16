@@ -14,6 +14,6 @@ export const projectIcons = {
 export const iconNames = Object.keys(projectIcons);
 
 export function ProjectIcon({ name, ...rest }) {
-  const I = projectIcons[name] || Folder;
+  const I = Object.hasOwn(projectIcons, name) ? projectIcons[name] : Folder;
   return <I {...rest} />;
 }

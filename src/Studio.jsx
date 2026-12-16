@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Ellipsis, Layers, Plus, Share2, SlidersHorizontal } from "lucide-react";
-import { syncEnabled } from "./sync/client";
+import { Ellipsis, Layers, Plus, SlidersHorizontal } from "lucide-react";
 import Plan, { Ring } from "./Plan";
 import Slot from "./panels/Slot";
 import { setSlot, slotsOf } from "./panels/registry";
@@ -14,6 +13,7 @@ import {
   ProjectsDialog,
   Rail,
   SettingsDialog,
+  Share,
   ToolsDialog,
   JoinDialog,
   colors as accents,
@@ -66,7 +66,7 @@ function Header({ p, update, tools, sync, share }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
-      {p.features?.ring !== false && <Ring tasks={p.tasks} />}
+      <Ring tasks={p.tasks} />
       <div className="title">
         {naming ? (
           <input
@@ -97,24 +97,7 @@ function Header({ p, update, tools, sync, share }) {
         )}
       </div>
       <div className="spacer" />
-      {sync && sync.peers.length > 0 && (
-        <div className="avatars" aria-label="People here">
-          {sync.peers.slice(0, 4).map((x) => (
-            <i key={x.id} title={x.name} style={{ background: x.color }}>
-              {(x.name || "?").trim().charAt(0).toUpperCase()}
-            </i>
-          ))}
-          {sync.peers.length > 4 && <i className="more">+{sync.peers.length - 4}</i>}
-        </div>
-      )}
-      {sync && ["live", "offline", "error"].includes(sync.status) && (
-        <span className={"syncstate " + sync.status}>{sync.status === "live" ? "Live" : "Offline"}</span>
-      )}
-      {syncEnabled && share && (
-        <button className="gear" title="Share" onClick={share}>
-          <Share2 />
-        </button>
-      )}
+      {sync && share && <Share key={p.id} {...{ p, update, sync, share }} />}
       <button className="gear" title="Tools" onClick={tools}>
         <Ellipsis />
       </button>
@@ -215,12 +198,7 @@ export default function Studio(props) {
       }}
     >
       {!narrow && (
-        <Rail
-          {...props}
-          show={show}
-          expanded={!!layout.expanded}
-          setExpanded={(expanded) => setLayout((l) => ({ ...l, expanded }))}
-        />
+        <Rail {...props} show={show} />
       )}
       <div className="stage">
         <section className="plan glass">

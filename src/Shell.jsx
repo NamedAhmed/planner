@@ -6,6 +6,8 @@ import {
   Copy,
   Download,
   FilePlus2,
+  House,
+  Link2,
   Layers,
   Plus,
   Settings2,
@@ -20,16 +22,7 @@ import { exportProject, importProject } from "./transfer";
 import { ProjectIcon } from "./icons";
 import "./shell.css";
 
-import {
-  AccentPicker,
-  BackgroundPicker,
-  FeatureToggles,
-  IconGrid,
-  PanelsEditor,
-  Preview,
-  colors,
-  defaultFeatures,
-} from "./editors";
+import { ProjectFields, People, colors, withEmails } from "./editors";
 
 export { colors };
 
@@ -96,9 +89,14 @@ export function Dialog({ label, close, children, className = "" }) {
   );
 }
 
+export const WelcomeDraft = React.createContext(null);
+
 export function NewProject({ create, placeholder = "Project name", autoFocus }) {
+  const [name, type] = React.useContext(WelcomeDraft);
   return (
     <input
+      value={name}
+      onChange={e => type(e.target.value)}
       className="newproject"
       name="project"
       aria-label="New project name"
@@ -107,9 +105,8 @@ export function NewProject({ create, placeholder = "Project name", autoFocus }) 
       maxLength={80}
       onKeyDown={(e) => {
         const v = e.target.value.trim();
-        if (e.key === "Enter" && v) {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing && v) {
           create(v);
-          e.target.value = "";
         }
       }}
     />
@@ -117,50 +114,29 @@ export function NewProject({ create, placeholder = "Project name", autoFocus }) 
 }
 
 /** The icon rail: project switching on top, settings at the bottom. */
-export function Rail({ p, projects, select, show, expanded, setExpanded }) {
-  const active = projects.filter((a) => !a.archived);
+export function Rail({ p, projects, select, show, goHome }) {
   return (
-    <aside className={"rail glass" + (expanded ? " expanded" : "")}>
-      <button
-        className="brand"
-        title={expanded ? "Collapse projects" : "Expand projects"}
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <Layers />
-        {expanded && "Projects"}
-      </button>
-      <nav>
-        {active.map((a, i) => {
-          return (
-            <button
-              key={a.id}
-              title={a.name}
-              aria-current={a.id === p.id}
-              style={{ "--tint": a.tint || colors[i % colors.length] }}
-              onClick={() => select(a.id)}
-            >
-              <ProjectIcon name={a.icon} />
-              {expanded && <span>{a.name}</span>}
+    <div className="railspace">
+      <aside className="rail glass">
+        <button className="brand" title="Home" onClick={goHome}><House /><span>Home</span></button>
+        <nav>
+          {projects.filter(a => !a.archived).map(a => (
+            <button key={a.id} title={a.name} aria-current={a.id === p.id}
+              style={{ "--tint": a.tint || colors[0] }} onClick={() => select(a.id)}>
+              <ProjectIcon name={a.icon} /><span>{a.name}</span>
             </button>
-          );
-        })}
-        <button title="New project" onClick={() => show("New project")}>
-          <Plus />
-          {expanded && "New project"}
-        </button>
-      </nav>
-      <div className="railbottom">
-        <button title="Project settings" onClick={() => show("Settings")}>
-          <Settings2 />
-          {expanded && "Settings"}
-        </button>
-      </div>
-    </aside>
+          ))}
+          <button title="New project" onClick={() => show("New project")}><Plus /><span>New project</span></button>
+        </nav>
+        <div className="railbottom">
+          <button title="Project settings" onClick={() => show("Settings")}><Settings2 /><span>Settings</span></button>
+        </div>
+      </aside>
+    </div>
   );
 }
 
-export function ProjectsDialog({ p, projects, update, select, show, close }) {
+export function ProjectsDialog({ p, projects, update, select, show, close, goHome }) {
   const [q, filter] = useState(""),
     [archived, view] = useState(false);
   const active = projects.filter((a) => !a.archived),
@@ -214,6 +190,7 @@ export function ProjectsDialog({ p, projects, update, select, show, close }) {
         {!rows.length && <p>No matching projects.</p>}
       </div>
       <div className="switchline">
+        <button title="Home" onClick={goHome}><House /></button>
         {(archive.length > 0 || archived) && (
           <button
             onClick={() => {
@@ -236,12 +213,9 @@ export function ProjectsDialog({ p, projects, update, select, show, close }) {
 }
 
 export function SettingsDialog({ p, update, add, remove, say, show, close, resetLayout }) {
-  const [tab, choose] = useState("General");
+  const [tab, choose] = useState("Project");
   const [confirm, ask] = useState("");
-  const [draft, type] = useState(p.name);
-  const members = p.members || [];
-  const set = (obj) => update(p.id, obj);
-  const setMembers = (list, extra = {}) => set({ members: list, ...extra });
+  const set = obj => update(p.id, obj);
   function duplicate(template) {
     add(
       template
@@ -253,7 +227,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
     );
     close();
   }
-  const tabs = ["General", "Look", "Panels", "Features", "People", "Data"];
+  const tabs = ["Project", "Data"];
   return (
     <Dialog label="Settings" close={close} className="settings">
       <div className="segments" role="tablist">
@@ -268,115 +242,14 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
           </button>
         ))}
       </div>
-      {tab === "General" && (
+      {tab === "Project" && (
         <>
-          <label>
-            Project name
-            <input
-              className="field"
-              name="name"
-              value={draft}
-              maxLength={80}
-              onChange={(e) => {
-                type(e.target.value);
-                if (e.target.value.trim()) set({ name: e.target.value.trim() });
-              }}
-              onBlur={() => type(p.name)}
-            />
-          </label>
-          <span className="group">Icon</span>
-          <IconGrid value={p.icon} onChange={(icon) => set({ icon })} />
+          <ProjectFields p={p} patch={set} />
+          <button className="resetlook" onClick={() => {
+            set({ tint: colors[0], bg: "#000000" });
+            resetLayout();
+          }}>Reset look and layout</button>
         </>
-      )}
-      {tab === "Look" && (
-        <>
-          <span className="group">Accent</span>
-          <AccentPicker value={p.tint || colors[0]} onChange={(tint) => set({ tint })} />
-          <span className="group">Background</span>
-          <BackgroundPicker value={p.bg} onChange={(bg) => set({ bg })} />
-          <div className="switchline">
-            <div className="spacer" />
-            <button
-              onClick={() => {
-                set({ tint: colors[0], bg: "#000000" });
-                resetLayout();
-              }}
-            >
-              Reset look and layout
-            </button>
-          </div>
-        </>
-      )}
-      {tab === "Panels" && (
-        <PanelsEditor value={p} onChange={set} />
-      )}
-      {tab === "Features" && (
-        <FeatureToggles
-          value={{ ...defaultFeatures, ...p.features }}
-          onChange={(features) => set({ features })}
-        />
-      )}
-      {tab === "People" && (
-        <div className="people">
-          {!syncEnabled && <small className="note">Sharing is off. Set VITE_CONVEX_URL to turn it on (docs/sync.md).</small>}
-          {members.map((m) => (
-            <div className="person" key={m.id}>
-              <label className="dot" title={"Color for " + m.name} style={{ background: m.color }}>
-                <input
-                  type="color"
-                  aria-label={"Color for " + m.name}
-                  value={m.color}
-                  onChange={(e) =>
-                    setMembers(members.map((a) => (a.id === m.id ? { ...a, color: e.target.value } : a)))
-                  }
-                />
-              </label>
-              <input
-                className="field"
-                aria-label={"Name of " + m.name}
-                defaultValue={m.name}
-                maxLength={40}
-                onBlur={(e) => {
-                  const name = e.target.value.trim();
-                  if (!name) e.target.value = m.name;
-                  else if (name !== m.name)
-                    setMembers(members.map((a) => (a.id === m.id ? { ...a, name } : a)));
-                }}
-                onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
-              />
-              <button
-                title={"Remove " + m.name}
-                onClick={() =>
-                  setMembers(
-                    members.filter((a) => a.id !== m.id),
-                    {
-                      tasks: p.tasks.map((t) =>
-                        t.assignee === m.id ? { ...t, assignee: "" } : t,
-                      ),
-                    },
-                  )
-                }
-              >
-                <X />
-              </button>
-            </div>
-          ))}
-          <input
-            className="field"
-            aria-label="Add a person"
-            placeholder="+ Add a person"
-            maxLength={40}
-            onKeyDown={(e) => {
-              const name = e.target.value.trim();
-              if (e.key !== "Enter" || !name || e.nativeEvent.isComposing) return;
-              setMembers([
-                ...members,
-                { id: uid(), name, color: colors[members.length % colors.length] },
-              ]);
-              e.target.value = "";
-            }}
-          />
-        </div>
       )}
       {tab === "Data" && (
         <>
@@ -434,7 +307,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
     </Dialog>
   );
 }
-export function ToolsDialog({ show, close, newTask, share }) {
+export function ToolsDialog({ show, close, newTask, goHome }) {
   return (
     <Dialog label="Tools" close={close}>
       <div className="optionslist">
@@ -455,17 +328,7 @@ export function ToolsDialog({ show, close, newTask, share }) {
           <Layers />
           Projects
         </button>
-        {syncEnabled && share && (
-          <button
-            onClick={() => {
-              close();
-              share();
-            }}
-          >
-            <Share2 />
-            Share
-          </button>
-        )}
+        <button onClick={goHome}><House />Home</button>
         <button onClick={() => show("Settings")}>
           <Settings2 />
           Project settings
@@ -503,78 +366,34 @@ export function PasteDialog({ paste, close }) {
   );
 }
 
-export function NewProjectDialog({ create, show, close }) {
-  const [draft, set] = useState({
-    name: "",
-    icon: "Folder",
-    tint: colors[0],
-    bg: "#000000",
-    panels: ["sketch", "doc"],
-    enabled: undefined,
-    features: { ...defaultFeatures },
-  });
-  const [people, setPeople] = useState("");
-  const patch = (obj) => set((d) => ({ ...d, ...obj }));
-  const names = people
-    .split(/[,\n]/)
-    .map((n) => n.trim())
-    .filter(Boolean);
-  const members = names.map((name, i) => ({ id: uid(), name, color: colors[i % colors.length] }));
+export function NewProjectDialog({ create, add, say, close }) {
+  const [initialName] = React.useContext(WelcomeDraft);
+  const [importing, toggleImport] = useState(false);
+  const [draft, set] = useState(() => ({
+    name: initialName.trim(), icon: "Folder", tint: colors[0], bg: "#000000",
+    panels: ["sketch", "doc"], members: [],
+  }));
+  const [pending, changePending] = useState("");
+  if (importing) return <ImportDialog {...{ add, say, close }} />;
   return (
-    <Dialog label="New project" close={close} className="wide">
-      <form
-        className="stackform newform"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!draft.name.trim()) return;
-          create({ ...draft, name: draft.name.trim(), members });
-          close();
-        }}
-      >
-        <Preview p={draft} />
-        <input
-          data-focus
-          className="field"
-          aria-label="Project name"
-          name="name"
-          placeholder="Project name"
-          maxLength={80}
-          required
-          value={draft.name}
-          onChange={(e) => patch({ name: e.target.value })}
-        />
-        <span className="group">Icon</span>
-        <IconGrid value={draft.icon} onChange={(icon) => patch({ icon })} />
-        <span className="group">Accent</span>
-        <AccentPicker value={draft.tint} onChange={(tint) => patch({ tint })} />
-        <span className="group">Background</span>
-        <BackgroundPicker value={draft.bg} onChange={(bg) => patch({ bg })} />
-        <span className="group">Panels</span>
-        <PanelsEditor value={draft} onChange={patch} />
-        <span className="group">Features</span>
-        <FeatureToggles value={draft.features} onChange={(features) => patch({ features })} />
-        <label>
-          People (optional, comma separated)
-          <input
-            className="field"
-            name="people"
-            placeholder="Maya, Sam"
-            value={people}
-            onChange={(e) => setPeople(e.target.value)}
-          />
-        </label>
-        <div className="switchline sticky">
-          <button type="button" onClick={() => show("Import project")}>
-            <Upload />
-            Import
-          </button>
+    <Dialog label="New project" close={close}>
+      <form className="stackform newform" onSubmit={e => {
+        e.preventDefault();
+        if (!draft.name) return;
+        create({ ...draft, members: withEmails(draft.members, pending) });
+        close();
+      }}>
+        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} {...{ pending, changePending }} />
+        <div className="switchline">
+          <button type="button" onClick={() => toggleImport(true)}><Upload />Import</button>
           <div className="spacer" />
-          <button className="primary">Create project</button>
+          <button className="primary" disabled={!draft.name}>Create project</button>
         </div>
       </form>
     </Dialog>
   );
 }
+
 export function ImportDialog({ add, say, close }) {
   const [error, report] = useState("");
   return (
@@ -633,5 +452,127 @@ export function JoinDialog({ name: initial, accept, decline }) {
         </button>
       </form>
     </Dialog>
+  );
+}
+
+export function Home(props) {
+  const { projects, open, directory, account, update, p } = props;
+  const [modal, show] = useState("");
+  const [search, filter] = useState("");
+  const local = new Map(projects.map(a => [a.id, a]));
+  const entries = new Map(local);
+  for (const item of directory) {
+    const cached = local.get(item.id);
+    entries.set(item.id, { ...cached, ...item });
+  }
+  const all = [...entries.values()];
+  const close = () => show("");
+  const dialog = { ...props, show, close };
+  function group(title, match) {
+    const rows = all.filter(a => match(a) && a.name.toLowerCase().includes(search.trim().toLowerCase()));
+    if (!rows.length) return null;
+    return (
+      <section className="optionslist">
+        <h2>{title}</h2>
+        {rows.map(a => (
+          <div className="projectentry" key={a.id}>
+            <button onClick={async () => {
+              if (a.archived) update(a.id, { archived: false });
+              await open(a.id);
+            }}>
+              <ProjectIcon name={a.icon} style={{ color: a.tint || colors[0] }} />
+              <span>{a.name}</span>
+              {a.archived && <ArchiveRestore />}
+            </button>
+            {!a.archived && <button title={"Settings for " + a.name} onClick={async () => {
+              if (await open(a.id, true)) show("Settings");
+            }}><Settings2 /></button>}
+          </div>
+        ))}
+      </section>
+    );
+  }
+  const groups = [
+    group("Your projects", a => !a.archived && !a.shared),
+    group("Shared with you", a => !a.archived && a.shared),
+    group("Archived", a => a.archived),
+  ];
+  return (
+    <main className="projecthome">
+      <header>
+        <h1>Projects</h1>
+        <div className="spacer" />
+        {account}
+        <button title="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
+      </header>
+      {(all.length > 6 || search) && <input type="search" className="field" placeholder="Find a project"
+        aria-label="Find a project" value={search} onChange={e => filter(e.target.value)} />}
+      {groups.map((section, i) => <React.Fragment key={i}>{section}</React.Fragment>)}
+      {!groups.some(Boolean) && (search ? <p>No matching projects.</p> :
+        <button onClick={() => show("New project")}><Plus />New project</button>)}
+      {modal === "New project" && <NewProjectDialog {...dialog} />}
+      {modal === "Import project" && <ImportDialog {...dialog} />}
+      {modal === "Settings" && p && <SettingsDialog {...dialog} resetLayout={() => localStorage.removeItem("planner-layout")} />}
+    </main>
+  );
+}
+
+export function Share({ p, update, sync, share }) {
+  const [copied, mark] = useState(false);
+  const [open, toggle] = useState(false);
+  const root = useRef(null);
+  const button = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    root.current.querySelector("input")?.focus();
+    const outside = e => {
+      if (!root.current.contains(e.target)) toggle(false);
+    };
+    function escape(e) {
+      if (e.key !== "Escape") return;
+      toggle(false);
+      button.current.focus();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const live = sync.status === "live";
+  return (
+    <div className="sharebox" ref={root}>
+      <button className="gear" title="Share" aria-label="Share" aria-expanded={open} ref={button}
+        aria-haspopup="dialog" onClick={() => {
+          if (copied || !syncEnabled) return toggle(!open);
+          share();
+          mark(true);
+        }}>
+        <Share2 />{sync.peers.length > 0 && <i />}
+      </button>
+      {open && (
+        <section role="dialog" aria-label="Share project" className="sharemenu glass">
+          <header>
+            <h3>People</h3>
+            <div className="spacer" />
+            {syncEnabled && <button title="Copy link" onClick={share}><Link2 /></button>}
+            <button title="Close" onClick={() => { toggle(false); button.current.focus(); }}><X /></button>
+          </header>
+          <People p={p} patch={obj => update(p.id, obj)} compact />
+          <small>{syncEnabled ? "Anyone with the link can edit." : "Saved on this device. Link sharing is off."}</small>
+          {syncEnabled && (
+            <div className="presence">
+              <small className={live ? "live" : ""}>{live ? "Live" : sync.status === "connecting" ? "Connecting" : "Offline"}</small>
+              {sync.peers.map(peer => <span key={peer.id} title={peer.name} style={{ color: peer.color }}>
+                {peer.name.slice(0, 1).toUpperCase()}
+              </span>)}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
   );
 }

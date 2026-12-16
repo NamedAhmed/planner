@@ -2,14 +2,19 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./app.css";
-import { load, newProject, normalize, storageKey } from "./model";
-import { syncEnabled } from "./sync/client";
+import { DEFAULT_FEATURES, load, newProject, normalize, storageKey } from "./model";
+import { useConvexAuth, useQuery } from "convex/react";
+import { ConvexAuthProvider, useAuthActions } from "@convex-dev/auth/react";
+import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
+import { LogOut } from "lucide-react";
+import { api } from "../convex/_generated/api";
+import { convex, syncEnabled } from "./sync/client";
+import { Home, WelcomeDraft } from "./Shell";
 import { stampChanges } from "./sync/merge";
 import { useProjectSync } from "./sync/useProjectSync";
 import { fetchProject, getGuest, guestMember, parseJoinId, setGuestName } from "./sync/join";
 
-const sharedKey = "planner-shared";
-const readShared = () => {
+const readShared = (sharedKey) => {
   try {
     return new Set(JSON.parse(localStorage[sharedKey] || "[]"));
   } catch {
@@ -19,20 +24,44 @@ const readShared = () => {
 const clearJoinUrl = () => history.replaceState(null, "", location.pathname);
 import Studio from "./Studio";
 
-function App() {
-  const [projects, set] = useState(() =>
-    load(localStorage.getItem(storageKey)),
+function App({ user, account, directory }) {
+  const suffix = user ? ":" + user.id : "";
+  const key = storageKey + suffix;
+  const sharedKey = "planner-shared" + suffix;
+  const currentKey = "plannerProject" + suffix;
+  const inviteKey = "planner-invitations" + suffix;
+  const [draft, setDraft] = useState("");
+  const [home, showHome] = useState(() => !!user || localStorage[currentKey] === "home");
+  const [stored, set] = useState(() =>
+    load(localStorage.getItem(key)),
   );
-  const [currentId, select] = useState(() => localStorage.plannerProject);
+  // Keep the offline cache, but don't reclassify a withdrawn invitation as an owned project.
+  const invites = useRef(null);
+  if (!invites.current) invites.current = readShared(inviteKey);
+  const listed = new Set(directory?.map(item => item.id));
+  const projects = directory
+    ? stored.filter(a => !invites.current.has(a.id) || listed.has(a.id))
+    : stored;
+  useEffect(() => {
+    if (!directory) return;
+    for (const item of directory) {
+      if (item.shared) invites.current.add(item.id);
+      else invites.current.delete(item.id);
+    }
+    localStorage[inviteKey] = JSON.stringify([...invites.current]);
+  }, [directory, inviteKey]);
+  const [currentId, select] = useState(() => localStorage[currentKey]);
   const [msg, say] = useState("");
   const history = useRef(new Map()); // project id -> { past, future, key, at }
-  const p =
+  const selected =
     projects.find((a) => a.id === currentId && !a.archived) ||
     projects.find((a) => !a.archived) ||
     null;
+  const p = React.useMemo(() => selected && Object.values(selected.features || {}).includes(false)
+    ? { ...selected, features: DEFAULT_FEATURES } : selected, [selected]);
   const current = useRef(p);
   current.current = p;
-  const [shared, setShared] = useState(readShared);
+  const [shared, setShared] = useState(() => readShared(sharedKey));
   const [join, setJoin] = useState(() => (syncEnabled ? parseJoinId() : null));
   const markShared = (id) =>
     setShared((s) => {
@@ -43,39 +72,57 @@ function App() {
   const sync = useProjectSync(
     p,
     (merged) => set((arr) => arr.map((a) => (a.id === merged.id ? normalize(merged) : a))),
-    { active: !!p && shared.has(p.id) },
+    { active: !!p && (!!user || shared.has(p.id)) },
   );
 
   function update(id, obj) {
+    if (syncEnabled && obj.members?.some(m => m.email) && !shared.has(id)) markShared(id);
     set((arr) => arr.map((a) => (a.id === id ? stampChanges(a, { ...a, ...obj }) : a)));
   }
   function share() {
     const url = sync.share();
     if (!url || !p) return;
     markShared(p.id);
-    navigator.clipboard
-      ?.writeText(url)
+    if (!navigator.clipboard) return say(url);
+    navigator.clipboard.writeText(url)
       .then(() => say("Link copied"))
       .catch(() => say(url));
+  }
+  async function open(id, settings = false) {
+    if (!projects.some(a => a.id === id)) {
+      const row = await fetchProject(id);
+      const doc = row && normalize(row.data);
+      if (!doc) {
+        say("Could not open this project");
+        return false;
+      }
+      set(arr => arr.some(a => a.id === id) ? arr : [...arr, doc]);
+      markShared(id);
+    }
+    select(id);
+    showHome(settings);
+    return true;
   }
   // Opening a share link: a project we already have just opens; otherwise ask for a name.
   useEffect(() => {
     if (!join || !projects.some((a) => a.id === join)) return;
     select(join);
+    showHome(false);
     markShared(join);
     setJoin(null);
     clearJoinUrl();
   }, []);
   async function accept(name) {
-    setGuestName(name);
+    if (!user) setGuestName(name);
     const row = await fetchProject(join);
     setJoin(null);
     clearJoinUrl();
     if (!row) return say("Couldn’t open that link");
     const doc = normalize(row.data);
-    const next = doc.members.some((m) => m.id === getGuest().id)
+    const member = user ? { ...guestMember(user.name), id: user.id, email: user.email } : guestMember(name);
+    const next = doc.members.some(m => m.id === member.id || (user && m.email === user.email))
       ? doc
-      : normalize(stampChanges(doc, { ...doc, members: [...doc.members, guestMember(name)] }));
+      : normalize(stampChanges(doc, { ...doc, members: [...doc.members, member] }));
     add(next);
     markShared(next.id);
   }
@@ -114,20 +161,23 @@ function App() {
     say(redo ? "Redone" : "Undone");
   }
   function add(project) {
+    setDraft("");
     set((arr) => [...arr, project]);
     select(project.id);
+    showHome(false);
   }
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(projects));
+      localStorage.setItem(key, JSON.stringify(stored));
     } catch {
       say("Couldn’t save. Browser storage is full.");
     }
-  }, [projects]);
+  }, [stored]);
   useEffect(() => {
-    if (p) localStorage.plannerProject = p.id;
-  }, [p?.id]);
+    if (home) localStorage[currentKey] = "home";
+    else if (p) localStorage[currentKey] = p.id;
+  }, [p?.id, home]);
   useEffect(() => {
     if (!msg) return;
     const timer = setTimeout(() => say(""), 3000);
@@ -135,7 +185,7 @@ function App() {
   }, [msg]);
   useEffect(() => {
     function sync(e) {
-      if (e.key !== storageKey || !e.newValue) return;
+      if (e.key !== key || !e.newValue) return;
       history.current.clear();
       set(load(e.newValue));
     }
@@ -158,27 +208,68 @@ function App() {
     };
   }, []);
 
+  const joinDialog = join && projects.every(a => a.id !== join)
+    ? { name: user?.name || getGuest().name, accept, decline } : null;
+  const props = {
+    p, projects, patch, say, select, add, sync, share, update, open, directory: directory || [], account,
+    goHome: () => {
+      document.body.style.background = "#000";
+      showHome(true);
+    },
+    join: joinDialog,
+    create(opts) {
+      const project = typeof opts === "string" ? newProject(opts) : newProject(opts.name, opts);
+      if (syncEnabled && project.members.some(m => m.email)) markShared(project.id);
+      add(project);
+    },
+    remove(id) {
+      history.current.delete(id);
+      set(arr => arr.filter(a => a.id !== id));
+    },
+  };
   return (
-    <>
-      <Studio
-        {...{ p, projects, patch, say, select, add, sync, share }}
-        join={join && projects.every((a) => a.id !== join) ? { name: getGuest().name, accept, decline } : null}
-        update={update}
-        create={(opts) =>
-          add(typeof opts === "string" ? newProject(opts) : newProject(opts.name, opts))
-        }
-        remove={(id) => {
-          history.current.delete(id);
-          set((arr) => arr.filter((a) => a.id !== id));
-        }}
-      />
+    <WelcomeDraft.Provider value={[draft, setDraft]}>
+      {home && !joinDialog ? <Home {...props} /> : (
+        <>
+          {!p && account && <div className="welcomeaccount">{account}</div>}
+          <Studio {...props} />
+        </>
+      )}
       {msg && (
         <div className="toast" role="status">
           {msg}
         </div>
       )}
-    </>
+    </WelcomeDraft.Provider>
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+function Connected() {
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const { signIn } = useSignInWithGoogle(api.auth);
+  const { signOut } = useAuthActions();
+  const { flowError } = useOauth();
+  const user = useQuery(api.users.current, isAuthenticated ? {} : "skip");
+  const directory = useQuery(api.directory.mine, user ? {} : "skip");
+  const [failed, fail] = useState(false);
+  const account = user ? (
+    <button title={"Sign out of " + user.email} onClick={() => signOut()}>
+      <span>{user.name}</span><LogOut />
+    </button>
+  ) : (
+    <button disabled={isLoading || isAuthenticated} onClick={async () => {
+      fail(false);
+      const result = await signIn();
+      if (result.status !== "redirect") fail(true);
+    }}>{failed || flowError ? "Retry Google sign-in" : "Sign in with Google"}</button>
+  );
+  return <App key={user?.id || "local"} {...{ user, directory, account }} />;
+}
+
+createRoot(document.getElementById("root")).render(
+  convex ? (
+    <ConvexAuthProvider client={convex} api={api.auth}>
+      <Connected />
+    </ConvexAuthProvider>
+  ) : <App />,
+);
