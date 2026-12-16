@@ -8,6 +8,8 @@
 
 **Round 3 (merged on round2):** calmer create sheet and settings, email people, Google sign-in code (Convex Auth; dev env has placeholder AUTH_GOOGLE_ID/SECRET), home screen, rail that expands on hover, Share popover, panel tabs, whiteboard pages, drag between panels, diagram connections, Parts/Status toggle. All tests pass.
 
+**Round 4 (merged on round2):** whiteboard (sticky notes, shapes, frames, attached arrows, templates, sticky notes to tasks), diagram as a flow of work in lanes by part, `[[` task references in docs, condensed task rows, three-state circles and bars, avatars, personal themes (Black, Liquid, Graphite, Paper, Midnight, System) and per-project backdrops. 34 unit tests plus the studio and collab tests pass. Codex 2 ran out of credits partway through, and a Sonnet worker finished it.
+
 **To deploy (only when Ahmed says "deploy"):**
 1. Run `npx convex deploy` to create the prod deployment.
 2. Set Vercel env `VITE_CONVEX_URL` (prod) and `CONVEX_DEPLOY_KEY`, and set the build to `npx convex deploy --cmd "npm run build"`.
