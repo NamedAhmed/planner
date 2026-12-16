@@ -79,9 +79,11 @@ function App({ user, account, directory }) {
     if (syncEnabled && obj.members?.some(m => m.email) && !shared.has(id)) markShared(id);
     set((arr) => arr.map((a) => (a.id === id ? stampChanges(a, { ...a, ...obj }) : a)));
   }
-  function share() {
-    const url = sync.share();
-    if (!url || !p) return;
+  async function share() {
+    if (!p) return;
+    const url = await sync.share();
+    if (current.current?.id !== p.id) return;
+    if (!url) return say("Couldn’t share this project. Try again.");
     markShared(p.id);
     if (!navigator.clipboard) return say(url);
     navigator.clipboard.writeText(url)

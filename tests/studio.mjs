@@ -40,16 +40,18 @@ async function run(width) {
   assert.equal(await text("Old").count(), 0);
   assert.equal(await l(".chips").count(), 0);
   assert.equal(await l(".quick").count(), 0);
-  // The sheet opens from the first screen too; close it again.
+  // Opening and dismissing options preserves the welcome draft.
+  await l("[name=project]").fill("2D game");
   await click(text("Set up with options"));
-  await l(".sheet [name=name]").waitFor();
+  assert.equal(await l(".sheet [name=name]").inputValue(), "2D game");
   await page.keyboard.press("Escape");
   assert.equal(await l(".sheet").count(), 0);
 
-  // Create a project, then its sections.
-  await l("[name=project]").fill("2D game");
-  await l("[name=project]").press("Enter");
+  assert.equal(await l("[name=project]").inputValue(), "2D game");
+  await click(text("Set up with options"));
+  await click(text("Create project"));
   await text("What are the parts?").waitFor();
+  assert.equal(await title("Rename project").textContent(), "2D game");
   assert.equal(await l("[data-section]").count(), 0);
   assert.equal(await l(".starter button").count(), 0);
   assert.equal(await l('[type="date"]').count(), 0);
@@ -78,6 +80,18 @@ async function run(width) {
   await pct("33%");
   assert.equal(await section("Art").locator(".pct").textContent(), "100%");
   assert.equal(await l(".pulse").count(), 0);
+  await click(text("Status"));
+  await section("Done").getByText("Title screen").waitFor();
+  await click(title("Reopen Title screen"));
+  await section("To do").getByText("Title screen").waitFor();
+  await pct("0%");
+  await title("Complete Title screen").click({ delay: 550 });
+  await section("In progress").getByText("Title screen").waitFor();
+  await pct("0%");
+  await click(title("Complete Title screen"));
+  await click(text("Parts"));
+  await section("Art").getByText("Title screen").waitFor();
+  await pct("33%");
 
   // Inline details instead of a modal: description, step, the chevron collapses.
   await click(title("Details for Find 3 refs"));
@@ -114,38 +128,43 @@ async function run(width) {
 
   // Drag Find 3 refs (Research) above Title screen (Art): a gap shows where
   // it lands, and it moves across sections. Mouse drags; touch long-presses.
-  const grab = await l('[data-task] .tasktitle:text("Find 3 refs")').boundingBox();
-  const dest = await l('[data-task] .tasktitle:text("Title screen")').boundingBox();
-  const gx = grab.x + 20,
-    gy = grab.y + grab.height / 2,
-    tx = dest.x + 20,
-    ty = dest.y + 2;
-  const at = (i, n) => [gx + ((tx - gx) * i) / n, gy + ((ty - gy) * i) / n];
-  if (phone) {
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type, y) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: type === "touchEnd" ? [] : [{ x: y[0], y: y[1] }],
-      });
-    await touch("touchStart", at(0, 6));
-    await page.waitForTimeout(600);
-    for (let i = 1; i <= 6; i++) await touch("touchMove", at(i, 6));
-    await l(".dropslot").waitFor();
-    assert.equal(await l(".task.ghost").count(), 1);
-    await touch("touchEnd", at(6, 6));
-  } else {
-    await page.mouse.move(gx, gy);
-    await page.mouse.down();
-    await page.mouse.move(gx, gy + 8, { steps: 2 });
-    for (let i = 1; i <= 8; i++)
-      await page.mouse.move(...at(i, 8), { steps: 2 });
-    await l(".dropslot").waitFor();
-    assert.equal(await l(".task.ghost").count(), 1);
-    await page.mouse.up();
+  async function dragTask(target, panel = false) {
+    const indicator = panel ? target.and(l(".receiving")) : l(".dropslot");
+    const grab = await l('[data-task] .tasktitle:text("Find 3 refs")').boundingBox();
+    const dest = await target.boundingBox();
+    const gx = grab.x + 20,
+      gy = grab.y + grab.height / 2,
+      tx = dest.x + 20,
+      ty = dest.y + (panel ? dest.height / 2 : 2);
+    const at = (i, n) => [gx + ((tx - gx) * i) / n, gy + ((ty - gy) * i) / n];
+    if (phone) {
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, y) =>
+        cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x: y[0], y: y[1] }],
+        });
+      await touch("touchStart", at(0, 6));
+      await page.waitForTimeout(600);
+      for (let i = 1; i <= 6; i++) await touch("touchMove", at(i, 6));
+      await indicator.waitFor();
+      assert.equal(await l(".task.ghost").count(), 1);
+      await touch("touchEnd", at(6, 6));
+      await cdp.detach();
+    } else {
+      await page.mouse.move(gx, gy);
+      await page.mouse.down();
+      await page.mouse.move(gx, gy + 8, { steps: 2 });
+      for (let i = 1; i <= 8; i++)
+        await page.mouse.move(...at(i, 8), { steps: 2 });
+      await indicator.waitFor();
+      assert.equal(await l(".task.ghost").count(), 1);
+      await page.mouse.up();
+    }
+    await indicator.waitFor({ state: "detached" });
+    assert.equal(await l(".task.ghost").count(), 0);
   }
-  await l(".dropslot").waitFor({ state: "detached" });
-  assert.equal(await l(".task.ghost").count(), 0);
+  await dragTask(section("Art").locator(".tasktitle"));
   assert.deepEqual(await section("Art").locator(".tasktitle").allTextContents(), [
     "Find 3 refs",
     "Title screen",
@@ -157,7 +176,18 @@ async function run(width) {
   await page.keyboard.press("ControlOrMeta+z");
   assert.equal(await section("Research").locator(".task").count(), 1);
 
-  // Settings is a tabbed dialog; the header "…" opens Tools.
+  // A hidden panel receives the task through its tab and becomes active.
+  const left = l(".slot").first();
+  const diagram = left.locator('button[data-drop="diagram"]');
+  const taskId = await section("Research").locator("[data-task]").getAttribute("data-task");
+  await diagram.scrollIntoViewIfNeeded();
+  await dragTask(diagram, true);
+  await left.locator(`[data-node="${taskId}"]`).getByText("Find 3 refs").waitFor();
+  assert.equal(await diagram.getAttribute("aria-pressed"), "true");
+  assert.equal(await section("Research").locator(".task").count(), 1);
+  await click(left.locator('button[data-drop="sketch"]'));
+
+  // Tools opens the same settings as the desktop rail.
   await click(title("Tools"));
   await text("Paste tasks").waitFor();
   await click(text("Project settings"));
@@ -167,13 +197,16 @@ async function run(width) {
   assert.equal(await l(".sheet").count(), 0);
   if (!phone) {
     await click(title("Project settings"));
-    await page.getByRole("tab", { name: "Look" }).click();
+    await page.getByRole("tab", { name: "Project", selected: true }).waitFor();
     await text("Accent").waitFor();
     await page.keyboard.press("Escape");
   }
 
   // Whiteboard: on a phone it is a thumbnail that opens full screen.
   if (phone) await click(title("Open whiteboard"));
+  await click(title("New whiteboard page"));
+  await l('.panelbody[data-drop="sketch"] button.on[title="Page 2"]').waitFor();
+  await click(title("Draw"));
   const area = l('[aria-label="Sketch area"]');
   const r = await area.boundingBox();
   await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
@@ -183,6 +216,9 @@ async function run(width) {
   });
   await page.mouse.up();
   assert.equal(await area.locator("polyline").count(), 1);
+  await click(l('.panelbody[data-drop="sketch"]').getByTitle("Page 1", { exact: true }));
+  assert.equal(await area.locator("polyline").count(), 0);
+  await click(title("Page 2"));
   if (phone) {
     await click(title("Close whiteboard"));
     assert.equal(await l(".thumb polyline").count(), 1);
@@ -214,42 +250,42 @@ async function run(width) {
     assert.equal(await l(".rail nav button[title]").count(), 2);
     await click(title("New project"));
   }
-  // New project sheet: name, icon, background, panels, features, people.
-  await l(".sheet [name=name]").fill("Physics talk");
-  await l(".sheet").getByTitle("Rocket", { exact: true }).click();
-  await l(".sheet").getByTitle("Background #0b0810", { exact: true }).click();
-  await l(".sheet").getByLabel("Right slot").selectOption("links");
-  await l(".sheet").getByRole("switch", { name: /Progress ring/ }).click();
-  await l(".sheet [name=people]").fill("Maya, Sam");
-  await l(".sheet").getByText("Physics talk").first().waitFor(); // live preview
-  await l(".sheet [name=name]").press("Enter");
+  // Configure a second project with an icon, background, panels and people.
+  const sheet = l(".sheet");
+  assert.equal(await sheet.locator("[name=name]").inputValue(), "");
+  await sheet.locator("[name=name]").fill("Physics talk");
+  await click(title("Choose icon"));
+  await click(title("Rocket"));
+  await click(title("Background #0b0810"));
+  await click(sheet.getByRole("switch", { name: "Doc" }));
+  await sheet.getByLabel("Add by email").fill("maya@example.com, sam@example.com");
+  await click(text("Create project"));
   await text("What are the parts?").waitFor();
-  assert.equal(await l(".ring").count(), 0);
-  assert.equal(await l(".slot .switcher span").allTextContents().then((a) => a.join()), "Whiteboard,Links");
-  assert.equal(
-    await page.evaluate(() => document.body.style.background),
-    "rgb(11, 8, 16)",
-  );
+  assert.equal(await l(".ring").count(), 1);
+  const activePanels = () => l(".slot .switcher span").allTextContents();
+  assert.deepEqual(await activePanels(), ["Whiteboard", "Files"]);
+  assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
 
-  // Settings change the live app: features, slots, people.
   await click(title("Tools"));
   await click(text("Project settings"));
-  await page.getByRole("tab", { name: "Features" }).click();
-  await l(".sheet").getByRole("switch", { name: /Progress ring/ }).click();
-  await page.getByRole("tab", { name: "Panels" }).click();
-  await l(".sheet").getByLabel("Left slot").selectOption("files");
-  await page.getByRole("tab", { name: "People" }).click();
-  await l(".sheet").getByLabel("Add a person").fill("Ana");
-  await l(".sheet").getByLabel("Add a person").press("Enter");
-  assert.equal(await l(".sheet .person").count(), 3);
+  await sheet.getByRole("tab", { name: "Project", selected: true }).waitFor();
+  assert.doesNotMatch(await sheet.innerText(), /\bslots?\b/i);
+  await click(sheet.getByRole("switch", { name: "Doc" }));
+  await click(sheet.getByRole("switch", { name: "Whiteboard" }));
+  await sheet.getByLabel("Add by email").fill("ana@example.com");
+  await sheet.getByLabel("Add by email").press("Enter");
+  assert.equal(await sheet.locator(".person").count(), 3);
   await page.keyboard.press("Escape");
-  assert.equal(await l(".ring").count(), 1);
-  assert.equal(await l(".slot .switcher span").allTextContents().then((a) => a.join()), "Files,Links");
+  assert.deepEqual(await activePanels(), ["Files", "Links"]);
 
-  // Switch a panel from its header menu.
-  await l(".slot .switcher").first().click();
-  await l(".slotmenu").getByText("Doc", { exact: true }).click();
-  assert.equal(await l(".slot .switcher span").first().textContent(), "Doc");
+  await click(left.locator('button[data-drop="doc"]'));
+  assert.deepEqual(await activePanels(), ["Doc", "Links"]);
+  await click(title("Share"));
+  const share = page.getByRole("dialog", { name: "Share project" });
+  await share.getByText("ana@example.com").waitFor();
+  await share.getByLabel("Add by email").waitFor();
+  await page.keyboard.press("Escape");
+  await share.waitFor({ state: "hidden" });
   await pct("0%");
   if (!phone) {
     await click(title("2D game"));

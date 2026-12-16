@@ -547,9 +547,11 @@ export function Share({ p, update, sync, share }) {
     <div className="sharebox" ref={root}>
       <button className="gear" title="Share" aria-label="Share" aria-expanded={open} ref={button}
         aria-haspopup="dialog" onClick={() => {
-          if (copied || !syncEnabled) return toggle(!open);
-          share();
-          mark(true);
+          toggle(!open);
+          if (!copied && syncEnabled) {
+            share();
+            mark(true);
+          }
         }}>
         <Share2 />{sync.peers.length > 0 && <i />}
       </button>

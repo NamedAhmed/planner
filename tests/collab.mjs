@@ -26,17 +26,20 @@ try {
   await A.keyboard.press("Enter");
   await A.getByText("From Alice").waitFor();
   await A.locator(".addtask").press("Escape");
+  // Join as soon as the link is copied, before waiting for the Live badge.
+  const B = await mk();
+  await B.goto(base);
+  await B.getByText("What are you making?").waitFor();
   await A.getByTitle("Share", { exact: true }).click();
   await A.getByText("Link copied").waitFor();
   const url = await A.evaluate(() => navigator.clipboard.readText());
   assert.match(url, /\?p=[0-9a-f-]{36}$/);
-  await A.locator(".syncstate.live").waitFor({ timeout: 8000 });
-
-  const B = await mk();
+  const shareMenu = page => page.getByRole("dialog", { name: "Share project" });
   await B.goto(url);
   await B.getByLabel("Your name").fill("Bob");
   await B.getByRole("button", { name: "Open project" }).click();
   await B.getByText("From Alice").waitFor({ timeout: 8000 });
+  await shareMenu(A).getByText("Live", { exact: true }).waitFor({ timeout: 8000 });
   await B.evaluate(() => document.activeElement?.blur());
   await B.keyboard.type("Work: From Bob");
   await B.keyboard.press("Enter");
@@ -44,11 +47,13 @@ try {
   await B.locator(".addtask").press("Escape");
 
   await A.getByText("From Bob").waitFor({ timeout: 3000 });
+  await shareMenu(A).getByTitle("Bob", { exact: true }).waitFor({ timeout: 8000 });
+  await A.keyboard.press("Escape");
   await A.getByTitle("Complete From Bob", { exact: true }).click();
   await B.getByTitle("Reopen From Bob", { exact: true }).waitFor({ timeout: 3000 });
 
-  await A.locator('.avatars i[title="Bob"]').waitFor({ timeout: 8000 });
-  await B.locator('.avatars i[title="Alice"]').waitFor({ timeout: 8000 });
+  await B.getByTitle("Share", { exact: true }).click();
+  await shareMenu(B).getByTitle("Alice", { exact: true }).waitFor({ timeout: 8000 });
   console.log("collab ok");
 } catch (e) {
   console.error(e);

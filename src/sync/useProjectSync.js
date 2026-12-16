@@ -33,12 +33,11 @@ async function externalize(x) {
 
 /**
  * useProjectSync(project, onRemote, opts)
- *  - project: current doc. Only syncs once share() was called or opts.active is true.
+ *  - project: current doc. share() publishes it once, opts.active keeps it in sync.
  *  - onRemote(merged): called with the merged doc when a remote change changes local state.
  * Returns { status: "off"|"local"|"connecting"|"live"|"offline"|"error", peers, share, setViewing }.
  */
 export function useProjectSync(project, onRemote, opts = {}) {
-  const [shared, setShared] = useState(!!opts.active);
   const [status, setStatus] = useState(syncEnabled ? "local" : "off");
   const [peers, setPeers] = useState([]);
   const [online, setOnline] = useState(true);
@@ -47,8 +46,6 @@ export function useProjectSync(project, onRemote, opts = {}) {
   const ref = useRef({ project, onRemote, lastSent: "", viewing: "", beat: null });
   ref.current.project = project;
   ref.current.onRemote = onRemote;
-
-  useEffect(() => { setShared(!!opts.active); }, [id, opts.active]);
 
   // Merge a remote doc into the current local one. Local newer edits always survive.
   const merge = useCallback((remote) => {
@@ -62,7 +59,7 @@ export function useProjectSync(project, onRemote, opts = {}) {
     }
   }, []);
 
-  const active = syncEnabled && shared && isUuid(id);
+  const active = syncEnabled && opts.active && isUuid(id);
 
   // live doc + connection state
   useEffect(() => {
@@ -86,24 +83,31 @@ export function useProjectSync(project, onRemote, opts = {}) {
     setStatus((s) => (s === "local" ? s : online ? (s === "offline" ? "live" : s) : "offline"));
   }, [online, active]);
 
-  // publish: debounced save. The server merges, so there is no revision to chase.
+  const publish = useCallback(async (json) => {
+    if (ref.current.lastSent === json) return true;
+    try {
+      let doc = JSON.parse(json);
+      if (json.length > BIG) doc = await externalize(doc);
+      await convex.mutation(api.projects.save, { id, doc });
+      if (ref.current.project?.id === id) {
+        ref.current.lastSent = json;
+        setStatus((s) => (s === "error" ? "live" : s));
+      }
+      return true;
+    } catch {
+      if (ref.current.project?.id === id) setStatus("error");
+      return false;
+    }
+  }, [id]);
+
+  // Debounce edits. The server merges, so there is no revision to chase.
   useEffect(() => {
     if (!active || !project) return;
     const json = JSON.stringify(project);
     if (json === ref.current.lastSent) return;
-    const t = setTimeout(async () => {
-      try {
-        let doc = JSON.parse(json);
-        if (json.length > BIG) doc = await externalize(doc);
-        await convex.mutation(api.projects.save, { id, doc });
-        ref.current.lastSent = json;
-        setStatus((s) => (s === "error" ? "live" : s));
-      } catch {
-        setStatus("error");
-      }
-    }, DEBOUNCE);
+    const t = setTimeout(() => publish(json), DEBOUNCE);
     return () => clearTimeout(t);
-  }, [project, id, active]);
+  }, [project, active, publish]);
 
   // presence: heartbeat + list, expiring peers locally
   useEffect(() => {
@@ -134,11 +138,13 @@ export function useProjectSync(project, onRemote, opts = {}) {
     };
   }, [id, active, me]);
 
-  const share = useCallback(() => {
+  const share = useCallback(async () => {
     if (!syncEnabled || !isUuid(id)) return null;
-    setShared(true);
-    return shareUrl(id);
-  }, [id]);
+    // A guest can open the link immediately, even before the next autosave.
+    if (!active) setStatus("connecting");
+    const saved = await publish(JSON.stringify(ref.current.project));
+    return saved ? shareUrl(id) : null;
+  }, [id, active, publish]);
 
   const setViewing = useCallback((taskId) => {
     ref.current.viewing = taskId || "";
