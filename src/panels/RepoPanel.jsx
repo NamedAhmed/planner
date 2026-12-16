@@ -6,6 +6,9 @@ import { repoPath } from "./urls.js";
 export default function RepoPanel({ p, patch, say }) {
   const repo = repoPath(p.repo || "");
   const [rows, set] = useState(null);
+  const parts = sectionsOf(p);
+  const [chosen, choose] = useState("");
+  const part = parts.includes(chosen) ? chosen : parts[0] || "Issues";
   const [busy, load] = useState(false);
   const [error, report] = useState("");
   const ctl = useRef();
@@ -64,16 +67,17 @@ export default function RepoPanel({ p, patch, say }) {
         {
           id: uid(),
           title: r.title,
-          tag: "Issues",
+          tag: part,
           status: 0,
           description: (r.body || "").slice(0, 12000),
           steps: [],
           source: urlOf(r),
+          links: [{ id: uid(), title: repo + " #" + r.number, url: urlOf(r) }],
         },
       ],
-      sections: [...new Set([...sectionsOf(p), "Issues"])],
+      sections: parts.length ? parts : [part],
     });
-    say("Imported #" + r.number);
+    say("Imported #" + r.number + " into " + part);
   }
 
   if (!repo)
@@ -95,10 +99,15 @@ export default function RepoPanel({ p, patch, say }) {
   return (
     <div className="resources">
       <div className="pagebar">
-        <button title="Change repository" onClick={() => patch({ repo: "" })}>
+        <button className="repo-name" title="Change repository" onClick={() => patch({ repo: "" })}>
           {repo}
         </button>
         <div className="spacer" />
+        {!!rows?.length && parts.length > 1 && (
+          <select aria-label="Import into part" title="Import into part" value={part} onChange={(e) => choose(e.target.value)}>
+            {parts.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        )}
         <button title="Load open issues" onClick={fetchIssues} disabled={busy}>
           <RefreshCw />
         </button>

@@ -1,0 +1,415 @@
+/* Task and section layout for the plan. Loaded after app.css, so these win. */
+
+.planview {
+  display: flex;
+  align-self: flex-start;
+  gap: 2px;
+  margin-top: 6px;
+}
+.planview button {
+  border-radius: 7px;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.ring circle:not(.arc) {
+  stroke: var(--line);
+}
+.ring circle.arc {
+  stroke: var(--done, var(--accent));
+  transition:
+    stroke-dasharray 0.32s ease,
+    stroke-dashoffset 0.32s ease;
+  filter: none;
+}
+.ring circle.arc.doing {
+  stroke: var(--doing, var(--accent));
+}
+.plan .sections.bystatus {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: stretch;
+}
+.bystatus .section header {
+  gap: 9px;
+}
+.bystatus header::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+[data-status="1"] header::before {
+  box-shadow:
+    inset 0 0 0 1.5px var(--doing, var(--accent)),
+    inset 5px 0 var(--doing, var(--accent));
+}
+[data-status="2"] header::before {
+  background: var(--done, var(--accent));
+  box-shadow: none;
+}
+.statuscount {
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 800px) {
+  .plan .sections.bystatus {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+}
+.tasktext {
+  flex: 1;
+  min-width: 0;
+}
+.tasktext .tasktitle {
+  width: 100%;
+}
+.tasktext:has(.partlabel) .tasktitle {
+  padding-bottom: 1px;
+}
+.partlabel {
+  display: block;
+  padding: 0 3px 6px;
+  color: var(--faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.task .tick {
+  border-color: var(--faint);
+}
+.task .tick.active {
+  border-color: var(--doing, var(--accent));
+  overflow: hidden;
+  justify-content: flex-start;
+}
+.task .tick.active::before {
+  content: "";
+  width: 50%;
+  height: 100%;
+  background: var(--doing, var(--accent));
+}
+.task .tick.done {
+  color: var(--bg);
+  background: var(--done, var(--accent));
+  border-color: transparent;
+}
+.task.task-receiving {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.taskline .tick {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.task:focus-within .chev,
+.step:focus-within .grip {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .section header:not(:hover, :focus-within) .ghost,
+  .task:not(:hover, :focus-within, :has(.details)) .assign:has(.lucide),
+  .details:not(:hover, :focus-within) .stepactions .ghost,
+  .task:not(:hover, :focus-within) .chev[aria-expanded="false"] {
+    opacity: 0;
+  }
+}
+
+.plan .sections {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+  padding: 14px 2px 24px;
+}
+.plan .sections > .section {
+  padding: 8px 0 6px;
+  container-type: inline-size;
+}
+.plan .sections > .starter {
+  grid-column: 1 / -1;
+}
+
+/* "+ Section" is its own tile in the grid. */
+.plan .sectionadd {
+  align-self: start;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.plan .sectionadd .newsection {
+  padding-inline: 0;
+}
+.plan .sectionadd:focus-within {
+  border-color: var(--accent);
+}
+.plan .sectionadd .newsection:focus {
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+/* Partial meter on a task row */
+.meter {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.section .bar {
+  display: flex;
+  background: var(--track, var(--line));
+}
+.section .bar i {
+  border-radius: 0;
+  background: var(--done, var(--accent));
+}
+.section .bar .doing {
+  background: var(--doing, var(--accent));
+}
+.section .meter .bar {
+  width: 28px;
+  height: 3px;
+}
+.meter b {
+  font-weight: 500;
+}
+.taskline .prio,
+.taskline .assign {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  color: var(--faint);
+  border-radius: 6px;
+}
+.taskline .prio .lucide,
+.taskline .assign .lucide {
+  width: 15px;
+  height: 15px;
+}
+.taskline .prio[data-level="1"] {
+  color: var(--muted);
+}
+.taskline .prio[data-level="2"] {
+  color: var(--warning, var(--accent));
+}
+.taskline .prio[data-level="3"] {
+  color: var(--danger, var(--accent));
+}
+.taskline .prio[data-level="3"] .lucide {
+  fill: currentColor;
+}
+.assign select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.taskline .assign:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.taskline .watchers {
+  display: inline-flex;
+  flex: none;
+  padding-right: 8px;
+  border-right: 1px solid var(--line);
+}
+.watchers .planner-avatars {
+  pointer-events: none;
+}
+@container (max-width: 360px) {
+  .taskline {
+    gap: 5px;
+  }
+}
+@container (max-width: 320px) {
+  .section .meter .bar {
+    display: none;
+  }
+}
+@container (max-width: 295px) {
+  .taskline:has(.watchers) .meter {
+    display: none;
+  }
+}
+
+/* Keep the editor on the title baseline, with actions beside the next step. */
+.plan .details {
+  margin: 0 0 6px 28px;
+  padding: 0 0 4px;
+  gap: 2px;
+  border-radius: 0;
+  background: none;
+}
+.plan .details > textarea {
+  overflow: hidden;
+  min-height: 1.5em;
+  padding: 0 3px;
+  color: var(--muted);
+}
+.plan .details :is(input, textarea):focus-visible {
+  outline: none;
+  box-shadow: inset 0 -1px var(--accent);
+}
+.stepactions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.stepactions .ghost {
+  padding: 6px;
+  color: var(--faint);
+  border-radius: 6px;
+}
+.stepactions .ghost:hover {
+  color: var(--muted);
+}
+.stepactions .lucide {
+  width: 14px;
+  height: 14px;
+}
+.steplist {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.step {
+  min-height: 28px;
+}
+.step .grip {
+  margin-left: -20px;
+  flex: none;
+  min-width: 14px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  color: var(--faint);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.step:hover .grip,
+.step .grip:active {
+  opacity: 1;
+}
+.grip .lucide {
+  width: 14px;
+  height: 14px;
+}
+.steptitle {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 3px 3px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.steptitle.struck {
+  text-decoration: line-through;
+  color: var(--faint);
+}
+.step .ghost {
+  opacity: 0;
+}
+.step:hover .ghost,
+.step .ghost:focus-visible {
+  opacity: 1;
+}
+.addstep {
+  flex: 1;
+  padding: 4px 3px;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.linkrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.linkrow .lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+}
+.linkrow .filelink {
+  display: block;
+  text-align: left;
+  padding: 0;
+}
+.linkrow .filelink,
+.linkrow a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--accent), var(--text, currentColor) 35%);
+  text-decoration: none;
+}
+.linkrow .filelink:hover,
+.linkrow a:hover {
+  text-decoration: underline;
+}
+.linkrow .ghost {
+  opacity: 0;
+  padding: 3px;
+}
+.linkrow:hover .ghost,
+.linkrow .ghost:focus-visible {
+  opacity: 1;
+}
+.linkadd {
+  display: flex;
+  gap: 8px;
+}
+.linkadd input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+@media (hover: none) {
+  .task .chev,
+  .details .step .grip,
+  .details .step .ghost,
+  .details .linkrow .ghost {
+    opacity: 1;
+  }
+  .task .taskline {
+    min-height: 44px;
+  }
+  .taskline .chev {
+    padding: 8px 5px;
+  }
+  .details .step,
+  .details .stepactions {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring circle.arc,
+  .section .bar i {
+    transition: none;
+  }
+}
