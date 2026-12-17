@@ -54,6 +54,14 @@ export async function localFiles(project, action = "list", payload) {
             time: Date.now(),
           });
       if (action === "remove") store.delete(payload);
+      // Put removed rows back (undo), with their old ids and times.
+      if (action === "restore") for (const row of payload) store.put(row);
+      if (action === "rename")
+        store.get(payload.id).onsuccess = (e) => {
+          const row = e.target.result;
+          if (row)
+            store.put({ ...row, file: new File([row.file], payload.name, { type: row.file.type, lastModified: row.file.lastModified }) });
+        };
       const rows = store.index("project").getAll(project);
       tx.oncomplete = () =>
         resolve(rows.result.sort((a, b) => b.time - a.time));

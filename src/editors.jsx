@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Pipette, Plus, X } from "lucide-react";
 import { iconNames, ProjectIcon } from "./icons";
-import { panels, enabledOf, slotsOf } from "./panels/registry";
+import { panels, layoutOf } from "./panels/registry";
+import { addPanel, idsOf, removePanel } from "./panels/layoutModel";
 import { MEMBER_COLORS, uid } from "./model";
 
 export const colors = MEMBER_COLORS;
@@ -78,19 +79,19 @@ function Swatches({ label, list, value = list[0], onChange }) {
 }
 
 function PanelsEditor({ p, patch }) {
-  const enabled = enabledOf(p);
+  const layout = layoutOf(p);
+  const enabled = idsOf(layout);
   function toggle(id) {
-    const next = enabled.includes(id) ? enabled.filter(k => k !== id) : [...enabled, id];
-    const visible = slotsOf(p).filter(k => next.includes(k));
-    patch({ enabled: next, panels: [...new Set([...visible, ...next])].slice(0, 2) });
+    const next = enabled.includes(id) ? removePanel(layout, id) : addPanel(layout, id);
+    patch({ layout: next, enabled: idsOf(next), panels: next.cols.map(c => c.on).slice(0, 2) });
   }
   return (
     <div role="group" aria-label="Panels" className="panelchoices">
       {Object.entries(panels).map(([id, { name, icon: Icon, blurb }]) => {
         const on = enabled.includes(id);
-        const locked = on && enabled.length <= 2;
+        const locked = on && enabled.length <= 1;
         return <button key={id} type="button" role="switch" aria-checked={on}
-          disabled={locked} title={locked ? "Keep at least two panels" : blurb} onClick={() => toggle(id)}>
+          disabled={locked} title={locked ? "Keep at least one panel" : blurb} onClick={() => toggle(id)}>
           <Icon />{name}<i />
         </button>;
       })}

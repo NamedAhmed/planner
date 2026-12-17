@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Ellipsis, Layers, Plus, SlidersHorizontal } from "lucide-react";
 import Plan, { Ring } from "./Plan";
-import Slot from "./panels/Slot";
-import { setSlot, slotsOf } from "./panels/registry";
+import Dock from "./panels/Dock";
 import useNarrow from "./panels/useNarrow";
 import { capture, sectionsOf } from "./model";
 import {
@@ -144,9 +143,9 @@ export default function Studio(props) {
   const narrow = useNarrow();
   const [layout, setLayout] = useState(() => {
     try {
-      return { top: 52, split: 50, ...JSON.parse(localStorage[layoutKey]) };
+      return { top: 52, ...JSON.parse(localStorage[layoutKey]) };
     } catch {
-      return { top: 52, split: 50 };
+      return { top: 52 };
     }
   });
   const [modal, show] = useState("");
@@ -189,8 +188,6 @@ export default function Studio(props) {
   const close = () => show("");
   const dialog = { ...props, show, close };
 
-  const [left, right] = slotsOf(p);
-  const slotProps = { p, patch, say };
   return (
     <main
       className="studio"
@@ -198,7 +195,6 @@ export default function Studio(props) {
         "--tint": p.tint || accents[0],
         "--canvas": canvas,
         "--top": layout.top + "%",
-        "--split": layout.split + "%",
       }}
     >
       {!narrow && (
@@ -218,18 +214,7 @@ export default function Studio(props) {
             set={set("top", 30, 75)}
           />
         )}
-        <div className="dock">
-          <Slot key={p.id + "-0"} id={left} {...slotProps} onPick={(id, change) => patch({ ...setSlot(p, 0, id), ...change })} />
-          {!narrow && (
-            <Split
-              label="Resize panels"
-              value={layout.split}
-              reset={50}
-              set={set("split", 25, 75)}
-            />
-          )}
-          <Slot key={p.id + "-1"} id={right} {...slotProps} onPick={(id, change) => patch({ ...setSlot(p, 1, id), ...change })} />
-        </div>
+        <Dock key={p.id} p={p} patch={patch} say={say} narrow={narrow} />
       </div>
       <nav className="phonebar glass">
         <button onClick={() => show("Projects")}>
@@ -252,7 +237,7 @@ export default function Studio(props) {
       {modal === "Settings" && (
         <SettingsDialog
           {...dialog}
-          resetLayout={() => setLayout({ top: 52, split: 50 })}
+          resetLayout={() => setLayout({ top: 52 })}
         />
       )}
       {modal === "Tools" && (

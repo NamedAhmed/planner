@@ -12,51 +12,16 @@
 .notemirror .h1, .notemirror .h2, .notemirror .h3 { font-weight: 650; color: var(--text); }
 .notemirror .h3 { color: var(--muted); }
 
-.files, .resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
-.dropzone { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--faint); background: none; border-radius: 12px; }
-.dropzone:hover { color: var(--text); background: var(--subtle); }
-.filelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
-.filelist button { display: grid; justify-items: start; gap: 4px; padding: 8px; border-radius: 10px; background: var(--subtle); text-align: left; min-width: 0; }
-.filelist button:hover { background: var(--hover); }
-.filelist img, .filelist .lucide { width: 100%; height: 64px; object-fit: cover; border-radius: 6px; }
-.filelist .lucide { padding: 18px; color: var(--faint); }
-.filelist span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.filelist small { color: var(--faint); }
 .filepreview { flex: 1; min-height: 0; overflow: auto; }
 .filepreview img, .filepreview iframe, .filepreview video { max-width: 100%; border-radius: 10px; }
 .filepreview iframe { width: 100%; height: 100%; border: 0; }
 .filepreview pre { white-space: pre-wrap; font-size: 13px; margin: 0; }
 
-.rows { display: flex; flex-direction: column; gap: 2px; }
-.row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.row > a, .row > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
-.row > a:hover { background: var(--subtle); }
-.row > a span { flex: 1; min-width: 0; display: grid; overflow: hidden; text-overflow: ellipsis; }
-.row small { color: var(--faint); }
-.row .lucide { width: 15px; height: 15px; flex: none; }
-.row > button { padding: 5px; border-radius: 8px; color: var(--faint); background: none; }
-.row > button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
-.row select { max-width: 120px; font-size: 12px; color: var(--faint); background: var(--subtle); border-radius: 8px; padding: 4px 6px; }
 
-.inlineform { display: flex; gap: 6px; margin-bottom: 8px; }
-.inlineform.stack { flex-direction: column; max-width: 280px; }
-.inlineform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: var(--hover); font-size: 14px; }
-.inlineform button { padding: 7px 12px; border-radius: 10px; background: var(--hover); }
 
 .panel.slot { background: var(--bg); border: 0; border-radius: 0; padding: 6px 10px 10px; container-type: inline-size; }
-.slothead { flex: none; position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 0 7px; }
-.slothead button { flex: 0 0 auto; gap: 5px; padding: 7px 8px; font-size: 12px; color: var(--faint); border-radius: 6px; }
-.slothead button:hover, .slothead .switcher { color: var(--text); background: var(--raised); }
-.slotmenu button:focus-visible { color: var(--accent); background: var(--raised); outline: none; }
-.slothead .lucide, .slot .drawtools .lucide { width: 15px; height: 15px; }
-@container (max-width: 460px) {
-  .slothead { gap: 1px; justify-content: space-between; }
-  .slothead button { padding-inline: 3px; gap: 2px; font-size: 11px; }
-  .slothead .lucide { width: 13px; height: 13px; }
-}
 .slot button:focus-visible { outline-offset: -2px; }
 .panelbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.slothead button.receiving, .panelbody.receiving { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--accent); }
 .slot .drawingview { background: var(--panel); border-radius: 8px; overflow: hidden; }
 .panelbody.receiving .drawingview { background: transparent; }
 .slot .drawingview:has(image, [points]) > span, .thumb:has(image) > span { display: none; }
@@ -74,15 +39,8 @@
 .attachments img { max-width: 170px; height: 76px; object-fit: contain; border-radius: 4px; }
 .attachments button:last-child { padding: 5px; }
 .attachments .lucide { width: 14px; height: 14px; }
-.filelist button { cursor: grab; position: relative; }
-.slot .resource-grip { display: none; touch-action: none; user-select: none; color: var(--faint); }
 .resource-drag { position: fixed; inset: 0 auto auto 0; z-index: 9999; pointer-events: none; max-width: 180px; padding: 5px 8px; font-size: 13px; background: var(--panel); color: var(--accent); border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (pointer: coarse) {
-  .slot .row > .resource-grip, .filelist .resource-grip { display: grid; place-items: center; width: 32px; height: 36px; flex: none; }
-  .filelist .resource-grip { position: absolute; right: 0; top: 0; background: var(--panel); border-radius: 6px; }
-}
 .pagebar .repo-name { flex: 0 1 auto; min-width: 0; overflow: hidden; display: block; white-space: nowrap; text-overflow: ellipsis; }
-.filelist img { pointer-events: none; }
 
 .slot {
   --hover: color-mix(in srgb, var(--muted) 16%, transparent);
@@ -218,3 +176,84 @@
 .notemirror .ticked { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--edge); }
 .notemirror .rule { color: var(--faint); }
 .notemirror .code { background: var(--subtle); color: var(--muted); }
+/* ---------- Panel columns ---------- */
+.slothead { flex: none; position: relative; display: flex; align-items: center; gap: 2px; margin: 0 0 7px; min-width: 0; }
+.slottabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.slottabs button { flex: 0 0 auto; gap: 5px; padding: 7px 8px; font-size: 12px; color: var(--faint); border-radius: 6px; }
+.slottabs button:hover, .slottabs .switcher { color: var(--text); background: var(--raised); }
+.slotmenu button:focus-visible { color: var(--accent); background: var(--raised); outline: none; }
+.slothead .lucide { width: 15px; height: 15px; }
+.slotgrip, .slotctl { flex: none; display: flex; align-items: center; opacity: 0; transition: opacity .15s; }
+.slotgrip { width: 0; overflow: hidden; cursor: grab; touch-action: none; color: var(--faint); border-radius: 6px; padding-block: 6px; }
+.slot:hover .slotgrip, .slot:focus-within .slotgrip { width: 16px; opacity: 1; margin-right: 2px; }
+.slot:hover .slotctl, .slot:focus-within .slotctl { opacity: 1; }
+.slotgrip:hover { color: var(--text); background: var(--raised); }
+.slotctl button { padding: 6px; border-radius: 6px; color: var(--faint); background: none; }
+.slotctl button:hover { color: var(--text); background: var(--raised); }
+@media (hover: none) { .slotgrip, .slotctl { display: none; } }
+.addmenu { position: fixed; z-index: 30; min-width: 140px; padding: 4px; display: grid; gap: 1px; background: var(--panel); border-radius: 10px; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
+.addmenu button { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px; font-size: 13px; color: var(--muted); background: none; text-align: left; }
+.addmenu button:hover { color: var(--text); background: var(--hover); }
+.dockcol::before { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); z-index: 5; opacity: 0; pointer-events: none; }
+.dockcol[data-side=before]::before { left: 0; opacity: 1; }
+.dockcol[data-side=after]::before { right: 0; opacity: 1; }
+.dockcol[data-side=tab] > .panel { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.slot button:focus-visible { outline-offset: -2px; }
+
+/* ---------- Files ---------- */
+.files { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.fscroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); grid-auto-rows: max-content; gap: 6px; }
+.flist { display: flex; flex-direction: column; gap: 1px; }
+.fitem { position: relative; display: flex; min-width: 0; border-radius: 10px; cursor: grab; }
+.fitem:hover { background: var(--subtle); }
+.fmain { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; text-align: left; background: none; cursor: inherit; }
+.fmain span.fnamelabel, .fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.fmain small { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.ficon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; color: var(--faint); overflow: hidden; border-radius: 4px; }
+.ficon img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ficon .lucide { width: 18px; height: 18px; }
+.flist .fmain .fnamelabel { flex: 1; }
+.fgrid .fmain { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px; }
+.fgrid .ficon { width: 100%; height: 64px; border-radius: 7px; background: var(--subtle); }
+.fgrid .ficon .lucide { width: 24px; height: 24px; }
+.fgrid .ficon img[src$="favicon.ico"] { width: 28px; height: 28px; object-fit: contain; }
+.fname { width: 100%; padding: 2px 4px; border-radius: 5px; background: var(--hover); color: var(--text); }
+.factions { position: absolute; top: 4px; right: 4px; display: flex; gap: 1px; opacity: 0; transition: opacity .12s; }
+.flist .factions { top: 50%; transform: translateY(-50%); }
+.fitem:hover .factions, .fitem:focus-within .factions { opacity: 1; }
+.factions button { padding: 5px; border-radius: 6px; color: var(--faint); background: var(--panel); }
+.factions button:hover { color: var(--text); }
+.factions .lucide { width: 14px; height: 14px; }
+@media (hover: none) { .factions { opacity: 1; } .fgrid .factions { top: 4px; right: 4px; } .flist .factions { right: 40px; } }
+.fempty { flex: 1; display: grid; place-content: center; color: var(--faint); background: none; border-radius: 12px; }
+.fempty:hover { color: var(--text); background: var(--subtle); }
+.fempty .lucide { width: 28px; height: 28px; }
+.fveil { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; pointer-events: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); border-radius: 12px; }
+.fveil .lucide { width: 30px; height: 30px; }
+.undobar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; font-size: 13px; border-radius: 10px; background: var(--text); color: var(--bg); }
+.undobar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undobar button { padding: 5px; border-radius: 6px; color: inherit; background: none; }
+.undobar .lucide { width: 15px; height: 15px; }
+.inlineform { display: flex; gap: 6px; margin-bottom: 8px; }
+.inlineform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: var(--hover); font-size: 14px; }
+.inlineform button { padding: 7px 12px; border-radius: 10px; background: var(--hover); }
+.slot .resource-grip { display: none; touch-action: none; user-select: none; color: var(--faint); }
+@media (pointer: coarse) {
+  .fitem > .resource-grip { display: grid; place-items: center; width: 28px; flex: none; }
+}
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.row > a, .row > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
+.row > a:hover { background: var(--subtle); }
+.row > a span { flex: 1; min-width: 0; display: grid; overflow: hidden; text-overflow: ellipsis; }
+.row small { color: var(--faint); }
+.row .lucide { width: 15px; height: 15px; flex: none; }
+.row > button { padding: 5px; border-radius: 8px; color: var(--faint); background: none; }
+.row > button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.row select { max-width: 120px; font-size: 12px; color: var(--faint); background: var(--subtle); border-radius: 8px; padding: 4px 6px; }
+.inlineform.stack { flex-direction: column; max-width: 280px; }
+.resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+@media (pointer: coarse) {
+  .fgrid .fitem > .resource-grip { position: absolute; right: 4px; bottom: 28px; width: 28px; height: 28px; background: var(--panel); border-radius: 6px; }
+}

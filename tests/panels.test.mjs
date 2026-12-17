@@ -85,6 +85,8 @@ test("an issue becomes a task once; the same issue again points at the existing 
   assert.equal(sync.tasks[0].status, 2);
   assert.equal(sync.tasks[0].issue.state, "closed");
   assert.equal(syncIssueStates(p2, "o/r", [{ number: 7, state: "open" }]), null);
+});
+
 import { wheelIntent, wheelFactor, zoomAround, zoomScreen, clampZoom } from "../src/panels/viewport.js";
 import { edgePath, movedPositions, fitView, layout, arrange, nodeWidth } from "../src/panels/diagramModel.js";
 
@@ -138,3 +140,42 @@ test("edges leave and enter on the facing sides and keep an arrowhead", () => {
   const down = edgePath(a, { x: 10, y: 300, w: nodeWidth, h: 44 });
   assert.match(down.d, /^M92 44 C/);
 });
+import { addPanel, idsOf, movePanel, normalizeLayout, removePanel, setOn } from "../src/panels/layoutModel.js";
+
+const valid = ["sketch", "doc", "files", "diagram", "repo"];
+const two = { cols: [{ tabs: ["sketch"], on: "sketch", w: 1 }, { tabs: ["doc"], on: "doc", w: 1 }] };
+
+test("layout: add, remove, move", () => {
+  const three = addPanel(two, "files", 0);
+  assert.deepEqual(three.cols.map((c) => c.tabs), [["sketch"], ["files"], ["doc"]]);
+  assert.equal(removePanel(addPanel(removePanel(two, "doc"), "diagram"), "sketch").cols.length, 1);
+  assert.equal(removePanel(removePanel(two, "doc"), "sketch").cols[0].tabs[0], "sketch", "last panel stays");
+  const tabbed = movePanel(two, "doc", { col: 0, side: "tab" });
+  assert.deepEqual(tabbed.cols.map((c) => c.tabs), [["sketch", "doc"]]);
+  assert.equal(tabbed.cols[0].on, "doc");
+  const split = movePanel(tabbed, "sketch", { col: 0, side: "after" });
+  assert.deepEqual(split.cols.map((c) => c.tabs), [["doc"], ["sketch"]]);
+  assert.equal(movePanel(two, "sketch", { col: 0, side: "tab" }), two);
+  assert.equal(movePanel(two, "sketch", { col: 0, side: "after" }), two, "alone in its column: no change");
+  assert.deepEqual(movePanel(two, "doc", { col: 0, side: "before" }).cols.map((c) => c.tabs), [["doc"], ["sketch"]]);
+  assert.equal(setOn(tabbed, "sketch").cols[0].on, "sketch");
+});
+
+test("layout: at most 4 columns, no panel twice", () => {
+  let l = two;
+  for (const id of ["files", "diagram", "repo"]) l = addPanel(l, id);
+  assert.equal(l.cols.length, 4);
+  assert.equal(idsOf(l).length, 5);
+  assert.equal(movePanel(l, "repo", { col: 0, side: "before" }).cols.length, 4);
+  const n = normalizeLayout({ cols: [{ tabs: ["doc", "nope", "doc"] }, { tabs: ["doc", "links"], on: "x" }, { tabs: [] }] }, valid);
+  assert.deepEqual(n.cols.map((c) => c.tabs), [["doc"], ["files"]]);
+});
+
+test("normalize migrates old slots and the Links panel", () => {
+  const old = normalize({ id: "a", name: "A", tasks: [], panels: ["links", "doc"] });
+  assert.deepEqual(old.layout.cols.map((c) => c.tabs), [["files"], ["doc"]]);
+  const kept = normalize({ id: "b", name: "B", tasks: [], layout: { cols: [{ tabs: ["diagram", "repo"], on: "repo", w: 2 }] } });
+  assert.deepEqual(kept.layout.cols, [{ tabs: ["diagram", "repo"], on: "repo", w: 2 }]);
+  assert.equal(normalize({ id: "c", name: "C", tasks: [] }).layout.cols.length, 2);
+});
+

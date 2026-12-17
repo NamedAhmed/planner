@@ -1,10 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { enabledOf, panels } from "./registry.js";
+import { GripVertical, Plus, X } from "lucide-react";
+import { panels } from "./registry.js";
 import { canDrop, dropPoint, prepareDrop, readDrag, receive } from "./drop.js";
 import { nodeHeight, nodeWidth } from "./diagramModel.js";
 import "./panels.css";
 
-export default function Slot({ id, onPick, ...props }) {
+export default function Slot({ id, tabs, onPick, ctl, ...props }) {
   const box = useRef();
   const current = useRef();
   const [focused, setFocused] = useState(false);
@@ -38,6 +39,9 @@ export default function Slot({ id, onPick, ...props }) {
       clear();
       if (!el || !payloads.length) return;
       const dest = el.dataset.drop;
+      // A drag that starts and ends in the same panel moves nothing and never copies.
+      payloads = payloads.filter((a) => a.from !== dest);
+      if (!payloads.length) return;
       if (!payloads.every((a) => canDrop(dest, a))) return;
       let point = dropPoint(el, x, y);
       if (dest === "diagram") {
@@ -97,29 +101,69 @@ export default function Slot({ id, onPick, ...props }) {
     };
   }, [p.id]);
 
+  const [menu, setMenu] = useState(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e) => { if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest?.(".addmenu")) setMenu(null); };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", close); };
+  }, [menu]);
   return (
     <section ref={box} className="panel glass slot">
-      <div className={focused ? "slothead slotmenu" : "slothead"} role="toolbar" aria-label="Project panels"
-        onFocus={() => setFocused(true)}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
-        onKeyDown={(e) => {
-          const buttons = Array.from(e.currentTarget.children);
-          const index = buttons.indexOf(e.target);
-          const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[e.key];
-          if (next == null) return;
-          e.preventDefault();
-          buttons.at(next % buttons.length).focus();
-        }}>
-        {enabledOf(p).map((key) => {
-          const { icon: Icon, name, blurb } = panels[key];
-          return (
-            <button key={key} data-drop={key} aria-pressed={key === id}
-              className={key === id ? "switcher" : undefined} tabIndex={key === id ? 0 : -1}
-              title={blurb} onClick={() => onPick(key)}>
-              <Icon /><span>{name}</span>
-            </button>
-          );
-        })}
+      <div className={"slothead" + (focused ? " focused" : "")}>
+        {ctl && (
+          <span className="slotgrip" title="Move panel" onPointerDown={(e) => ctl.onGrip(e, id)}>
+            <GripVertical />
+          </span>
+        )}
+        <div className={"slottabs" + (focused ? " slotmenu" : "")} role="toolbar" aria-label="Project panels"
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+          onKeyDown={(e) => {
+            const buttons = Array.from(e.currentTarget.children);
+            const index = buttons.indexOf(e.target);
+            const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[e.key];
+            if (next == null) return;
+            e.preventDefault();
+            buttons.at(next % buttons.length).focus();
+          }}>
+          {tabs.map((key) => {
+            const { icon: Icon, name, blurb } = panels[key];
+            return (
+              <button key={key} data-drop={key} aria-pressed={key === id}
+                className={key === id ? "switcher" : undefined} tabIndex={key === id ? 0 : -1}
+                title={blurb} onClick={() => onPick(key)}>
+                <Icon /><span>{name}</span>
+              </button>
+            );
+          })}
+        </div>
+        {ctl && (
+          <div className="slotctl">
+            {ctl.hidden.length > 0 && (
+              <button title="Add panel" aria-haspopup="menu" aria-expanded={!!menu}
+                onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.right, y: r.bottom + 4 }); }}>
+                <Plus />
+              </button>
+            )}
+            {ctl.canRemove && (
+              <button title="Remove panel from view" onClick={ctl.onRemove}><X /></button>
+            )}
+          </div>
+        )}
+        {menu && (
+          <div className="addmenu" role="menu" style={{ right: innerWidth - menu.x, top: menu.y }}>
+            {ctl.hidden.map((key) => {
+              const { icon: Icon, name } = panels[key];
+              return (
+                <button key={key} role="menuitem" onClick={() => { setMenu(null); ctl.onAdd(key); }}>
+                  <Icon /><span>{name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className="panelbody" data-drop={id}>
         <Component key={id} {...props} />

@@ -31,8 +31,7 @@ const accepts = {
   sketch: ["task", "image", "file", "text", "link"],
   doc: ["task", "image", "file", "text", "link"],
   diagram: ["task", "image", "file"],
-  files: ["image", "file"],
-  links: ["link"],
+  files: ["image", "file", "link"],
 };
 export const canDrop = (id, payload) =>
   !!accepts[id] && (!payload || accepts[id].includes(payload.kind));
@@ -91,17 +90,24 @@ export function dropPoint(target, x, y) {
 
 export async function prepareDrop(project, id, payloads) {
   if (id === "files") {
-    const files = await Promise.all(payloads.map((a) => getFile(project, a)));
-    await localFiles(project, "add", files);
-    window.dispatchEvent(new CustomEvent("planner:files", { detail: project }));
-    return [];
+    // Files land in local storage; links come back to be saved on the project.
+    const files = await Promise.all(payloads.filter((a) => a.kind !== "link").map((a) => getFile(project, a)));
+    if (files.length) {
+      await localFiles(project, "add", files);
+      window.dispatchEvent(new CustomEvent("planner:files", { detail: project }));
+    }
+    return Promise.all(payloads.filter((a) => a.kind === "link").map((a) => assetFor(project, a)));
   }
   return Promise.all(payloads.map((a) => assetFor(project, a)));
 }
 
 export function receive(p, id, assets, point) {
   if (id === "sketch") return placeItems(p, assets, point);
-  if (id === "links") return { bookmarks: [...(p.bookmarks || []), ...assets.map((a) => ({ ...a, id: uid() }))] };
+  if (id === "files") {
+    const have = new Set((p.bookmarks || []).map((b) => b.url));
+    const fresh = assets.filter((a) => a.kind === "link" && !have.has(a.url));
+    return fresh.length ? { bookmarks: [...(p.bookmarks || []), ...fresh.map((a) => ({ id: uid(), name: a.name, url: a.url, added: Date.now() }))] } : {};
+  }
   if (id === "doc") {
     const pages = pagesOf(p);
     const page = pages.find((a) => a.id === p.activeDoc) || pages[0];
