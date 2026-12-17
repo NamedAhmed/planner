@@ -9,7 +9,8 @@ import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/r
 import { LogOut } from "lucide-react";
 import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
-import { Home, ThemeContext, themes, WelcomeDraft } from "./Shell";
+import { Home, ThemeContext, WelcomeDraft } from "./Shell";
+import { applyAppearance, change, loadAppearance, saveAppearance } from "./appearance";
 import { stampChanges } from "./sync/merge";
 import { useProjectSync } from "./sync/useProjectSync";
 import { fetchProject, getGuest, guestMember, parseJoinId, setGuestName } from "./sync/join";
@@ -25,30 +26,28 @@ const clearJoinUrl = () => history.replaceState(null, "", location.pathname);
 import Studio from "./Studio";
 
 function ThemedApp(props) {
-  const key = "planner-theme" + (props.user ? ":" + props.user.id : "");
-  const [choice, choose] = useState(() => {
-    const stored = localStorage.getItem(key);
-    return Object.hasOwn(themes, stored) ? stored : "black";
-  });
+  const userId = props.user?.id;
+  const [appearance, setAppearance] = useState(() => loadAppearance(userId));
+  const [system, setSystem] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
   useLayoutEffect(() => {
-    const system = matchMedia("(prefers-color-scheme: light)");
-    function apply() {
-      const root = document.documentElement;
-      root.dataset.theme = choice === "system" ? (system.matches ? "paper" : "black") : choice;
-      document.querySelector('meta[name="theme-color"]')?.setAttribute("content",
-        getComputedStyle(root).getPropertyValue("--bg").trim());
-    }
-    apply();
-    if (choice !== "system") return;
-    system.addEventListener("change", apply);
-    return () => system.removeEventListener("change", apply);
-  }, [choice]);
-  function select(value) {
-    choose(value);
-    localStorage.setItem(key, value);
+    const query = matchMedia("(prefers-color-scheme: light)");
+    const sync = () => setSystem(query.matches);
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  useLayoutEffect(() => applyAppearance(appearance, system), [appearance, system]);
+  function update(patch) {
+    setAppearance((current) => {
+      const next = change(current, patch);
+      saveAppearance(userId, next);
+      return next;
+    });
   }
+  const value = React.useMemo(() => ({
+    appearance, update, choice: appearance.theme, select: (theme) => update({ theme }),
+  }), [appearance]);
   return (
-    <ThemeContext.Provider value={{ choice, select }}>
+    <ThemeContext.Provider value={value}>
       <App {...props} />
     </ThemeContext.Provider>
   );

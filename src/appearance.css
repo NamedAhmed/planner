@@ -1,0 +1,97 @@
+/* Appearance: glass surfaces, density, serif headings, reduced motion. Values come from appearance.js. */
+:root[data-glass="on"] :is(.rail, .sheet, .phonebar, .sharemenu, .iconmenu, .stage > .plan, .stage .dock > .panel.slot) {
+  background: color-mix(in srgb, var(--panel) var(--glass-mix, 100%), transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 16%, transparent), 0 12px 32px var(--shadow);
+}
+:root[data-glass="on"] .stage > .plan { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent); }
+:root[data-glass="on"] .sheetveil { background: color-mix(in srgb, var(--bg) 40%, transparent); }
+
+:root[data-font="serif"] :is(h1, h2, h3) { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-weight: 600; }
+
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* The panel */
+.appearance { display: grid; gap: 4px; }
+.apr-themes { margin-bottom: 10px; }
+.apr-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+}
+.apr-row > label, .apr-row > span.apr-label { color: var(--muted); font-size: calc(13px * var(--fs, 1)); }
+.apr-group { display: grid; gap: 2px; padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
+.seg {
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: calc(9px * var(--rs, 1));
+  background: var(--subtle);
+}
+.seg button {
+  flex: 1;
+  padding: 5px 6px;
+  font-size: calc(12.5px * var(--fs, 1));
+  border-radius: calc(7px * var(--rs, 1));
+  white-space: nowrap;
+}
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.swatches button, .swatches .picker {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--sw);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--text); }
+.swatches .picker { overflow: hidden; cursor: pointer; display: block; }
+.swatches .picker input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+.swatches .picker.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--text); }
+.swatches .none { background: var(--panel); }
+.statuspresets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.statuspresets button {
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 6px 6px;
+  font-size: calc(11.5px * var(--fs, 1));
+  background: var(--subtle);
+}
+.statuspresets button[aria-pressed="true"] { background: var(--hover); color: var(--text); }
+.statuspresets i { display: flex; gap: 4px; }
+.statuspresets i b { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); }
+.statuspresets i b:first-child { background: var(--a); }
+.statuspresets i b:last-child { background: var(--b); }
+.customstatus { display: grid; gap: 2px; margin-top: 6px; }
+.apr-slider { display: flex; align-items: center; gap: 10px; }
+.apr-slider input[type="range"] {
+  flex: 1;
+  height: 20px;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+.apr-slider input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track); }
+.apr-slider input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+.apr-slider input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--text); border: 0; }
+.apr-slider input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 0; }
+.apr-slider output { width: 28px; text-align: right; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.switch { justify-self: end; width: 38px; height: 22px; padding: 2px; border-radius: 11px; background: var(--track); justify-content: flex-start; }
+.switch::after { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .17s; }
+.switch[aria-pressed="true"] { background: var(--text); }
+.switch[aria-pressed="true"]::after { transform: translateX(16px); background: var(--bg); }
+@media (max-width: 480px) {
+  .apr-row { grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+  .swatches { gap: 5px; }
+  .swatches button, .swatches .picker { width: 22px; height: 22px; }
+}

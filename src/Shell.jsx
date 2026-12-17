@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { themes } from "./appearance";
+import { AppearancePanel } from "./AppearancePanel";
 import {
   Archive,
   ArchiveRestore,
@@ -95,10 +97,7 @@ export function Dialog({ label, close, children, className = "" }) {
 export const WelcomeDraft = React.createContext(null);
 
 export const ThemeContext = React.createContext(null);
-export const themes = {
-  black: "Black", liquid: "Liquid", graphite: "Graphite",
-  paper: "Paper", midnight: "Midnight blue", system: "System",
-};
+export { themes };
 
 function ThemePicker() {
   const { choice, select } = React.useContext(ThemeContext);
@@ -119,16 +118,16 @@ function ThemePicker() {
   );
 }
 
-function ThemeButton({ rail }) {
+function AppearanceButton({ rail }) {
   const [open, toggle] = useState(false);
   return (
     <>
-      <button title="Personal theme" aria-label="Personal theme" onClick={() => toggle(true)}>
+      <button title="Appearance" aria-label="Appearance" onClick={() => toggle(true)}>
         <Palette />{rail && <span>Theme</span>}
       </button>
       {open && createPortal(
-        <Dialog label="Personal theme" close={() => toggle(false)}>
-          <ThemePicker />
+        <Dialog label="Appearance" close={() => toggle(false)} className="settings">
+          <AppearancePanel picker={<ThemePicker />} />
         </Dialog>, document.body
       )}
     </>
@@ -183,8 +182,8 @@ function Look({ p, patch }) {
   }
   return (
     <div className="look">
-      <h3>Personal theme</h3>
-      <ThemePicker />
+      <h3>Appearance</h3>
+      <AppearancePanel picker={<ThemePicker />} />
       <h3>Project canvas</h3>
       <BackgroundSwatches p={p} patch={patch} />
       <div className="backdrops" role="group" aria-label="Backdrop">
@@ -246,7 +245,7 @@ export function Rail({ p, projects, select, show, goHome }) {
           <button title="New project" onClick={() => show("New project")}><Plus /><span>New project</span></button>
         </nav>
         <div className="railbottom">
-          <ThemeButton rail />
+          <AppearanceButton rail />
           <button title="Project settings" onClick={() => show("Settings")}><Settings2 /><span>Settings</span></button>
         </div>
       </aside>
@@ -621,7 +620,7 @@ export function Home(props) {
       <header>
         <h1>Projects</h1>
         <div className="spacer" />
-        <ThemeButton />
+        <AppearanceButton />
         {account}
         <button title="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
       </header>

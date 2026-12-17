@@ -548,12 +548,40 @@ async function features() {
   } else console.log("repo panel not in the panel list; issue flow skipped");
 
   // Themes switch the root attribute; the rail icons stay readable on Paper.
-  await title("Personal theme").click();
-  const dialog = page.getByRole("dialog", { name: "Personal theme" });
+  await title("Appearance").click();
+  const dialog = page.getByRole("dialog", { name: "Appearance" });
   await dialog.getByRole("button", { name: "Liquid" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
   await dialog.getByRole("button", { name: "Paper" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "paper");
+  // Glass and status presets drive CSS vars live; a preset replaces both status colours.
+  const vars = () => page.evaluate(() => {
+    const r = document.documentElement, cs = getComputedStyle(r);
+    return { mix: r.style.getPropertyValue("--glass-mix"), blur: r.style.getPropertyValue("--glass-blur"),
+      done: r.style.getPropertyValue("--done"), doing: r.style.getPropertyValue("--doing"), glass: r.dataset.glass,
+      stored: JSON.parse(localStorage.getItem("planner-appearance") || "{}") };
+  });
+  const glass0 = await vars();
+  assert.equal(glass0.glass, "off");
+  await dialog.getByRole("slider", { name: "Glass" }).fill("100");
+  const glassy = await vars();
+  assert.equal(glassy.glass, "on");
+  assert.notEqual(glassy.blur, glass0.blur);
+  assert.equal(glassy.stored.glass, 100);
+  await dialog.getByRole("button", { name: /Coral and amber/ }).click();
+  const coral = await vars();
+  assert.equal(coral.done, "#b4402c");
+  assert.equal(coral.doing, "#8f5e00");
+  await dialog.getByRole("button", { name: /Mint and violet/ }).click();
+  const mint = await vars();
+  assert.equal(mint.done, "#0f7a58");
+  assert.notEqual(mint.doing, coral.doing);
+  await dialog.getByRole("button", { name: "Liquid" }).click();
+  await dialog.getByRole("button", { name: /Mint and violet/ }).click();
+  assert.equal((await vars()).done, "#7be0c0");
+  await dialog.getByRole("button", { name: "Black" }).click();
+  await dialog.getByRole("button", { name: /^Theme$/ }).click();
+  await dialog.getByRole("button", { name: "Paper" }).click();
   await page.keyboard.press("Escape");
   const contrast = await page.evaluate(() => {
     const ch = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };

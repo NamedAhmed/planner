@@ -7,8 +7,8 @@
   margin-top: 6px;
 }
 .planview button {
-  border-radius: 7px;
-  font-size: 12px;
+  border-radius: calc(7px * var(--rs, 1));
+  font-size: calc(12px * var(--fs, 1));
   padding: 5px 10px;
 }
 .ring circle:not(.arc) {
@@ -41,7 +41,7 @@
 }
 .statuscount {
   color: var(--faint);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
 }
 .bystatus .task {
@@ -108,7 +108,7 @@
   gap: 5px;
   padding: 0 3px 2px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   overflow-wrap: anywhere;
   user-select: none;
 }
@@ -180,7 +180,7 @@
   align-items: center;
   padding: 0 12px;
   border: 1px dashed var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--rs, 1));
 }
 .plan .sectionadd .newsection {
   padding-inline: 0;
@@ -202,7 +202,7 @@
   align-items: center;
   gap: 6px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
 }
 .section .bar {
@@ -233,7 +233,7 @@
   height: 26px;
   padding: 0;
   color: var(--faint);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--rs, 1));
 }
 .taskline .prio .lucide,
 .taskline .assign .lucide {
@@ -307,7 +307,7 @@
 .stepactions .ghost {
   padding: 6px;
   color: var(--faint);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--rs, 1));
 }
 .stepactions .ghost:hover {
   color: var(--muted);
@@ -350,7 +350,7 @@
   justify-content: flex-start;
   text-align: left;
   padding: 3px 3px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs, 1));
   overflow-wrap: anywhere;
 }
 .steptitle.struck {
