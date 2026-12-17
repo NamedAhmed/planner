@@ -17,7 +17,6 @@ import IssueChip from "./panels/IssueChip.jsx";
 import { applyIssue } from "./panels/issues.js";
 import "./tasks.css";
 import {
-  PRIORITIES,
   STATUSES,
   capture,
   moveSection,
@@ -134,7 +133,7 @@ function useTaskDrag(p, patch) {
     const touch = e.pointerType === "touch";
     const line = e.currentTarget;
     const box = line.closest(".sections");
-    const plan = box.closest(".plan");
+    const plan = box.closest("[data-panel]");
     const payload = { kind: "task", id, title };
     const s = { x: e.clientX, y: e.clientY, ghost: null, target: null, raf: 0 };
     const emit = (name) =>
@@ -611,6 +610,8 @@ function Details({ t, change, remove, close, members }) {
   );
 }
 
+const PRIORITY_NAMES = ["", "Low", "Medium", "High"];
+
 function TaskTick({ t, change }) {
   const done = t.status === 2;
   const active = t.status === 1;
@@ -674,12 +675,11 @@ function Row({
         {t.steps?.length > 0 && (
           <span
             className="meter"
-            title={checked + " of " + t.steps.length + " steps"}
+            role="img"
+            aria-label={checked + " of " + t.steps.length + " steps done"}
+            title={checked + " of " + t.steps.length + " steps done"}
           >
-            <Bar stats={progress([t])} />
-            <b>
-              {checked}/{t.steps.length}
-            </b>
+            <i style={{ width: (checked / t.steps.length) * 100 + "%" }} />
           </span>
         )}
         {(open || t.priority > 0) && (
@@ -687,12 +687,12 @@ function Row({
             className="prio"
             data-level={t.priority || 0}
             title={
-              "Priority: " + PRIORITIES[t.priority || 0] + " (click to change)"
+              (t.priority > 0 ? PRIORITY_NAMES[t.priority] + " priority" : "No priority") +
+              " (click to change)"
             }
             onClick={() => change({ priority: ((t.priority || 0) + 1) % 4 })}
           >
             <Flag />
-            {t.priority > 0 && <span>{PRIORITIES[t.priority]}</span>}
           </button>
         )}
         {watchers?.length > 0 && (
@@ -1035,16 +1035,16 @@ function useTaskDrops(p, patch, say, setOpen) {
   return root;
 }
 
-export default function Plan({ p, patch, say, quick, peers, setViewing }) {
+export default function Plan({ p, patch, say, quick, peers, setViewing, view = "parts", primaryPlan }) {
+  const byStatus = view === "status";
+  // Parts and Status can both be on screen; only one answers quick add and type-anywhere.
+  const primary = primaryPlan == null || primaryPlan === view;
   const [open, setOpen] = useState("");
   const root = useTaskDrops(p, patch, say, setOpen);
   useEffect(() => {
-    setViewing?.(open);
-  }, [open]);
-  const partDraft = useState(null); // { name, seed }
-  const statusDraft = useState(null);
-  const [byStatus, setByStatus] = useState(false);
-  const [adding, add] = byStatus ? statusDraft : partDraft;
+    if (primary) setViewing?.(open);
+  }, [open, primary]);
+  const [adding, add] = useState(null); // { name, seed }
   const [last, remember] = useState({});
   const sections = sectionsOf(p);
   const fallback = sections.includes(last[p.id]) ? last[p.id] : sections[0];
@@ -1056,7 +1056,7 @@ export default function Plan({ p, patch, say, quick, peers, setViewing }) {
 
   // Other buttons focus `quick`; make that open the add box of the last-used section.
   useEffect(() => {
-    if (!quick) return;
+    if (!quick || !primary) return;
     quick.current = {
       focus: () =>
         live.current.fallback && add({ name: live.current.fallback, seed: "" }),
@@ -1064,10 +1064,11 @@ export default function Plan({ p, patch, say, quick, peers, setViewing }) {
     return () => {
       quick.current = null;
     };
-  }, [quick, add]);
+  }, [quick, add, primary]);
 
   // Type anywhere: a printable key outside a field opens the add box.
   useEffect(() => {
+    if (!primary) return;
     function key(e) {
       if (
         e.metaKey ||
@@ -1090,21 +1091,10 @@ export default function Plan({ p, patch, say, quick, peers, setViewing }) {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [add]);
+  }, [add, primary]);
 
   return (
     <>
-      <div className="planview" role="group" aria-label="Group tasks by">
-        {["Parts", "Status"].map((label, i) => (
-          <button
-            key={label}
-            aria-pressed={byStatus === Boolean(i)}
-            onClick={() => setByStatus(Boolean(i))}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       <div ref={root} className={"sections" + (byStatus ? " bystatus" : "")}>
         {(byStatus ? STATUSES : sections).map((name, i) => (
           <Section

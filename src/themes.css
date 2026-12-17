@@ -94,13 +94,9 @@
 }
 .stage {
   position: relative;
-  --plan-fill: color-mix(in srgb, var(--panel) 88%, var(--canvas));
-  --slot-fill: var(--plan-fill);
+  --card-fill: color-mix(in srgb, var(--panel) 88%, var(--canvas));
 }
-.stage > .plan { background: var(--plan-fill); }
-.stage .dock > .panel.slot { background: var(--slot-fill); }
-.stage[data-backdrop] > .plan { background: color-mix(in srgb, var(--plan-fill) 66%, transparent); }
-.stage[data-backdrop] .dock > .panel.slot { background: color-mix(in srgb, var(--slot-fill) 66%, transparent); }
+.stage[data-backdrop] { --card-fill: color-mix(in srgb, var(--panel) 58%, transparent); }
 [data-backdrop]::before {
   content: "";
   position: absolute;
@@ -144,4 +140,5 @@
   --shadow: #0008;
 }
 :root[data-theme="t3"] :is(.rail, .phonebar) { background: var(--panel); border-right: 1px solid var(--line); }
-:root[data-theme="t3"] :is(.sheet, .sharemenu, .iconmenu, .stage > .plan, .stage .dock > .panel.slot) { border: 1px solid var(--line); box-shadow: none; }
+:root[data-theme="t3"] :is(.sheet, .sharemenu, .iconmenu) { border: 1px solid var(--line); box-shadow: none; }
+:root[data-theme="t3"] .stage { --card-line: var(--line); }

@@ -52,3 +52,9 @@ Ahmed: "we're cooking". Now polish to world-class, still decluttered.
 - Diagram: free placement. Nodes keep `x,y` once moved; lanes are an optional auto-arrange, not a cage.
 - GitHub: an issue can be added to a part as a task; the task keeps `issue: {repo, number, url, state}` and shows a small issue chip.
 - Each worker writes its own CSS file or the section of CSS it owns; don't restyle other workers' areas.
+
+## Round 6 additions
+- Layout (`p.layout`) is three tab groups: `{ top: {tabs,on}, left: {tabs,on,w}, right: {tabs,on,w} }`. Top sits under the ring + project name and holds `["parts","status"]` by default. Parts and Status are ordinary panel ids (registry entries rendering `Plan` with `view`). Old `cols` layouts and `p.panels` slots migrate in `normalize`; nothing is dropped.
+- Drag a tab (or the grip at the start of a tab row) to reorder it or move it to another group. "+" after the last tab adds a panel; right-click a tab to move or close it. The top group keeps one tab; one bottom group may empty (the other spans the row); Parts or Status always stays somewhere.
+- Panel chrome never shows or hides on hover. Every card (top and bottom) uses `--card-fill`, `--card-line`, one radius; no per-panel tints.
+- Task row details: steps are a 32px bar (count in the tooltip), priority is a coloured flag with no text, issue chip is icon + #number.

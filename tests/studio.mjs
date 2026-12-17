@@ -97,17 +97,42 @@ async function run(width) {
   await section("Art").getByText("Title screen").waitFor();
   await pct("33%");
 
+  // Click one circle three times in place: status 1, 2, 0, in both views.
+  const saved = (title) =>
+    page.evaluate((title) => {
+      const all = JSON.parse(localStorage.getItem("planner-bare-1") || "[]");
+      return all.flatMap((p) => p.tasks || []).find((t) => t.title === title)?.status;
+    }, title);
+  for (const view of ["Status", "Parts"]) {
+    await click(text(view));
+    const tick = l("[data-task]").filter({ hasText: "Find 3 refs" }).locator(".tick");
+    for (const [want, pressed] of [[1, "mixed"], [2, "true"], [0, "false"]]) {
+      await tick.scrollIntoViewIfNeeded();
+      const r = await tick.boundingBox();
+      // Off-centre, as a thumb or a quick mouse would land.
+      const x = r.x + r.width / 2 + 7, y = r.y + r.height / 2 + 6;
+      if (phone) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await page.waitForFunction(([t, v]) => {
+        const all = JSON.parse(localStorage.getItem("planner-bare-1") || "[]");
+        return all.flatMap((p) => p.tasks || []).find((x) => x.title === t)?.status === v;
+      }, ["Find 3 refs", want], { timeout: 2000 }).catch(() => {});
+      assert.equal(await saved("Find 3 refs"), want, view + " click to " + want);
+      assert.equal(await tick.getAttribute("aria-pressed"), pressed);
+    }
+  }
+
   // Inline details instead of a modal: step, the chevron collapses.
   await click(title("Details for Find 3 refs"));
   await page.getByLabel("Add a step").fill("Make a moodboard");
   await page.getByLabel("Add a step").press("Enter");
   await text("Make a moodboard").waitFor();
   await click(title("Finish step Make a moodboard"));
-  await title("1 of 1 steps").waitFor();
+  await title("1 of 1 steps done").waitFor();
   await click(title("Reopen step Make a moodboard"));
-  await title("0 of 1 steps").waitFor();
-  await click(title("Priority: none (click to change)"));
-  await title("Priority: low (click to change)").waitFor();
+  await title("0 of 1 steps done").waitFor();
+  await click(title("No priority (click to change)"));
+  await title("Low priority (click to change)").waitFor();
   await click(title("Details for Find 3 refs"));
   assert.equal(await l(".details").count(), 0);
 
@@ -278,7 +303,7 @@ async function run(width) {
   await click(text("Create project"));
   await text("What are the parts?").waitFor();
   assert.equal(await l(".ring").count(), 1);
-  const activePanels = () => l(".slot .switcher span").allTextContents();
+  const activePanels = () => l(".dock .slot .switcher span").allTextContents();
   assert.deepEqual(await activePanels(), ["Whiteboard"]);
   assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
 
@@ -360,7 +385,7 @@ async function features() {
   const l = (s) => page.locator(s),
     title = (s) => page.getByTitle(s, { exact: true }),
     text = (s) => page.getByText(s, { exact: true });
-  const left = l(".slot").first();
+  const left = l('.slot[data-group="left"]');
   await page.goto(base);
   await text("What are you making?").waitFor();
   await l("[name=project]").fill("Feature check");
@@ -410,11 +435,11 @@ async function features() {
   await left.getByTitle("Add panel").click();
   await page.getByRole("menuitem", { name: "Diagram" }).click();
   const dg = l(".slot").filter({ has: l('button[data-drop="diagram"]') });
-  assert.equal(await l(".slot").count(), 3);
-  // Remove the whiteboard from view; its drawing stays in the project.
-  await left.hover();
-  await left.getByTitle("Remove panel from view").click();
-  assert.equal(await l(".slot").count(), 2);
+  assert.equal(await left.locator(".slottabs button").count(), 2);
+  // Close the whiteboard from its tab menu; its drawing stays in the project.
+  await left.locator('button[data-tab="sketch"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close Whiteboard" }).click();
+  assert.equal(await left.locator(".slottabs button").count(), 1);
   assert.equal(await l('button[data-drop="sketch"]').count(), 0);
   const alpha = dg.locator("[data-node]", { hasText: "Alpha" });
   const beta = dg.locator("[data-node]", { hasText: "Beta" });
@@ -523,9 +548,8 @@ async function features() {
   }));
   await title("Project settings").click();
   await page.keyboard.press("Escape");
-  const slot0 = l(".slot").first();
+  const slot0 = l('.slot[data-group="left"]');
   if (!(await l('button[data-drop="repo"]').count())) {
-    await slot0.hover();
     await slot0.getByTitle("Add panel").click();
     await page.getByRole("menuitem", { name: "GitHub" }).click();
   }
@@ -625,14 +649,27 @@ async function columns() {
   await l("[name=project]").press("Enter");
   await page.getByText("What are the parts?").waitFor();
   const slots = () => l(".slot").count();
-  assert.equal(await slots(), 2);
-
-  // Add Files beside the whiteboard.
-  const wb = l(".slot").first();
-  await wb.hover();
-  await wb.getByTitle("Add panel").click();
-  await page.getByRole("menuitem", { name: "Files" }).click();
+  const group = (g) => l(`.slot[data-group="${g}"]`);
+  const tabsOf = (g) => group(g).locator(".slottabs button").evaluateAll((bs) => bs.map((b) => b.dataset.tab));
   assert.equal(await slots(), 3);
+  assert.deepEqual(await tabsOf("top"), ["parts", "status"]);
+  assert.deepEqual(await tabsOf("left"), ["sketch"]);
+  assert.deepEqual(await tabsOf("right"), ["doc"]);
+  // Every card shares one surface, and panel chrome never hides until hover.
+  const looks = await page.evaluate(() => [...document.querySelectorAll(".card")].map((c) => {
+    const s = getComputedStyle(c);
+    return [s.backgroundColor, s.borderTopColor, s.borderRadius, s.boxShadow].join(" ");
+  }));
+  assert.equal(new Set(looks).size, 1, looks.join("\n"));
+  await page.mouse.move(2, 2);
+  const hiddenChrome = await page.evaluate(() =>
+    [...document.querySelectorAll(".slotgrip, .slotadd, .slottabs button")].filter((el) => getComputedStyle(el).opacity !== "1" || getComputedStyle(el).display === "none").length);
+  assert.equal(hiddenChrome, 0);
+
+  // Add Files to the right group from its "+".
+  await group("right").getByTitle("Add panel").click();
+  await page.getByRole("menuitem", { name: "Files" }).click();
+  assert.deepEqual(await tabsOf("right"), ["doc", "files"]);
   assert.equal(await page.getByRole("menuitem", { name: "Links" }).count(), 0);
   const files = l(".files");
   await files.locator("input[type=file]").setInputFiles([{ name: "dot.png", mimeType: "image/png", buffer: png }]);
@@ -675,22 +712,75 @@ async function columns() {
   await title("Undo remove").click();
   await l(".fitem[data-kind=file]").waitFor();
 
-  // Drag a panel by its grip into another column as a tab, then reload.
-  const mid = l(".slot").nth(1);
-  await mid.hover();
-  const g = await mid.locator(".slotgrip").boundingBox();
-  const doc = await l(".dockcol").nth(2).boundingBox();
-  await page.mouse.move(g.x + 6, g.y + 8);
+  // Drag a tab across groups, then reorder it inside its new group.
+  async function dragTab(from, to, side = "after") {
+    const a = await from.boundingBox();
+    const t = await to.boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2, { steps: 3 });
+    await page.mouse.move(side === "after" ? t.x + t.width - 3 : t.x + 3, t.y + t.height / 2, { steps: 10 });
+    await l(".tabcaret").waitFor();
+    await page.mouse.up();
+  }
+  const tab = (id) => l(`.slottabs button[data-tab="${id}"]`);
+  await dragTab(tab("files"), tab("sketch"), "after");
+  assert.deepEqual(await tabsOf("right"), ["doc"]);
+  assert.deepEqual(await tabsOf("left"), ["sketch", "files"]);
+  assert.equal(await tab("files").getAttribute("aria-pressed"), "true");
+  await dragTab(tab("files"), tab("sketch"), "before");
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch"]);
+  // A bottom group can empty out: the other spans the row, and while a tab is
+  // dragged a strip at that edge brings the group back.
+  await dragTab(tab("doc"), tab("sketch"), "after");
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "doc"]);
+  assert.equal(await l(".dockcol").count(), 1);
+  assert.equal(await l(".dropstrip").count(), 0);
+  const dd = await tab("doc").boundingBox();
+  const row = await l(".dock").boundingBox();
+  await page.mouse.move(dd.x + dd.width / 2, dd.y + dd.height / 2);
   await page.mouse.down();
-  await page.mouse.move(doc.x + doc.width / 2, doc.y + 200, { steps: 10 });
-  await l('.dockcol[data-side="tab"]').waitFor();
+  await page.mouse.move(row.x + row.width - 40, row.y + row.height / 2, { steps: 10 });
+  await l(".dropstrip[data-target]").waitFor();
   await page.mouse.up();
-  assert.equal(await slots(), 2);
-  assert.equal(await l(".slot").nth(1).locator(".slottabs button").count(), 2);
+  assert.deepEqual(await tabsOf("right"), ["doc"]);
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch"]);
+  // The top group keeps its last tab.
+
+  // Parts and Status are tabs too: Status moves down beside the whiteboard and both views show.
+  await dragTab(tab("status"), tab("sketch"), "after");
+  assert.deepEqual(await tabsOf("top"), ["parts"]);
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "status"]);
+  await group("top").locator(".sections:not(.bystatus)").waitFor();
+  await group("left").locator(".sections.bystatus").waitFor();
+  // Type-anywhere opens one add box, in Parts.
+  await l('[aria-label="New section"]').fill("Build");
+  await l('[aria-label="New section"]').press("Enter");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.type("x");
+  assert.equal(await l(".addtask").count(), 1);
+  assert.equal(await group("top").locator(".addtask").count(), 1);
+  await page.keyboard.press("Escape");
+  // Other panels can join the top group, and the grip moves the shown tab.
+  await dragTab(tab("files"), tab("parts"), "after");
+  assert.deepEqual(await tabsOf("top"), ["parts", "files"]);
+  const grip = await group("top").locator(".slotgrip").boundingBox();
+  const dc = await tab("doc").boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dc.x + 3, dc.y + dc.height / 2, { steps: 10 });
+  await page.mouse.up();
+  assert.deepEqual(await tabsOf("top"), ["parts"]);
+  assert.deepEqual(await tabsOf("right"), ["files", "doc"]);
+  // The tab menu moves a panel too.
+  await tab("status").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to top" }).click();
+  assert.deepEqual(await tabsOf("top"), ["parts", "status"]);
   await page.reload();
-  await l(".slot").nth(1).locator(".slottabs button").first().waitFor();
-  assert.equal(await slots(), 2);
-  assert.equal(await l(".slot").nth(1).locator(".slottabs button").count(), 2);
+  await tab("parts").waitFor();
+  assert.deepEqual(await tabsOf("top"), ["parts", "status"]);
+  assert.deepEqual(await tabsOf("left"), ["sketch"]);
+  assert.deepEqual(await tabsOf("right"), ["files", "doc"]);
   assert.deepEqual(errors, []);
   await page.close();
 
@@ -702,9 +792,13 @@ async function columns() {
   await phone.locator("[name=project]").fill("Pocket");
   await phone.locator("[name=project]").press("Enter");
   await phone.getByText("What are the parts?").waitFor();
-  assert.equal(await phone.locator(".slot").count(), 1);
-  assert.equal(await phone.locator(".slottabs button").count(), 2);
-  assert.equal(await phone.locator(".slotctl:visible").count(), 0);
+  assert.equal(await phone.locator(".slot").count(), 2);
+  assert.equal(await phone.locator('.slot[data-group="top"] .slottabs button').count(), 2);
+  assert.equal(await phone.locator(".dock .slottabs button").count(), 2);
+  assert.equal(await phone.locator(".slotgrip").count(), 0);
+  // One column: the plan card spans the width and sits above the panels.
+  const [top, dock] = await phone.evaluate(() => [".card.plan", ".dock .card"].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
+  assert.ok(top.width > 340 && Math.abs(top.width - dock.width) < 2 && dock.top > top.bottom);
   await phone.close();
   console.log("columns passed");
 }
