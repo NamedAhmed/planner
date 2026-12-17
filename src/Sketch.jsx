@@ -9,7 +9,8 @@ import BoardPages, { Button, Dock } from "./panels/BoardPages.jsx";
 import { emit, imageType, prepareDrop } from "./panels/drop.js";
 import { openAsset, useAsset } from "./panels/assets.jsx";
 import { safeURL } from "./panels/urls.js";
-import { wheelFactor, wheelIntent, zoomAround } from "./panels/viewport.js";
+import { wheelHandler, zoomAround } from "./panels/viewport.js";
+import DotGrid from "./panels/DotGrid.jsx";
 import "./whiteboard.css";
 
 const editable = a => ["text", "sticky", "box", "ellipse", "diamond", "frame"].includes(a?.kind);
@@ -239,18 +240,16 @@ export default function Sketch({ p, patch, say, board, close }) {
   }
   useEffect(() => {
     const el = svg.current;
-    function wheel(e) {
-      if (gesture.current || latest.current.label) return;
-      e.preventDefault();
-      const point = boardPoint(el, e.clientX, e.clientY);
+    // Any plain wheel zooms toward the pointer; shift+wheel pans sideways. One update per frame.
+    const wheel = wheelHandler(({ factor, dx, clientX, clientY }) => {
+      if (gesture.current || !latest.current || latest.current.label) return;
+      const point = boardPoint(el, clientX, clientY);
       pan(v => {
-        const current = v || latest.current.view;
-        if (wheelIntent(e) === "zoom") return zoomAt(current, wheelFactor(e), point);
-        const scale = (e.deltaMode === 1 ? 16 : 1) / current.zoom;
-        return { ...current, x: current.x + (e.shiftKey ? e.deltaY : e.deltaX) * scale,
-          y: current.y + (e.shiftKey ? 0 : e.deltaY) * scale };
+        let current = v || latest.current.view;
+        if (dx) current = { ...current, x: current.x + dx / current.zoom };
+        return factor === 1 ? current : zoomAt(current, factor, point);
       });
-    }
+    });
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
@@ -503,6 +502,7 @@ export default function Sketch({ p, patch, say, board, close }) {
       <Button title="Whiteboard options" icon={Ellipsis} aria-expanded={more} onClick={() => toggle("more")} />
     </div>
     <div className="drawingview">
+      <DotGrid x={size.w / 2 - view.x * view.zoom} y={(size.h - 46) / 2 - view.y * view.zoom} k={view.zoom} />
       <svg ref={svg} viewBox={viewport(view, size)} aria-label="Sketch area" className={tool === "select" ? "selecting" : ""}
         style={{ width: "100%", height: "100%", touchAction: "none", cursor: tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair" }}
         onPointerDown={begin} onPointerMove={move} onPointerUp={e => finish(e)}

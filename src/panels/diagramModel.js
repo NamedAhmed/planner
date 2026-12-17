@@ -1,7 +1,9 @@
 import { sectionOf } from "../model.js";
 
-export const nodeWidth = 184;
-export const nodeHeight = 44;
+export const nodeWidth = 216;
+export const nodeHeight = 60;
+/** Same spacing as the background dots, so arranged nodes sit on the grid. */
+export const grid = 24;
 
 // Keep the first prerequisite in the original field for older projects.
 export function prerequisites(task) {
@@ -23,7 +25,8 @@ export function wouldCycle(tasks, from, to) {
 }
 
 /** Longest prerequisite chain determines column globally, even across parts. */
-export function layout(tasks, positions = {}, parts = [], assets = []) {
+export function layout(tasks, positions = {}, parts = [], assets = [], hidden = []) {
+  const off = new Set(hidden);
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const incoming = new Map(), outgoing = new Map(), depth = new Map();
   const queue = [], groups = new Map(parts.map((name) => [name, []]));
@@ -54,52 +57,92 @@ export function layout(tasks, positions = {}, parts = [], assets = []) {
     const count = new Map();
     let length = 0;
     for (const task of rows) {
+      if (off.has(task.id)) continue;
       const col = depth.get(task.id) || 0;
       const index = count.get(col) || 0;
       count.set(col, index + 1);
       length = Math.max(length, index + 1);
       const pos = positions[task.id];
-      const x = pos?.x ?? 12 + col * (nodeWidth + 54);
-      const y = pos?.y ?? top + 32 + index * (nodeHeight + 12);
+      const x = pos?.x ?? grid + col * (nodeWidth + 2 * grid);
+      const y = pos?.y ?? top + grid + index * (nodeHeight + 12);
       const blockers = (incoming.get(task.id) || []).map((id) => byId.get(id)).filter((t) => t.status !== 2);
       points.push({ task, x, y, blockers, asset });
       width = Math.max(width, x + nodeWidth + 20);
       height = Math.max(height, y + nodeHeight + 12);
     }
     lanes.push({ name, top, asset });
-    top += 36 + length * (nodeHeight + 12);
+    top += 2 * grid + length * (nodeHeight + 12);
   }
   for (const [name, rows] of groups) lane(name, rows);
   if (assets.length) lane("References", assets, true);
   const at = new Map(points.map((a) => [a.task.id, a]));
-  const edges = points.flatMap((b) => (incoming.get(b.task.id) || []).map((id) => [at.get(id), b]));
+  const edges = points.flatMap((b) => (incoming.get(b.task.id) || []).filter((id) => at.has(id)).map((id) => [at.get(id), b]));
   return { points, lanes, edges, width, height: Math.max(top, height) };
 }
 
-/** Smooth connector between two rects {x,y,w,h}; ports follow the dominant direction. */
+const sidesOf = (r) => [
+  { x: r.x + r.w, y: r.y + r.h / 2, nx: 1, ny: 0 },
+  { x: r.x, y: r.y + r.h / 2, nx: -1, ny: 0 },
+  { x: r.x + r.w / 2, y: r.y + r.h, nx: 0, ny: 1 },
+  { x: r.x + r.w / 2, y: r.y, nx: 0, ny: -1 },
+];
+
+/** Nearest pair of side midpoints where the exit faces the target and the entry faces back. */
+export function ports(a, b) {
+  const point = !b.w && !b.h;
+  const targets = point ? [{ x: b.x, y: b.y }] : sidesOf(b);
+  let best = null;
+  for (const from of sidesOf(a)) {
+    for (const to of targets) {
+      const dx = to.x - from.x, dy = to.y - from.y;
+      if (from.nx * dx + from.ny * dy < 0) continue;
+      if (!point && to.nx * dx + to.ny * dy > 0) continue;
+      const d = Math.hypot(dx, dy);
+      if (!best || d < best.d - 0.5) best = { from, to, d };
+    }
+  }
+  if (!best) {
+    // Overlapping boxes: fall back to the dominant direction between centres.
+    const dx = b.x + b.w / 2 - (a.x + a.w / 2), dy = b.y + b.h / 2 - (a.y + a.h / 2);
+    const i = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 1) : (dy >= 0 ? 2 : 3);
+    best = { from: sidesOf(a)[i], to: point ? targets[0] : sidesOf(b)[[1, 0, 3, 2][i]] };
+  }
+  const { from, to } = best;
+  return { from, to: point ? { ...to, nx: -from.nx, ny: -from.ny } : to };
+}
+
+/** Smooth connector between two rects {x,y,w,h} (a zero-size rect is a loose end), routed from the nearest sides. */
 export function edgePath(a, b) {
-  const acx = a.x + a.w / 2, acy = a.y + a.h / 2, bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
-  const dx = bcx - acx, dy = bcy - acy;
-  const horizontal = Math.abs(dx) * 0.6 >= Math.abs(dy) || (b.w === 0 && Math.abs(dx) >= Math.abs(dy));
-  const side = horizontal ? Math.sign(dx) || 1 : Math.sign(dy) || 1;
-  const from = horizontal ? { x: side > 0 ? a.x + a.w : a.x, y: acy } : { x: acx, y: side > 0 ? a.y + a.h : a.y };
-  const to = horizontal ? { x: side > 0 ? b.x : b.x + b.w, y: bcy } : { x: bcx, y: side > 0 ? b.y : b.y + b.h };
-  const bend = Math.max(36, Math.hypot(to.x - from.x, to.y - from.y) / 2.5);
-  const c1 = horizontal ? { x: from.x + side * bend, y: from.y } : { x: from.x, y: from.y + side * bend };
-  const c2 = horizontal ? { x: to.x - side * bend, y: to.y } : { x: to.x, y: to.y - side * bend };
+  const { from, to } = ports(a, b);
+  const bend = Math.min(140, Math.max(32, Math.hypot(to.x - from.x, to.y - from.y) / 2.5));
+  const c1 = { x: from.x + from.nx * bend, y: from.y + from.ny * bend };
+  const c2 = { x: to.x + to.nx * bend, y: to.y + to.ny * bend };
   const mid = { x: (from.x + 3 * c1.x + 3 * c2.x + to.x) / 8, y: (from.y + 3 * c1.y + 3 * c2.y + to.y) / 8 };
-  const ux = horizontal ? side : 0, uy = horizontal ? 0 : side;
+  const ux = -to.nx, uy = -to.ny;
   const head = `M${to.x - ux * 9 - uy * 5} ${to.y - uy * 9 + ux * 5} L${to.x} ${to.y} L${to.x - ux * 9 + uy * 5} ${to.y - uy * 9 - ux * 5}`;
   return { d: `M${from.x} ${from.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${to.x} ${to.y}`, head, mid };
 }
 
+/** Magnetic snap: pull onto the grid only when already close to it. */
+export function snapLight(value, reach = 6, gap = grid) {
+  const g = Math.round(value / gap) * gap;
+  return Math.abs(g - value) <= reach ? g : value;
+}
+
+/** Ids of nodes that touch the world-space box {x,y,w,h}. */
+export function nodesIn(points, box) {
+  return points.filter((a) => a.x < box.x + box.w && a.x + nodeWidth > box.x && a.y < box.y + box.h && a.y + nodeHeight > box.y)
+    .map((a) => a.task.id);
+}
+
 /** Once a node is dragged every node keeps its current x,y, so nothing re-flows afterwards. */
-export function movedPositions(points, positions = {}, id, pos) {
+export function placeNodes(points, positions = {}, updates = {}) {
   const next = { ...positions };
   for (const a of points) if (!next[a.task.id]) next[a.task.id] = { x: a.x, y: a.y };
-  next[id] = { x: Math.round(pos.x), y: Math.round(pos.y) };
+  for (const [id, pos] of Object.entries(updates)) next[id] = { x: Math.round(pos.x), y: Math.round(pos.y) };
   return next;
 }
+export const movedPositions = (points, positions, id, pos) => placeNodes(points, positions, { [id]: pos });
 
 /** Camera {x,y,k} that shows every point inside a viewport of the given size. */
 export function fitView(points, size, min = 0.1, max = 1) {
@@ -112,8 +155,8 @@ export function fitView(points, size, min = 0.1, max = 1) {
 }
 
 /** Auto-arrange: lanes by part, written out as explicit positions. */
-export function arrange(tasks, parts, assets) {
+export function arrange(tasks, parts, assets, hidden = []) {
   const out = {};
-  for (const a of layout(tasks, {}, parts, assets).points) out[a.task.id] = { x: a.x, y: a.y };
+  for (const a of layout(tasks, {}, parts, assets, hidden).points) out[a.task.id] = { x: a.x, y: a.y };
   return out;
 }

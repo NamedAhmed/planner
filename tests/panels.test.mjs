@@ -87,8 +87,8 @@ test("an issue becomes a task once; the same issue again points at the existing 
   assert.equal(syncIssueStates(p2, "o/r", [{ number: 7, state: "open" }]), null);
 });
 
-import { wheelIntent, wheelFactor, zoomAround, zoomScreen, clampZoom } from "../src/panels/viewport.js";
-import { edgePath, movedPositions, fitView, layout, arrange, nodeWidth } from "../src/panels/diagramModel.js";
+import { wheelIntent, wheelFactor, wheelHandler, dotOpacity, zoomAround, zoomScreen, clampZoom } from "../src/panels/viewport.js";
+import { edgePath, movedPositions, fitView, layout, arrange, nodeWidth, nodesIn, snapLight, placeNodes } from "../src/panels/diagramModel.js";
 
 test("zoom keeps the point under the pointer fixed", () => {
   const v = { x: 100, y: 50, zoom: 1 }, point = { x: 300, y: 200 };
@@ -108,15 +108,39 @@ test("zoom clamps to 10%-400% but does not trap an out-of-range camera", () => {
   assert.equal(clampZoom(0.01, 0.05), 0.05);
 });
 
-test("wheel intent separates mouse wheels from trackpad scrolling", () => {
+test("every plain wheel zooms, even small deltas; only shift+wheel pans", () => {
   assert.equal(wheelIntent({ deltaMode: 0, deltaX: 0, deltaY: 100 }), "zoom");
+  assert.equal(wheelIntent({ deltaMode: 0, deltaX: 0, deltaY: 4 }), "zoom");
+  assert.equal(wheelIntent({ deltaMode: 0, deltaX: 3, deltaY: 7.5 }), "zoom");
   assert.equal(wheelIntent({ deltaMode: 1, deltaX: 0, deltaY: 3 }), "zoom");
-  assert.equal(wheelIntent({ deltaMode: 0, deltaX: 4, deltaY: 100 }), "pan");
-  assert.equal(wheelIntent({ deltaMode: 0, deltaX: 0, deltaY: 7.5 }), "pan");
-  assert.equal(wheelIntent({ deltaMode: 0, deltaX: 0, deltaY: 12 }), "pan");
   assert.equal(wheelIntent({ deltaMode: 0, deltaX: 0, deltaY: 2, ctrlKey: true }), "zoom");
-  assert.ok(wheelFactor({ deltaMode: 0, deltaY: 100 }) < 1);
+  assert.equal(wheelIntent({ deltaMode: 0, deltaX: 0, deltaY: 100, shiftKey: true }), "pan");
+  assert.ok(wheelFactor({ deltaMode: 0, deltaY: 4 }) < 1, "a small scroll down still zooms out");
   assert.ok(wheelFactor({ deltaMode: 0, deltaY: -100 }) > 1);
+  // Line and page modes are scaled to pixels before the exponential.
+  assert.ok(Math.abs(wheelFactor({ deltaMode: 1, deltaY: 3 }) - wheelFactor({ deltaMode: 0, deltaY: 48 })) < 1e-9);
+  assert.ok(wheelFactor({ deltaMode: 2, deltaY: 1 }) > 0.5, "page mode is clamped");
+});
+
+test("wheel events are summed and applied once per frame without scrolling the page", () => {
+  const frames = [], applied = [];
+  const on = wheelHandler((a) => applied.push(a), (fn) => frames.push(fn));
+  let prevented = 0;
+  const ev = (o) => ({ deltaMode: 0, deltaX: 0, deltaY: 0, clientX: 10, clientY: 20, preventDefault: () => prevented++, ...o });
+  on(ev({ deltaY: 2 })); on(ev({ deltaY: 3, clientX: 30 })); on(ev({ deltaY: 40, shiftKey: true, clientX: 30 }));
+  assert.equal(prevented, 3);
+  assert.equal(frames.length, 1);
+  frames[0]();
+  assert.equal(applied.length, 1);
+  assert.ok(Math.abs(applied[0].factor - wheelFactor({ deltaY: 5 })) < 1e-9);
+  assert.equal(applied[0].dx, 40);
+  assert.equal(applied[0].clientX, 30);
+});
+
+test("dots fade out before they turn into noise", () => {
+  assert.equal(dotOpacity(24), 1);
+  assert.equal(dotOpacity(6), 0);
+  assert.ok(dotOpacity(12) > 0 && dotOpacity(12) < 1);
 });
 
 test("diagram positions persist for every node once one moves", () => {
@@ -138,7 +162,28 @@ test("edges leave and enter on the facing sides and keep an arrowhead", () => {
   assert.match(e.d, /400 42$/);
   assert.ok(e.head.startsWith("M"));
   const down = edgePath(a, { x: 10, y: 300, w: nodeWidth, h: 44 });
-  assert.match(down.d, /^M92 44 C/);
+  assert.match(down.d, new RegExp(`^M${nodeWidth / 2} 44 C`));
+});
+test("diagram box-select, light grid snap and removed nodes", () => {
+  const tasks = [{ id: "a", title: "A", tag: "W" }, { id: "b", title: "B", tag: "W", after: "a" }, { id: "c", title: "C", tag: "W" }];
+  const g = layout(tasks, { a: { x: 0, y: 0 }, b: { x: 400, y: 0 }, c: { x: 0, y: 300 } }, ["W"], []);
+  assert.deepEqual(nodesIn(g.points, { x: -10, y: -10, w: 30, h: 30 }), ["a"]);
+  assert.deepEqual(nodesIn(g.points, { x: -10, y: -10, w: 500, h: 40 }).sort(), ["a", "b"]);
+  assert.equal(snapLight(50), 48);
+  assert.equal(snapLight(60), 60);
+  const off = layout(tasks, {}, ["W"], [], ["a"]);
+  assert.deepEqual(off.points.map((a) => a.task.id).sort(), ["b", "c"]);
+  assert.equal(off.edges.length, 0, "no edge to a removed node");
+  assert.equal(off.points.find((a) => a.task.id === "b").blockers.length, 1, "the dependency still counts");
+  const placed = placeNodes(g.points, {}, { a: { x: 4.4, y: 8.6 }, c: { x: 1, y: 2 } });
+  assert.deepEqual([placed.a, placed.c, placed.b], [{ x: 4, y: 9 }, { x: 1, y: 2 }, { x: 400, y: 0 }]);
+});
+
+test("edges route from the nearest facing sides", () => {
+  const a = { x: 0, y: 0, w: 200, h: 60 };
+  assert.match(edgePath(a, { x: -400, y: 0, w: 200, h: 60 }).d, /^M0 30 C/);
+  assert.match(edgePath(a, { x: 0, y: -300, w: 200, h: 60 }).d, /^M100 0 C.* 100 -240$/);
+  assert.match(edgePath(a, { x: 500, y: 40, w: 0, h: 0 }).d, /^M200 30 C.* 500 40$/);
 });
 import { addPanel, canRemove, idsOf, movePanel, normalizeLayout, removePanel, setOn } from "../src/panels/layoutModel.js";
 
