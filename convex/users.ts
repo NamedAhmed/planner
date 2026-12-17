@@ -1,32 +1,29 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
-import { vGoogleProfile, type GoogleProfile } from "@convex-dev/auth/methods/google/server";
-import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 
-const method = v.object({ name: v.literal("google"), profile: vGoogleProfile });
+export type Viewer = { id: string; email: string; name: string; image?: string };
 
-function verifiedProfile(profile: GoogleProfile) {
-  if (!profile.emailVerified || !profile.email) throw new Error("Verified email required");
-  const email = profile.email.trim().toLowerCase();
-  return { email, name: profile.name?.trim() || email.split("@")[0] };
+/** The signed-in person, from the Supabase token. Only verified emails count. */
+export async function viewer(ctx: { auth: QueryCtx["auth"] }): Promise<Viewer | null> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+  const raw = identity as Record<string, unknown>;
+  const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  if (!email) return null;
+  const meta = (key: string) => {
+    const value = raw["user_metadata." + key];
+    return typeof value === "string" && value.trim() ? value.trim() : undefined;
+  };
+  const image = meta("avatar_url") ?? meta("picture");
+  return {
+    id: identity.subject,
+    email,
+    name: meta("full_name") ?? meta("name") ?? email.split("@")[0],
+    ...(image?.startsWith("https://") ? { image } : {}),
+  };
 }
-
-export const createUser = internalMutation({
-  args: { method },
-  returns: v.id("users"),
-  handler: (ctx, { method }) => ctx.db.insert("users", verifiedProfile(method.profile)),
-});
-
-export const refreshProfile = internalMutation({
-  args: { userId: v.id("users"), method },
-  handler: (ctx, { userId, method }) => ctx.db.patch(userId, verifiedProfile(method.profile)),
-});
 
 export const current = query({
   args: {},
-  handler: async (ctx) => {
-    const id = await getAuthUserId(ctx);
-    const user = id && await ctx.db.get("users", id);
-    return user && { id, email: user.email, name: user.name };
-  },
+  handler: (ctx) => viewer(ctx),
 });

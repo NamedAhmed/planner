@@ -216,3 +216,7 @@
   .themechoices i { padding: 6px; }
   .themechoices b { padding-inline: 4px; }
 }
+
+/* Google sign-in: hold the height while Google draws its button. */
+.googlesignin { min-height: 44px; display: grid; place-items: center; gap: 8px; }
+.googlesignin > button { font-size: 12px; color: var(--muted); text-decoration: underline; }

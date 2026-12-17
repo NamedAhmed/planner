@@ -1,4 +1,4 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { viewer } from "./users";
 import type { MutationCtx } from "./_generated/server";
 import { query } from "./_generated/server";
 
@@ -44,9 +44,9 @@ export async function indexProject(
 export const mine = query({
   args: {},
   handler: async (ctx) => {
-    const id = await getAuthUserId(ctx);
-    const user = id && await ctx.db.get("users", id);
+    const user = await viewer(ctx);
     if (!user) return [];
+    const id = user.id;
     const find = (recipient: string) => ctx.db.query("directory")
       .withIndex("by_recipient", q => q.eq("recipient", recipient)).collect();
     const own = await find("user:" + id);

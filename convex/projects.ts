@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { mergeProjects } from "../src/sync/merge.js";
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { viewer } from "./users";
 import { indexProject } from "./directory";
 
 const MAX_BYTES = 900_000; // Convex documents are limited to 1 MiB
@@ -41,14 +41,16 @@ export const save = mutation({
     if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
     if (!row) {
       const rev = 1;
-      const owner = (await getAuthUserId(ctx)) ?? undefined;
+      const owner = (await viewer(ctx))?.id;
       await ctx.db.insert("projects", { shareId: id, doc: merged, rev, owner });
       await indexProject(ctx, id, merged, owner);
       return { rev };
     }
-    if (JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
-    await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1 });
-    await indexProject(ctx, id, merged, row.owner, row.doc);
+    // A project made before signing in becomes the signer's on their first save.
+    const claim = row.owner ? undefined : (await viewer(ctx))?.id;
+    if (!claim && JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
+    await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1, ...(claim ? { owner: claim } : {}) });
+    await indexProject(ctx, id, merged, row.owner ?? claim, claim ? undefined : row.doc);
     return { rev: row.rev + 1 };
   },
 });

@@ -3,9 +3,8 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./app.css";
 import { DEFAULT_FEATURES, load, newProject, normalize, storageKey } from "./model";
-import { useConvexAuth, useQuery } from "convex/react";
-import { ConvexAuthProvider, useAuthActions } from "@convex-dev/auth/react";
-import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
+import { ConvexProviderWithAuth, useConvexAuth, useQuery } from "convex/react";
+import { GoogleButton, signOut, useSupabaseAuth } from "./auth";
 import { LogOut } from "lucide-react";
 import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
@@ -272,33 +271,51 @@ function App({ user, account, directory }) {
   );
 }
 
+// Before the first sign-in on this browser, projects live under the guest key.
+// Copy them into the account's key (never delete the guest copy) and upload
+// them, so they show up on every device once signed in.
+function adoptGuestProjects(user) {
+  const mine = storageKey + ":" + user.id;
+  const doneKey = "planner-adopted:" + user.id;
+  if (localStorage[doneKey]) return [];
+  const guest = load(localStorage.getItem(storageKey));
+  const own = load(localStorage.getItem(mine));
+  const have = new Set(own.map((a) => a.id));
+  const added = guest.filter((a) => !have.has(a.id));
+  if (added.length) localStorage.setItem(mine, JSON.stringify([...own, ...added]));
+  const guestCurrent = localStorage.plannerProject;
+  if (guestCurrent && !localStorage["plannerProject:" + user.id]) localStorage["plannerProject:" + user.id] = guestCurrent;
+  localStorage[doneKey] = new Date().toISOString();
+  return [...own, ...added];
+}
+
 function Connected() {
-  const { isAuthenticated, isLoading } = useConvexAuth();
-  const { signIn } = useSignInWithGoogle(api.auth);
-  const { signOut } = useAuthActions();
-  const { flowError } = useOauth();
+  const { isAuthenticated } = useConvexAuth();
   const user = useQuery(api.users.current, isAuthenticated ? {} : "skip");
-  const directory = useQuery(api.directory.mine, user ? {} : "skip");
-  const [failed, fail] = useState(false);
-  const account = user ? (
-    <button title={"Sign out of " + user.email} onClick={() => signOut()}>
-      <span>{user.name}</span><LogOut />
+  const [ready, setReady] = useState(null);
+  useLayoutEffect(() => {
+    if (!user) return setReady(null);
+    const projects = adoptGuestProjects(user);
+    setReady(user.id);
+    for (const project of projects) {
+      convex.mutation(api.projects.save, { id: project.id, doc: project }).catch(() => {});
+    }
+  }, [user?.id]);
+  const signedIn = user && ready === user.id ? user : null;
+  const directory = useQuery(api.directory.mine, signedIn ? {} : "skip");
+  const account = signedIn ? (
+    <button title={"Sign out of " + signedIn.email} onClick={() => signOut()}>
+      <span>{signedIn.name}</span><LogOut />
     </button>
-  ) : (
-    <button disabled={isLoading || isAuthenticated} onClick={async () => {
-      fail(false);
-      const result = await signIn();
-      if (result.status !== "redirect") fail(true);
-    }}>{failed || flowError ? "Retry Google sign-in" : "Sign in with Google"}</button>
-  );
-  return <ThemedApp key={user?.id || "local"} {...{ user, directory, account }} />;
+  ) : isAuthenticated ? null : <GoogleButton />;
+  return <ThemedApp key={signedIn?.id || "local"} {...{ user: signedIn, directory, account }} />;
 }
 
 document.body.style.removeProperty("background");
 createRoot(document.getElementById("root")).render(
   convex ? (
-    <ConvexAuthProvider client={convex} api={api.auth}>
+    <ConvexProviderWithAuth client={convex} useAuth={useSupabaseAuth}>
       <Connected />
-    </ConvexAuthProvider>
+    </ConvexProviderWithAuth>
   ) : <ThemedApp />,
 );

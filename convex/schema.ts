@@ -2,7 +2,6 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
-  users: defineTable({ name: v.string(), email: v.string() }),
   // Only lightweight project summaries are sent to the home screen.
   directory: defineTable({
     project: v.string(),
@@ -13,7 +12,7 @@ export default defineSchema({
   }).index("by_recipient", ["recipient"]).index("by_project", ["project"]),
   // The share id (uuid) remains the capability for guests.
   projects: defineTable({
-    owner: v.optional(v.id("users")),
+    owner: v.optional(v.string()), // Supabase user id
     shareId: v.string(),
     doc: v.any(),
     rev: v.number(),
