@@ -107,8 +107,8 @@ function ThemePicker() {
         <button key={id} aria-pressed={id === choice} onClick={() => select(id)}
           title={id === "system" ? "Follow system appearance" : name}>
           <i data-theme={id} aria-hidden="true">
-            <b data-theme={id === "system" ? "black" : undefined} />
-            <b data-theme={id === "system" ? "paper" : undefined} />
+            <b data-theme={id === "system" ? "ember" : undefined} />
+            <b data-theme={id === "system" ? "light" : undefined} />
           </i>
           {name}
           {id === choice && <Check aria-hidden="true" />}

@@ -1,6 +1,6 @@
 import React, { useContext } from "react";
 import { ThemeContext } from "./Shell";
-import { accents, statusPresets, statusColors } from "./appearance";
+import { accents, fonts, phosphors, resolveTheme, statusPresets, statusColors, textColors } from "./appearance";
 
 function Seg({ label, value, options, onChange }) {
   return (
@@ -31,12 +31,21 @@ const Row = ({ label, children }) => (
 
 export function AppearancePanel({ picker }) {
   const { appearance: a, update } = useContext(ThemeContext);
-  const resolved = a.theme === "system"
-    ? (matchMedia("(prefers-color-scheme: light)").matches ? "paper" : "black") : a.theme;
+  const resolved = resolveTheme(a.theme, matchMedia("(prefers-color-scheme: light)").matches);
   const custom = a.status === "custom";
   return (
     <div className="appearance">
       <div className="apr-themes">{picker}</div>
+      {resolved === "terminal" && (
+        <Row label="Phosphor">
+          <div className="swatches" role="group" aria-label="Phosphor">
+            {Object.entries(phosphors).map(([id, [name, c]]) => (
+              <button key={id} aria-label={name + " phosphor"} title={name} aria-pressed={a.phosphor === id}
+                style={{ "--sw": c }} onClick={() => update({ phosphor: id })} />
+            ))}
+          </div>
+        </Row>
+      )}
       <Row label="Glass">
         <div className="apr-slider">
           <input type="range" min="0" max="100" value={a.glass} aria-label="Glass"
@@ -83,21 +92,33 @@ export function AppearancePanel({ picker }) {
               onChange={(v) => update({ accent: v })} />
           </div>
         </Row>
+        <Row label="Text">
+          <div className="swatches" role="group" aria-label="Text colour">
+            <button className="none" aria-label="Theme text colour" title="Theme text colour" aria-pressed={!a.text}
+              style={{ "--sw": "var(--panel)" }} onClick={() => update({ text: null })} />
+            {textColors.map((c) => (
+              <button key={c} aria-label={"Text " + c} aria-pressed={a.text === c}
+                style={{ "--sw": c }} onClick={() => update({ text: c })} />
+            ))}
+            <Colour label="Custom text colour" value={a.text || "#ffffff"} on={a.text && !textColors.includes(a.text)}
+              onChange={(v) => update({ text: v })} />
+          </div>
+        </Row>
         <Row label="Density">
           <Seg label="Density" value={a.density} onChange={(v) => update({ density: v })}
-            options={[["compact", "Compact"], ["comfortable", "Comfortable"]]} />
+            options={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} />
         </Row>
         <Row label="Corners">
           <Seg label="Corner radius" value={a.radius} onChange={(v) => update({ radius: v })}
-            options={[["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]} />
+            options={[["square", "Square"], ["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]} />
         </Row>
         <Row label="Text size">
           <Seg label="Font size" value={a.size} onChange={(v) => update({ size: v })}
-            options={[["S", "S"], ["M", "M"], ["L", "L"]]} />
+            options={[["s", "Small"], ["m", "Normal"], ["l", "Large"]]} />
         </Row>
         <Row label="Font">
           <Seg label="Font" value={a.font} onChange={(v) => update({ font: v })}
-            options={[["inter", "Inter"], ["system", "System"], ["mono", "Mono"], ["serif", "Serif"]]} />
+            options={Object.entries(fonts).map(([id, f]) => [id, f.name])} />
         </Row>
       </div>
       <div className="apr-group">
