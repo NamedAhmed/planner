@@ -495,3 +495,141 @@
 .bystatus .task .planner-avatars > span {
   box-shadow: 0 0 0 2px var(--panel) !important;
 }
+
+/* ---------- Chiplets: small filled pills for task details ---------- */
+.chiplet,
+.meter,
+.taskline .prio[data-level]:not([data-level="0"]),
+.partlabel,
+.issuechip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(18px * var(--fs, 1));
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--faint);
+  font: 500 calc(10.5px * var(--fs, 1)) / 1 var(--mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.meter .bar {
+  display: none;
+}
+.meter b {
+  font-weight: inherit;
+}
+.issuechip .lucide,
+.taskline .prio .lucide {
+  width: 11px;
+  height: 11px;
+}
+.issuechip:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+.issuechip[data-state="closed"] .lucide {
+  color: var(--done);
+}
+.taskline .prio {
+  gap: 3px;
+  width: auto;
+  height: auto;
+}
+.taskline .prio[data-level="0"] {
+  width: 22px;
+  height: 26px;
+}
+.taskline .prio[data-level="3"] .lucide {
+  fill: currentColor;
+}
+.partlabel {
+  align-self: flex-start;
+  margin: 2px 0 0 3px;
+  padding: 1px 6px;
+  overflow-wrap: normal;
+}
+.partlabel i {
+  display: none;
+}
+.tasktext:has(.partlabel) .tasktitle {
+  padding-bottom: 0;
+}
+
+/* ---------- Task rows: flat, hairline between, soft fill on hover ---------- */
+.task {
+  position: relative;
+  border-radius: calc(8px * var(--rs, 1));
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+.taskline {
+  gap: 8px;
+  min-height: calc(42px * var(--fs, 1));
+}
+.taskline > .tasktext {
+  padding-block: 2px;
+}
+.task + .task::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .task:hover::before,
+  .task:hover + .task::before {
+    opacity: 0;
+  }
+}
+.task:is(:hover, :focus-within),
+.task:has(> .details) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.task.ghost {
+  padding: 0 8px;
+  border-radius: calc(8px * var(--rs, 1));
+  background: var(--raised);
+  box-shadow: 0 6px 18px var(--shadow);
+}
+.task.ghost::before,
+.task.lifted::before {
+  display: none;
+}
+.task.lifted + .task::before {
+  opacity: 0;
+}
+.bystatus .task {
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: calc(8px * var(--rs, 1));
+  background: none;
+}
+.bystatus .task:is(:hover, :focus-within),
+.bystatus .task:has(> .details) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.bystatus .task.ghost {
+  background: var(--raised);
+}
+.bystatus .taskline {
+  align-items: center;
+}
+.bystatus .taskline > .tick {
+  margin-top: 0;
+}
+.bystatus .task .planner-avatars > span {
+  box-shadow: 0 0 0 2px var(--bg) !important;
+}
+.bystatus .addbutton {
+  padding-left: 6px;
+}

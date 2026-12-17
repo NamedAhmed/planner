@@ -42,6 +42,9 @@ function Card({ item: a, task, member }) {
   const status = task?.status || 0;
   const color = status === 2 ? "var(--done, var(--accent))" : status === 1 ? "var(--doing, var(--accent))" : "var(--faint)";
   const inset = live ? 50 : 16;
+  const steps = live && task?.steps?.length ? (task.steps.filter((x) => x.done).length + "/" + task.steps.length) : "";
+  const pillW = steps ? steps.length * 10 + 22 : 0;
+  const avatarRoom = member ? 54 : 16;
   return <>
     <title>{title}</title>
     <rect width={a.width} height={a.height} fill="var(--panel)" rx="12" stroke="var(--line)" strokeWidth="2" />
@@ -51,7 +54,12 @@ function Card({ item: a, task, member }) {
       {status === 1 && <path d="M0 -8A8 8 0 0 1 0 8Z" fill={color} />}
       {status === 2 && <path d="M-5 0l3 3 7-7" stroke="var(--panel)" fill="none" strokeWidth="2.5" />}
     </g>}
-    <Caption text={title} size={19} width={a.width - inset - (member ? 54 : 16)} height={a.height} left={inset} />
+    <Caption text={title} size={19} width={a.width - inset - avatarRoom - (pillW ? pillW + 8 : 0)} height={a.height} left={inset} />
+    {steps && <g transform={`translate(${a.width - avatarRoom - pillW} ${a.height / 2 - 12})`}>
+      <rect width={pillW} height="24" rx="12" fill="var(--text)" fillOpacity=".1" />
+      <text x={pillW / 2} y="16.5" textAnchor="middle" fontSize="14" letterSpacing=".6" fill="var(--faint)"
+        style={{ fontFamily: "var(--mono, ui-monospace, monospace)" }}>{steps}</text>
+    </g>}
     {member && <g transform={`translate(${a.width - 28} ${a.height / 2})`}>
       <title>{member.name || member.email}</title>
       <circle r="16" fill={member.color || "var(--accent)"} />

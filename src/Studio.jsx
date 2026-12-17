@@ -201,7 +201,7 @@ export default function Studio(props) {
         <Rail {...props} show={show} />
       )}
       <div className="stage" {...canvasBackdrop(p.backdrop)}>
-        <section className="plan glass">
+        <section className="plan glass" data-panel="plan">
           <Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share} />
           <Plan p={p} patch={patch} say={say} quick={quick} peers={props.sync?.peers} setViewing={props.sync?.setViewing} />
         </section>

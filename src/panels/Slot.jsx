@@ -110,7 +110,7 @@ export default function Slot({ id, tabs, onPick, ctl, ...props }) {
     return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", close); };
   }, [menu]);
   return (
-    <section ref={box} className="panel glass slot">
+    <section ref={box} className="panel glass slot" data-panel={id}>
       <div className={"slothead" + (focused ? " focused" : "")}>
         {ctl && (
           <span className="slotgrip" title="Move panel" onPointerDown={(e) => ctl.onGrip(e, id)}>

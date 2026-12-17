@@ -682,14 +682,6 @@ function Row({
             </b>
           </span>
         )}
-        {watchers?.length > 0 && (
-          <span
-            className="watchers"
-            title={watchers.map(memberName).join(", ") + " viewing"}
-          >
-            <Avatars members={watchers} max={3} size={18} />
-          </span>
-        )}
         {(open || t.priority > 0) && (
           <button
             className="prio"
@@ -700,7 +692,16 @@ function Row({
             onClick={() => change({ priority: ((t.priority || 0) + 1) % 4 })}
           >
             <Flag />
+            {t.priority > 0 && <span>{PRIORITIES[t.priority]}</span>}
           </button>
+        )}
+        {watchers?.length > 0 && (
+          <span
+            className="watchers"
+            title={watchers.map(memberName).join(", ") + " viewing"}
+          >
+            <Avatars members={watchers} max={3} size={18} />
+          </span>
         )}
         <Assign slot {...{ t, members, change }} />
         <button

@@ -60,6 +60,10 @@ export function TaskLabel({ task, members, inline = false, converted = false }) 
       <i className="taskdot" data-status={task.status} role="img" aria-label={status} />
     </span>
     {converted ? task.title : <span className="refname">{task.title}</span>}
+    {!inline && !converted && task.steps?.length > 0 && (
+      <span className="chiplet">{task.steps.filter((s) => s.done).length}/{task.steps.length}</span>
+    )}
+    {!inline && !converted && task.issue?.number && <span className="chiplet">#{task.issue.number}</span>}
     {!converted && <span className="refmark">
       {inline && <span aria-hidden="true">]]</span>}
       {member && (Avatar ? <Avatar member={member} size={inline ? 13 : 19} />

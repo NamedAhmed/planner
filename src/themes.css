@@ -95,7 +95,7 @@
 .stage {
   position: relative;
   --plan-fill: color-mix(in srgb, var(--panel) 88%, var(--canvas));
-  --slot-fill: color-mix(in srgb, var(--bg) 88%, var(--canvas));
+  --slot-fill: var(--plan-fill);
 }
 .stage > .plan { background: var(--plan-fill); }
 .stage .dock > .panel.slot { background: var(--slot-fill); }

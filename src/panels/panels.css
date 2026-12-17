@@ -19,7 +19,7 @@
 
 
 
-.panel.slot { background: var(--bg); border: 0; border-radius: 0; padding: 6px 10px 10px; container-type: inline-size; }
+.panel.slot { container-type: inline-size; }
 .slot button:focus-visible { outline-offset: -2px; }
 .panelbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .slot .drawingview { background: var(--panel); border-radius: 8px; overflow: hidden; }
@@ -151,10 +151,6 @@
 .partmenu button { padding: 7px 9px; text-align: left; border-radius: 6px; background: none; color: var(--text); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .partmenu button:hover, .partmenu button:focus-visible { background: var(--hover); outline: none; }
 .section.task-receiving { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; }
-.issuechip { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 99px; font-size: 12px; color: var(--faint); text-decoration: none; background: none; }
-.issuechip:hover { color: var(--text); background: var(--hover); }
-.issuechip .lucide { width: 12px; height: 12px; }
-.issuechip[data-state=closed] .lucide { color: var(--done); }
 
 /* Doc editing: floating selection toolbar, slash menu, inline marks */
 .doc .seltools { position: absolute; z-index: 15; display: flex; align-items: center; gap: 1px; padding: 3px; max-width: calc(100% - 4px); overflow-x: auto; scrollbar-width: none; background: var(--panel); border-radius: 10px; box-shadow: 0 4px 18px rgb(0 0 0 / 0.28); }
@@ -256,4 +252,45 @@
 .resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
 @media (pointer: coarse) {
   .fgrid .fitem > .resource-grip { position: absolute; right: 4px; bottom: 28px; width: 28px; height: 28px; background: var(--panel); border-radius: 6px; }
+}
+
+/* ---------- Sibling cards: plan and panels share border, radius, surface, padding ---------- */
+.stage {
+  --card-pad-x: 16px;
+  --card-head: calc(34px * var(--fs, 1));
+}
+.stage > .plan,
+.stage .dock > .panel.slot {
+  position: relative;
+  border: 1px solid var(--hover);
+  border-radius: calc(16px * var(--rs, 1));
+  padding: 12px var(--card-pad-x) 12px;
+}
+.stage > .plan {
+  padding-bottom: 0;
+}
+.stage .dock > .panel.slot { border-color: color-mix(in srgb, var(--text) 8%, transparent); }
+[data-panel] {
+  --hue: var(--faint);
+}
+[data-panel="plan"] { --hue: oklch(0.74 0.09 150); }
+[data-panel="sketch"] { --hue: oklch(0.74 0.09 25); }
+[data-panel="doc"] { --hue: oklch(0.74 0.09 255); }
+[data-panel="files"] { --hue: oklch(0.76 0.09 85); }
+[data-panel="diagram"] { --hue: oklch(0.74 0.09 305); }
+[data-panel="repo"] { --hue: oklch(0.74 0.07 200); }
+.stage > .plan,
+.stage .dock > .panel.slot {
+  --cardtint: inset 0 0 0 9999px color-mix(in srgb, var(--hue) 3.5%, transparent);
+  box-shadow: var(--cardtint);
+}
+:root[data-glass="on"] .stage > .plan {
+  box-shadow: var(--cardtint), inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+.slottabs .switcher .lucide { color: var(--hue); }
+.slothead { min-height: var(--card-head); margin-bottom: 8px; }
+.slottabs button { height: calc(30px * var(--fs, 1)); }
+@media (max-width: 800px) {
+  .stage { --card-pad-x: 14px; }
+  .stage .dock > .panel.slot { padding: 10px var(--card-pad-x) 12px; }
 }
