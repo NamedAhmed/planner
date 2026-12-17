@@ -97,9 +97,8 @@ async function run(width) {
   await section("Art").getByText("Title screen").waitFor();
   await pct("33%");
 
-  // Inline details instead of a modal: description, step, the chevron collapses.
+  // Inline details instead of a modal: step, the chevron collapses.
   await click(title("Details for Find 3 refs"));
-  await page.getByLabel("Description of Find 3 refs").fill("Look at Celeste");
   await page.getByLabel("Add a step").fill("Make a moodboard");
   await page.getByLabel("Add a step").press("Enter");
   await text("Make a moodboard").waitFor();

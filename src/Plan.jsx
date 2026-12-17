@@ -1,10 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
   Flag,
   GripVertical,
-  Link2,
   Plus,
   Trash2,
   User,
@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { Avatar, Avatars } from "./Avatar";
 import { mime, prepareDrop, readDrag } from "./panels/drop";
-import { openAsset } from "./panels/assets";
 import { safeURL } from "./panels/urls";
 import "./tasks.css";
 import {
@@ -399,149 +398,213 @@ function Steps({ t, change, children }) {
   );
 }
 
-// Older manually added links can use HTTP or mailto. Never render arbitrary
-// schemes from an imported project as clickable links.
-function taskHref(url) {
-  if (/^(https?:\/\/|mailto:)/i.test(url)) return url;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return "";
-  return safeURL("https://" + url);
-}
+const assignedIds = (t) =>
+  Array.isArray(t.assignees) ? t.assignees : t.assignee ? [t.assignee] : [];
+const findMember = (members, id) =>
+  members.find((m) => memberId(m) === id || m.email === id);
 
-function Links({ t, change, project, say, adding, close }) {
-  const links = t.links || [];
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const add = () => {
-    const u = url.trim();
-    if (!taskHref(u)) return say("Enter a valid link.");
-    change({ links: [...links, { id: uid(), url: u, title: title.trim() }] });
-    setUrl("");
-    setTitle("");
-    close();
-  };
-  const onKey = (e) => {
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
-  };
-  if (!links.length && !adding) return null;
-  return (
-    <div className="links">
-      {links.map((l) => (
-        <div className="linkrow" key={l.id}>
-          <Link2 />
-          {l.url.startsWith("planner-file:") ? (
-            <button
-              className="filelink"
-              onClick={() =>
-                openAsset(
-                  project,
-                  { ref: l.url.slice("planner-file:".length), name: l.title },
-                  say,
-                )
-              }
-            >
-              {l.title}
-            </button>
-          ) : (
-            <a
-              href={taskHref(l.url) || undefined}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              {l.title || l.url}
-            </a>
-          )}
-          <button
-            className="ghost"
-            title={"Remove link " + (l.title || l.url)}
-            onClick={() =>
-              change({ links: links.filter((a) => a.id !== l.id) })
-            }
-          >
-            <X />
-          </button>
-        </div>
-      ))}
-      {adding && (
-        <div className="linkadd">
-          <input
-            autoFocus
-            aria-label="Link URL"
-            placeholder="+ Link URL"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={onKey}
-          />
-          {url.trim() && (
-            <input
-              aria-label="Link title"
-              placeholder="Title (optional)"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={onKey}
-            />
-          )}
-        </div>
+/** Compact people menu. Fixed to the viewport, flips above when there's no room below. */
+function PeopleMenu({ anchor, members, chosen, toggle, clear, close }) {
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(0);
+  const [pos, setPos] = useState(null);
+  const box = useRef(null);
+  const field = useRef(null);
+  const search = members.length > 5;
+  const shown = members.filter((m) =>
+    (memberName(m) + " " + (m.email || ""))
+      .toLowerCase()
+      .includes(q.trim().toLowerCase()),
+  );
+  const count = shown.length + (q ? 0 : 1);
+  useLayoutEffect(() => {
+    const r = anchor.getBoundingClientRect();
+    const w = box.current.offsetWidth;
+    const h = box.current.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    const below = innerHeight - r.bottom - 8;
+    const top =
+      below >= h || below >= r.top - 8
+        ? r.bottom + 4
+        : Math.max(8, r.top - h - 4);
+    setPos({ left, top, maxHeight: Math.max(160, innerHeight - 16) });
+  }, [anchor, q]);
+  useEffect(() => {
+    (search ? field.current : box.current)?.focus({ preventScroll: true });
+    const away = (e) => {
+      if (!box.current?.contains(e.target) && !anchor.contains(e.target))
+        close(false);
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, []);
+  useEffect(() => {
+    box.current
+      ?.querySelector('[data-on="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [at]);
+  function pick(i) {
+    if (!q && i === 0) return clear();
+    const m = shown[q ? i : i - 1];
+    if (m) toggle(memberId(m));
+  }
+  function key(e) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setAt((i) => (i + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      pick(Math.min(at, count - 1));
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      close(true);
+    }
+  }
+  const row = (key, on, active, onClick, children) => (
+    <button
+      key={key}
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      data-on={active}
+      className="peoplerow"
+      tabIndex={-1}
+      onClick={onClick}
+    >
+      {children}
+      {on && <Check className="mark" />}
+    </button>
+  );
+  return createPortal(
+    <div
+      ref={box}
+      className="peoplemenu"
+      role="menu"
+      aria-label="Assign"
+      tabIndex={-1}
+      style={pos || { left: 0, top: 0, visibility: "hidden" }}
+      onKeyDown={key}
+    >
+      {search && (
+        <input
+          ref={field}
+          className="peoplesearch"
+          aria-label="Find a person"
+          placeholder="Find…"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setAt(0);
+          }}
+        />
       )}
-    </div>
+      <div className="peoplelist">
+        {!q &&
+          row("none", !chosen.length, at === 0, clear, (
+            <>
+              <span className="noone">
+                <User />
+              </span>
+              <span>Unassigned</span>
+            </>
+          ))}
+        {shown.map((m, i) => {
+          const idx = q ? i : i + 1;
+          return row(
+            memberId(m),
+            chosen.includes(memberId(m)),
+            at === idx,
+            () => toggle(memberId(m)),
+            <>
+              <Avatar member={m} size={20} />
+              <span>{memberName(m)}</span>
+            </>,
+          );
+        })}
+        {!shown.length && <div className="peoplenone">No match</div>}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
-function Details({ t, change, remove, close, project, say }) {
-  const note = useRef(null);
-  const [adding, setAdding] = useState(false);
-  useLayoutEffect(() => {
-    const el = note.current;
-    function resize() {
-      el.style.height = "auto";
-      el.style.height = el.scrollHeight + "px";
-    }
-    resize();
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width !== width) {
-        width = entry.contentRect.width;
-        resize();
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [t.description]);
+/** Assignee trigger. `slot` is the tiny avatar on the row; otherwise it is the details button. */
+function Assign({ t, members, change, slot }) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef(null);
+  const ids = assignedIds(t);
+  const people = ids.map((id) => findMember(members, id) || id);
+  if (!members.length && !ids.length) return null;
+  const set = (list) => {
+    const known = list.filter(Boolean);
+    change({ assignees: known, assignee: known[0] || "" });
+  };
+  const chosen = ids.map((id) => {
+    const m = findMember(members, id);
+    return m ? memberId(m) : id;
+  });
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={slot ? "assign" : "ghost assignbtn"}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={
+          ids.length
+            ? "Assigned to " + people.map(memberName).join(", ")
+            : "Assign task"
+        }
+        onClick={() => setOpen(!open)}
+      >
+        {people.length ? (
+          <Avatars members={people} max={slot ? 2 : 3} size={slot ? 18 : 16} />
+        ) : (
+          <User />
+        )}
+      </button>
+      {open && (
+        <PeopleMenu
+          anchor={btn.current}
+          members={members}
+          chosen={chosen}
+          clear={() => set([])}
+          toggle={(id) =>
+            set(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id])
+          }
+          close={(refocus) => {
+            setOpen(false);
+            if (refocus) btn.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Details({ t, change, remove, close, members }) {
   return (
     <div
       className="details"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
-          if (adding) setAdding(false);
-          else close();
+          close();
         }
       }}
     >
-      <textarea
-        ref={note}
-        aria-label={"Description of " + t.title}
-        placeholder="Description"
-        rows={1}
-        value={t.description || ""}
-        onChange={(e) => change({ description: e.target.value }, "note")}
-      />
       <Steps t={t} change={change}>
-        <button
-          className="ghost"
-          title="Add link"
-          aria-expanded={adding}
-          onClick={() => setAdding(!adding)}
-        >
-          <Link2 />
-        </button>
+        <Assign {...{ t, members, change }} />
         <button className="ghost" title={"Delete " + t.title} onClick={remove}>
           <Trash2 />
         </button>
       </Steps>
-      <Links
-        {...{ t, change, project, say, adding }}
-        close={() => setAdding(false)}
-      />
     </div>
   );
 }
@@ -558,33 +621,6 @@ function TaskTick({ t, change }) {
     >
       {done && <Check />}
     </button>
-  );
-}
-
-function Assignee({ t, members, change }) {
-  const who = t.assignee || "";
-  const member = members.find((m) => memberId(m) === who || m.email === who);
-  if (!who && !members.length) return null;
-  return (
-    <label
-      className="assign"
-      title={who ? "Assigned to " + memberName(member || who) : "Assign task"}
-    >
-      {who ? <Avatar member={member || who} size={20} /> : <User />}
-      <select
-        aria-label="Assignee"
-        value={member ? memberId(member) : who}
-        onChange={(e) => change({ assignee: e.target.value })}
-      >
-        <option value="">Unassigned</option>
-        {!member && who && <option value={who}>{who}</option>}
-        {members.map((m) => (
-          <option key={memberId(m)} value={memberId(m)}>
-            {memberName(m)}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
@@ -625,7 +661,12 @@ function Row({
             value={t.title}
             save={(title) => change({ title })}
           />
-          {byStatus && <span className="partlabel">{sectionOf(t)}</span>}
+          {byStatus && (
+            <span className="partlabel">
+              <i />
+              {sectionOf(t) || "No part"}
+            </span>
+          )}
         </div>
         {t.steps?.length > 0 && (
           <span
@@ -658,7 +699,7 @@ function Row({
             <Flag />
           </button>
         )}
-        <Assignee {...{ t, members, change }} />
+        <Assign slot {...{ t, members, change }} />
         <button
           className="chev"
           title={"Details for " + t.title}
@@ -671,8 +712,7 @@ function Row({
       {open && (
         <Details
           t={t}
-          project={p.id}
-          say={say}
+          members={members}
           change={change}
           close={() => setOpen("")}
           remove={() => {

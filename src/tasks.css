@@ -26,36 +26,70 @@
 }
 .plan .sections.bystatus {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: stretch;
+  align-content: start;
+  align-items: start;
+  gap: 16px;
 }
 .bystatus .section header {
-  gap: 9px;
+  gap: 8px;
+  padding: 0 4px 10px;
 }
-.bystatus header::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--faint);
-}
-[data-status="1"] header::before {
-  box-shadow:
-    inset 0 0 0 1.5px var(--doing, var(--accent)),
-    inset 5px 0 var(--doing, var(--accent));
-}
-[data-status="2"] header::before {
-  background: var(--done, var(--accent));
-  box-shadow: none;
+.bystatus .sectionname {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 .statuscount {
   color: var(--faint);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.bystatus .task {
+  margin-bottom: 6px;
+  padding: 6px 4px 6px 6px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+.bystatus .task .tasktitle {
+  font-size: 14px;
+}
+.bystatus .task.complete .tasktitle {
+  color: var(--faint);
+}
+.bystatus .taskline {
+  align-items: flex-start;
+}
+.bystatus .taskline > .tick {
+  margin-top: 2px;
+}
+.bystatus .taskline > .assign,
+.bystatus .taskline > .chev,
+.bystatus .taskline > .prio {
+  margin-top: 0;
+}
+.bystatus .details {
+  margin-left: 26px;
+}
+.bystatus .addbutton {
+  padding-left: 6px;
+}
 @media (max-width: 800px) {
   .plan .sections.bystatus {
-    grid-template-columns: 1fr;
-    align-content: start;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(84%, 320px);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    gap: 12px;
+    margin-inline: -2px;
+    padding-inline: 2px;
+  }
+  .plan .sections.bystatus::-webkit-scrollbar {
+    display: none;
+  }
+  .plan .sections.bystatus > .section {
+    scroll-snap-align: start;
   }
 }
 .tasktext {
@@ -69,12 +103,21 @@
   padding-bottom: 1px;
 }
 .partlabel {
-  display: block;
-  padding: 0 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 3px 2px;
   color: var(--faint);
   font-size: 11px;
   overflow-wrap: anywhere;
   user-select: none;
+}
+.partlabel i {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .task .tick {
   border-color: var(--faint);
@@ -109,7 +152,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .section header:not(:hover, :focus-within) .ghost,
-  .task:not(:hover, :focus-within, :has(.details)) .assign:has(.lucide),
+  .task:not(:hover, :focus-within, :has(.details)) .assign:has(> .lucide),
   .details:not(:hover, :focus-within) .stepactions .ghost,
   .task:not(:hover, :focus-within) .chev[aria-expanded="false"] {
     opacity: 0;
@@ -209,15 +252,14 @@
 .taskline .prio[data-level="3"] .lucide {
   fill: currentColor;
 }
-.assign select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+.taskline .assign {
+  width: auto;
+  min-width: 22px;
 }
-.taskline .assign:focus-within {
+.taskline .assign:focus-visible,
+.assignbtn:focus-visible,
+.peoplerow:focus-visible {
+  outline: none;
   box-shadow: 0 0 0 2px var(--accent);
 }
 .taskline .watchers {
@@ -252,12 +294,6 @@
   gap: 2px;
   border-radius: 0;
   background: none;
-}
-.plan .details > textarea {
-  overflow: hidden;
-  min-height: 1.5em;
-  padding: 0 3px;
-  color: var(--muted);
 }
 .plan .details :is(input, textarea):focus-visible {
   outline: none;
@@ -333,66 +369,10 @@
   padding: 4px 3px;
 }
 
-.links {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.linkrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 26px;
-}
-.linkrow .lucide {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--faint);
-}
-.linkrow .filelink {
-  display: block;
-  text-align: left;
-  padding: 0;
-}
-.linkrow .filelink,
-.linkrow a {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: color-mix(in srgb, var(--accent), var(--text, currentColor) 35%);
-  text-decoration: none;
-}
-.linkrow .filelink:hover,
-.linkrow a:hover {
-  text-decoration: underline;
-}
-.linkrow .ghost {
-  opacity: 0;
-  padding: 3px;
-}
-.linkrow:hover .ghost,
-.linkrow .ghost:focus-visible {
-  opacity: 1;
-}
-.linkadd {
-  display: flex;
-  gap: 8px;
-}
-.linkadd input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 0;
-  font-size: 13px;
-}
-
 @media (hover: none) {
   .task .chev,
   .details .step .grip,
-  .details .step .ghost,
-  .details .linkrow .ghost {
+  .details .step .ghost {
     opacity: 1;
   }
   .task .taskline {
@@ -412,4 +392,106 @@
   .section .bar i {
     transition: none;
   }
+}
+
+.assignbtn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+}
+.assignbtn .planner-avatars span {
+  box-shadow: 0 0 0 2px var(--bg) !important;
+}
+
+/* People menu */
+.peoplemenu {
+  position: fixed;
+  z-index: 60;
+  width: min(240px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: 0 8px 24px #0006;
+  outline: none;
+  transform-origin: top left;
+  animation: peoplein 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes peoplein {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+.peoplesearch {
+  margin: 2px 2px 4px;
+  padding: 7px 8px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.peoplesearch:focus-visible {
+  outline: none;
+}
+.peoplelist {
+  display: flex;
+  flex-direction: column;
+  max-height: min(264px, 50vh);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.peoplerow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+}
+.peoplerow > span:not(.noone) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peoplerow[data-on="true"],
+.peoplerow:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.peoplerow .mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.peoplerow .noone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--faint);
+}
+.noone .lucide {
+  width: 15px;
+  height: 15px;
+}
+.peoplenone {
+  padding: 8px;
+  color: var(--faint);
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .peoplemenu {
+    animation: none;
+  }
+}
+.bystatus .task .planner-avatars > span {
+  box-shadow: 0 0 0 2px var(--panel) !important;
 }
