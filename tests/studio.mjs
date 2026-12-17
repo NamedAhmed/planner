@@ -393,6 +393,14 @@ async function features() {
   assert.equal(await l("[data-task]").count(), 3);
   await text("Gamma idea").first().waitFor();
 
+  // Whiteboard: the mouse wheel zooms toward the pointer.
+  const pct = async () => parseInt(await title("Actual size (100%)").innerText());
+  await area.hover();
+  const zoomBefore = await pct();
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(100);
+  assert.ok((await pct()) < zoomBefore, "whiteboard wheel zooms out");
+
   // Diagram: connect two tasks by dragging the handle, then open a task from its node.
   await left.locator('button[data-drop="diagram"]').click();
   const alpha = left.locator("[data-node]", { hasText: "Alpha" });
@@ -404,7 +412,42 @@ async function features() {
   await page.mouse.down();
   await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 8 });
   await page.mouse.up();
+  await left.getByRole("button", { name: "Select link: Alpha blocks Beta" }).waitFor();
+  // Free canvas: dragging a node anywhere persists its position; the edge follows.
+  const graph = left.locator(".graphscroll");
+  const k0 = Number(await left.locator(".diagram .canvas").getAttribute("data-k"));
+  const bb = await beta.boundingBox();
+  await page.mouse.move(bb.x + 20, bb.y + bb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bb.x + 20 + 60, bb.y + bb.height / 2 + 90, { steps: 6 });
+  await page.mouse.up();
+  const moved = await beta.boundingBox();
+  assert.ok(Math.abs(moved.x - bb.x - 60) < 3 && Math.abs(moved.y - bb.y - 90) < 3, "node follows the pointer");
+  // Wheel zooms toward the pointer instead of scrolling.
+  const gb = await graph.boundingBox();
+  await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
+  const kBefore = Number(await left.locator(".diagram .canvas").getAttribute("data-k"));
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(100);
+  const kAfter = Number(await left.locator(".diagram .canvas").getAttribute("data-k"));
+  assert.ok(kAfter > kBefore, `diagram wheel zooms in (${kBefore} -> ${kAfter})`);
+  // Double-click on empty canvas adds a task right there.
+  const nodes = await left.locator("[data-node]").count();
+  const free = await page.evaluate(([x, y, w, h]) => {
+    for (let j = h - 30; j > 40; j -= 24) for (let i = x + 30; i < x + w - 30; i += 24) {
+      const el = document.elementFromPoint(i, y + j);
+      if (el?.classList.contains("graphscroll")) return [i, y + j];
+    }
+  }, [gb.x, gb.y, gb.width, gb.height]);
+  await page.mouse.dblclick(free[0], free[1]);
+  await left.getByLabel("Task title").fill("Free node");
+  await page.keyboard.press("Enter");
+  await left.locator("[data-node]", { hasText: "Free node" }).waitFor();
+  assert.equal(await left.locator("[data-node]").count(), nodes + 1);
+  // Selecting the link shows its remove control.
+  await left.getByRole("button", { name: "Select link: Alpha blocks Beta" }).click();
   await left.getByRole("button", { name: "Remove link: Alpha blocks Beta" }).waitFor();
+  await left.getByTitle("Fit diagram").click();
   await left.locator("[data-node]", { hasText: "Beta" }).locator(".nodetitle").click();
   await l('[data-task]:has(.tasktitle:text("Beta")) .details').waitFor();
 

@@ -9,6 +9,7 @@ import BoardPages, { Button, Dock } from "./panels/BoardPages.jsx";
 import { emit, imageType, prepareDrop } from "./panels/drop.js";
 import { openAsset, useAsset } from "./panels/assets.jsx";
 import { safeURL } from "./panels/urls.js";
+import { wheelFactor, wheelIntent, zoomAround } from "./panels/viewport.js";
 import "./whiteboard.css";
 
 const editable = a => ["text", "sticky", "box", "ellipse", "diamond", "frame"].includes(a?.kind);
@@ -33,11 +34,7 @@ function fit(area, size) {
 function viewport({ x, y, zoom }, size) {
   return [x - size.w / zoom / 2, y - (size.h - 46) / zoom / 2, size.w / zoom, size.h / zoom].join(" ");
 }
-function zoomAt(view, factor, point = view) {
-  const zoom = clamp(view.zoom * factor, .015, 6);
-  return { zoom, x: point.x + (view.x - point.x) * view.zoom / zoom,
-    y: point.y + (view.y - point.y) * view.zoom / zoom };
-}
+const zoomAt = zoomAround;
 
 function TextEditor({ item, view, size, submit, cancel }) {
   const finished = useRef(false);
@@ -248,7 +245,7 @@ export default function Sketch({ p, patch, say, board, close }) {
       const point = boardPoint(el, e.clientX, e.clientY);
       pan(v => {
         const current = v || latest.current.view;
-        if (e.ctrlKey || e.metaKey) return zoomAt(current, Math.exp(-e.deltaY / 260), point);
+        if (wheelIntent(e) === "zoom") return zoomAt(current, wheelFactor(e), point);
         const scale = (e.deltaMode === 1 ? 16 : 1) / current.zoom;
         return { ...current, x: current.x + (e.shiftKey ? e.deltaY : e.deltaX) * scale,
           y: current.y + (e.shiftKey ? 0 : e.deltaY) * scale };
@@ -444,8 +441,11 @@ export default function Sketch({ p, patch, say, board, close }) {
     if (d.mode === "move") {
       if (d.moved) renderMove(d, index);
       if (d.outside) {
-        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-drop]");
-        if (!cancelled && target && target.dataset.drop !== "sketch") emit("drop", e, d.payload);
+        const hit = document.elementFromPoint(e.clientX, e.clientY);
+        const target = hit?.closest("[data-drop]"), part = hit?.closest("[data-section]");
+        if (!cancelled && part && d.payload?.kind === "task") {
+          patch({ tasks: p.tasks.map(t => t.id === d.payload.id ? { ...t, tag: part.dataset.section } : t) });
+        } else if (!cancelled && target && target.dataset.drop !== "sketch") emit("drop", e, d.payload);
         emit("dragend", e);
       } else if (!cancelled && d.moved) {
         commit(items.map(a => d.preview.get(a.id) || a), d.list);
@@ -499,6 +499,7 @@ export default function Sketch({ p, patch, say, board, close }) {
       <Button title="Undo" disabled={!past.length} icon={Undo2} onClick={() => undo()} />
       <Button title="Redo" disabled={!redo.length} icon={Redo2} onClick={() => undo(true)} />
       <Button title="Fit to content" icon={Maximize} onClick={() => { pan(fit(area, size)); focus(); }} />
+      <Button title="Actual size (100%)" onClick={() => { pan({ ...view, zoom: 1 }); focus(); }}>{Math.round(view.zoom * 100)}%</Button>
       <Button title="Whiteboard options" icon={Ellipsis} aria-expanded={more} onClick={() => toggle("more")} />
     </div>
     <div className="drawingview">

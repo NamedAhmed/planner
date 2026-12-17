@@ -82,8 +82,11 @@ async function assetFor(project, payload) {
 export function dropPoint(target, x, y) {
   const svg = target.querySelector(".drawingview svg");
   if (svg) return boardPoint(svg, x, y);
-  const rect = target.querySelector(".diagram .canvas")?.getBoundingClientRect();
-  if (rect) return { x: Math.max(0, x - rect.left - 78), y: Math.max(0, y - rect.top - 18) };
+  const canvas = target.querySelector(".diagram .canvas");
+  if (canvas) {
+    const rect = canvas.getBoundingClientRect(), k = Number(canvas.dataset.k) || 1;
+    return { x: Math.round((x - rect.left) / k - 92), y: Math.round((y - rect.top) / k - 22) };
+  }
 }
 
 export async function prepareDrop(project, id, payloads) {

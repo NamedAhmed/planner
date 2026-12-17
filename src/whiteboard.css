@@ -3,6 +3,7 @@
   --wb-hover: color-mix(in srgb, currentColor 10%, transparent);
   container-type: inline-size;
   isolation: isolate;
+  overscroll-behavior: contain;
 }
 .wb .wb-header {
   display: flex;
