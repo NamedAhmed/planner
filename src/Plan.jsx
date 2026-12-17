@@ -13,6 +13,8 @@ import {
 import { Avatar, Avatars } from "./Avatar";
 import { mime, prepareDrop, readDrag } from "./panels/drop";
 import { safeURL } from "./panels/urls";
+import IssueChip from "./panels/IssueChip.jsx";
+import { applyIssue } from "./panels/issues.js";
 import "./tasks.css";
 import {
   PRIORITIES,
@@ -668,6 +670,7 @@ function Row({
             </span>
           )}
         </div>
+        <IssueChip issue={t.issue} />
         {t.steps?.length > 0 && (
           <span
             className="meter"
@@ -962,6 +965,18 @@ function useTaskDrops(p, patch, say, setOpen) {
       }
     }
     function bus({ type, detail: { payload, x, y } }) {
+      if (payload?.kind === "issue") {
+        const sec = document.elementFromPoint(x, y)?.closest("[data-section]");
+        const mine = sec && box.contains(sec) ? sec : null;
+        if (type !== "planner:drop") return highlight(mine);
+        clear();
+        if (mine) {
+          const { p: cur, patch, say } = latest.current;
+          const part = sectionsOf(cur).includes(mine.dataset.section) ? mine.dataset.section : "";
+          applyIssue(cur, patch, say, payload, part);
+        }
+        return;
+      }
       const row = accepts(payload)
         ? target(document.elementFromPoint(x, y))
         : null;

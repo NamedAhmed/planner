@@ -419,6 +419,78 @@ async function features() {
   await l(".taskref .refname", { hasText: "Alpha" }).first().waitFor();
   await page.evaluate(() => document.activeElement?.blur());
 
+  // Doc editing: slash menu, markdown shortcuts, floating toolbar, own undo, link paste.
+  await notes.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/head");
+  await l(".slashmenu").waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Plan");
+  assert.match(await notes.inputValue(), /\n## Plan$/);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("[] first");
+  assert.match(await notes.inputValue(), /\n- \[ \] first$/);
+  await page.keyboard.press("Enter");
+  assert.match(await notes.inputValue(), /- \[ \] first\n- \[ \] $/);
+  await page.keyboard.type("second");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  assert.match(await notes.inputValue(), /second\n$/);
+  await page.keyboard.type("bold me");
+  await page.keyboard.press("Shift+Home");
+  await l(".seltools").waitFor();
+  await title("Bold (Ctrl+B)").click();
+  assert.match(await notes.inputValue(), /\*\*bold me\*\*$/);
+  await page.keyboard.press("Control+z");
+  assert.match(await notes.inputValue(), /second\nbold me$/);
+  await page.keyboard.press("Control+Shift+z");
+  assert.match(await notes.inputValue(), /\*\*bold me\*\*$/);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await notes.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "https://example.com/x");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  assert.match(await notes.inputValue(), /\[example\.com\]\(https:\/\/example\.com\/x\)$/);
+  await l(".notemirror .lk").first().waitFor({ state: "attached" });
+  await page.evaluate(() => document.activeElement?.blur());
+
+  // GitHub issues go into a part as tasks, once, with a chip. The GitHub API is mocked.
+  await page.route("https://api.github.com/**", (route) => route.fulfill({
+    json: [
+      { number: 11, title: "Crash on start", state: "open", body: "", pull_request: undefined },
+      { number: 12, title: "Slow load", state: "open", body: "" },
+    ],
+  }));
+  await title("Project settings").click();
+  await page.keyboard.press("Escape");
+  const repoBtn = left.locator('button[data-drop="repo"]');
+  if (await repoBtn.count()) {
+    await repoBtn.click();
+    await l('[aria-label="GitHub repository"]').fill("octo/demo");
+    await page.getByRole("button", { name: "Connect" }).click();
+    await title("Load open issues").click();
+    const row = l('[data-issue="11"]');
+    await row.waitFor();
+    await row.hover();
+    await row.getByTitle("Add #11 to a part").click();
+    await l(".task .issuechip", { hasText: "#11" }).waitFor();
+    assert.equal(await l('.task:has(.tasktitle:text("Crash on start"))').count(), 1);
+    await row.getByTitle(/Show task/).waitFor();
+    // Drag the second issue onto the Work part through the drag bus.
+    const from = await l('[data-issue="12"]').boundingBox();
+    const to = await l('[data-section="Work"]').boundingBox();
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + 12, { steps: 10 });
+    await page.mouse.up();
+    await l(".task .issuechip").nth(1).waitFor();
+    assert.equal(await l(".task .issuechip").count(), 2);
+  } else console.log("repo panel not in the panel list; issue flow skipped");
+
   // Themes switch the root attribute; the rail icons stay readable on Paper.
   await title("Personal theme").click();
   const dialog = page.getByRole("dialog", { name: "Personal theme" });

@@ -1,12 +1,43 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Plus, Trash2, X } from "lucide-react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ArrowRight, AtSign, Bold, Check, Code, Heading1, Heading2, Heading3, Image as ImageIcon, Italic,
+  Link2, List, ListChecks, ListOrdered, Minus, Plus, Quote, SquareCode, Strikethrough, Trash2, X,
+} from "lucide-react";
 import { AssetImage, openAsset } from "./assets.jsx";
-import { startDrag } from "./drop.js";
+import { prepareDrop, receive, startDrag } from "./drop.js";
 import { safeURL } from "./urls.js";
 import { doneLine, ideaLine, sectionOf } from "../model.js";
-import { addPage, livePage, pageLineToTask, pagesOf, removePage, setPageText } from "./docModel.js";
+import {
+  addPage, applySlash, continueList, linkSelection, livePage, markdownShortcut, pageLineToTask, pagesOf,
+  pasteLink, removePage, setLineKind, setPageText, slashMatches, slashQuery, toggleCheck, toggleWrap,
+} from "./docModel.js";
 
 const heading = /^\s*(#{1,3})\s/;
+const SLASH_ICONS = { h1: Heading1, h2: Heading2, h3: Heading3, ul: List, ol: ListOrdered, todo: ListChecks,
+  quote: Quote, rule: Minus, code: SquareCode, task: AtSign, image: ImageIcon };
+// Bold thickens with a stroke, not a heavier weight, so the mirror keeps the textarea's glyph widths.
+const INLINE = /(\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[[^\]\n]+\]\(https:\/\/[^)\s]+\)|(?<![*\w])\*[^*\s][^*\n]*?\*(?![*\w])|(?<![\w_])_[^_\s][^_\n]*?_(?![\w_]))/g;
+export function inlineMarks(text, key = "") {
+  const out = [];
+  let at = 0, m;
+  INLINE.lastIndex = 0;
+  while ((m = INLINE.exec(text))) {
+    const t = m[0], k = key + m.index;
+    if (m.index > at) out.push(text.slice(at, m.index));
+    const mk = (v, n) => <span key={n} className="mk">{v}</span>;
+    if (t.startsWith("[")) {
+      const close = t.indexOf("](");
+      out.push(<span key={k} className="lk">{mk("[", 0)}<span>{t.slice(1, close)}</span>{mk(t.slice(close), 1)}</span>);
+    } else {
+      const n = t.startsWith("**") || t.startsWith("~~") ? 2 : 1;
+      const cls = t[0] === "`" ? "ic" : t.startsWith("**") ? "ib" : t.startsWith("~~") ? "is" : "ii";
+      out.push(<span key={k} className={cls}>{mk(t.slice(0, n), 0)}{t.slice(n, -n)}{mk(t.slice(-n), 1)}</span>);
+    }
+    at = m.index + t.length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
 
 // The standalone panels also run against the earlier plan during rollout.
 const Avatar = import.meta.glob("../Avatar.jsx", { eager: true })["../Avatar.jsx"]?.Avatar;
@@ -43,33 +74,178 @@ export default function DocPanel({ p, patch, say }) {
   const [removing, ask] = useState(false);
   const page = livePage(pages.find((a) => a.id === p.activeDoc) || pages[0], p.tasks);
   const lines = page.text.split("\n");
-  const editor = useRef(), picker = useRef(), caret = useRef();
+  const editor = useRef(), picker = useRef(), caret = useRef(), notes = useRef(), upload = useRef();
   const [query, setQuery] = useState(null);
   const [selected, select] = useState(0);
+  const [slash, setSlash] = useState(null);
+  const [tools, setTools] = useState(null);
+  const hist = useRef({ id: null, stack: [], i: 0, typing: false, t: 0 });
+  const live = useRef();
+  live.current = { p, patch, say, page };
+  const items = slash ? slashMatches(slash.value) : [];
+  const pick = Math.min(selected, items.length - 1);
   const matches = query ? p.tasks.filter((t) =>
     (t.title + " " + sectionOf(t)).toLowerCase().includes(query.value.toLowerCase())) : [];
   const active = Math.min(selected, matches.length - 1);
   useLayoutEffect(() => {
     if (caret.current != null) {
+      const [a, b] = caret.current;
       editor.current.focus();
-      editor.current.setSelectionRange(caret.current, caret.current);
+      editor.current.setSelectionRange(a, b);
       caret.current = null;
+      measure(editor.current);
     }
-    picker.current?.children[active]?.scrollIntoView({ block: "nearest" });
-  }, [active, query]);
-  function edit(el) {
-    const end = el.selectionStart;
-    const match = /((?:^|(?<=\s))@[^@\n]*|\[\[[^\]\n]*)$/.exec(el.value.slice(0, end));
-    if (match) {
-      const token = match[1];
-      const line = el.value.slice(0, end).split("\n").length - 1;
+  });
+  useEffect(() => {
+    picker.current?.children[query ? active : pick]?.scrollIntoView({ block: "nearest" });
+  }, [active, pick, query, slash]);
+  // The browser's own undo breaks once text is set from code, so the doc keeps its own history.
+  useEffect(() => {
+    const el = editor.current;
+    const before = (e) => {
+      if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+        e.preventDefault();
+        go(e.inputType === "historyUndo" ? -1 : 1);
+      }
+    };
+    el.addEventListener("beforeinput", before);
+    return () => el.removeEventListener("beforeinput", before);
+  }, []);
+  function push(text, a, b, typing) {
+    const h = hist.current, pg = live.current.page;
+    if (h.id !== pg.id) Object.assign(h, { id: pg.id, stack: [{ text: pg.text, a: 0, b: 0 }], i: 0, typing: false });
+    const now = Date.now();
+    h.stack.length = h.i + 1;
+    if (typing && h.typing && now - h.t < 1000) h.stack[h.i] = { text, a, b };
+    else {
+      h.stack.push({ text, a, b });
+      h.i++;
+      if (h.stack.length > 300) { h.stack.shift(); h.i--; }
+    }
+    h.typing = typing;
+    h.t = now;
+  }
+  function go(dir) {
+    const h = hist.current, { p, patch, page } = live.current;
+    if (h.id !== page.id) return;
+    const i = h.i + dir;
+    if (i < 0 || i >= h.stack.length) return;
+    h.i = i;
+    h.typing = false;
+    const e = h.stack[i];
+    caret.current = [e.a, e.b];
+    patch(setPageText(p, page.id, e.text));
+  }
+  // Apply an editing result: one undo step, text and selection together.
+  function apply(r) {
+    if (!r) return;
+    const { p, patch, page } = live.current;
+    push(r.text, r.start, r.end, false);
+    caret.current = [r.start, r.end];
+    patch(setPageText(p, page.id, r.text));
+    setSlash(null);
+    detect(r.text, r.end, editor.current);
+  }
+  // Floating toolbar: sits above the first selected line (or word, when it wraps).
+  function measure(el) {
+    const a = el.selectionStart, b = el.selectionEnd;
+    if (a === b || document.activeElement !== el || !notes.current) return setTools(null);
+    const mirror = el.previousElementSibling, box = notes.current.getBoundingClientRect();
+    const index = el.value.slice(0, a).split("\n").length - 1;
+    const row = mirror.children[Math.min(index, mirror.children.length - 1)];
+    if (!row) return setTools(null);
+    const col = a - (el.value.lastIndexOf("\n", a - 1) + 1);
+    let rect = null;
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(), seen = 0; n && !rect; n = walker.nextNode()) {
+      if (n.parentElement.closest(".totask")) continue;
+      if (seen + n.length >= col) {
+        const r = document.createRange();
+        r.setStart(n, col - seen);
+        r.setEnd(n, col - seen);
+        rect = r.getClientRects()[0] || null;
+      }
+      seen += n.length;
+    }
+    rect ||= row.getBoundingClientRect();
+    const top = rect.top - box.top;
+    setTools((t) => {
+      const next = { x: Math.max(0, rect.left - box.left - 8), y: top < 40 ? top + rect.height + 6 : top - 38 };
+      return t && t.x === next.x && t.y === next.y ? t : next;
+    });
+  }
+  function detect(value, end, el) {
+    const match = /((?:^|(?<=\s))@[^@\n]*|\[\[[^\]\n]*)$/.exec(value.slice(0, end));
+    const sl = !match && slashQuery(value, end);
+    if (match || sl) {
+      const line = value.slice(0, end).split("\n").length - 1;
       const mirror = el.previousElementSibling;
       const row = mirror.children[Math.min(line, mirror.children.length - 1)];
       const above = row.offsetTop - el.parentElement.scrollTop > el.parentElement.clientHeight * 0.45;
-      setQuery({ above, start: end - token.length, end, value: token.slice(token.startsWith("@") ? 1 : 2) });
+      if (match) {
+        const token = match[1];
+        setQuery({ above, start: end - token.length, end, value: token.slice(token.startsWith("@") ? 1 : 2) });
+        setSlash(null);
+      } else {
+        setSlash({ ...sl, above });
+        setQuery(null);
+      }
       select(0);
-    } else setQuery(null);
-    patch(setPageText(p, page.id, el.value));
+    } else { setQuery(null); setSlash(null); }
+  }
+  function edit(el, inputType) {
+    let value = el.value, end = el.selectionStart;
+    const short = inputType === "insertText" && markdownShortcut(value, end);
+    if (short) { value = short.text; end = short.start; caret.current = [end, end]; }
+    push(value, end, end, !short);
+    detect(value, end, el);
+    patch(setPageText(p, page.id, value));
+  }
+  async function addImages(files) {
+    const list = Array.from(files);
+    if (!list.length) return;
+    try {
+      const assets = await prepareDrop(p.id, "doc", list.map((file) => ({ kind: "file", file })));
+      const now = live.current;
+      now.patch(receive(now.p, "doc", assets));
+      now.say("Added " + (list.length > 1 ? list.length + " files" : list[0].name || "image"));
+    } catch (error) {
+      live.current.say(error.message || "Couldn't add this image");
+    }
+  }
+  function choose(item) {
+    const r = applySlash(page.text, slash, item.id);
+    apply(r);
+    if (item.id === "image") upload.current?.click();
+  }
+  const wrap = (mark) => (el) => apply(toggleWrap(el.value, el.selectionStart, el.selectionEnd, mark));
+  const kind = (k) => (el) => apply(setLineKind(el.value, el.selectionStart, el.selectionEnd, k));
+  const link = (el) => apply(linkSelection(el.value, el.selectionStart, el.selectionEnd));
+  const TOOLS = [
+    ["Bold (Ctrl+B)", Bold, wrap("**")], ["Italic (Ctrl+I)", Italic, wrap("*")],
+    ["Strikethrough", Strikethrough, wrap("~~")], ["Code (Ctrl+E)", Code, wrap("`")],
+    ["Link (Ctrl+K)", Link2, link], [],
+    ["Heading 1", Heading1, kind("h1")], ["Heading 2", Heading2, kind("h2")], ["Heading 3", Heading3, kind("h3")], [],
+    ["Bulleted list", List, kind("ul")], ["Numbered list", ListOrdered, kind("ol")],
+    ["Checklist", ListChecks, kind("todo")], ["Quote", Quote, kind("quote")],
+  ];
+  function shortcut(e) {
+    const el = e.target, mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+    if (mod && !e.altKey && key === "z") return go(e.shiftKey ? 1 : -1), true;
+    if (mod && !e.altKey && key === "y") return go(1), true;
+    if (mod && !e.altKey && !e.shiftKey && "bie".includes(key) && key.length === 1)
+      return wrap({ b: "**", i: "*", e: "`" }[key])(el), true;
+    if (mod && !e.altKey && !e.shiftKey && key === "k") return link(el), true;
+    if (mod && e.shiftKey && key === "x") return wrap("~~")(el), true;
+    if (mod && e.altKey && /^Digit[123]$/.test(e.code)) return kind("h" + e.code.slice(5))(el), true;
+    if (mod && e.shiftKey && { Digit7: "ol", Digit8: "ul", Digit9: "todo", Period: "quote" }[e.code])
+      return kind({ Digit7: "ol", Digit8: "ul", Digit9: "todo", Period: "quote" }[e.code])(el), true;
+    if (mod && key === "enter") { const r = toggleCheck(el.value, el.selectionStart); if (r) return apply(r), true; }
+    if (key === "enter" && !mod && !e.shiftKey && !e.altKey) {
+      const r = continueList(el.value, el.selectionStart, el.selectionEnd);
+      if (r) return apply(r), true;
+    }
+    return false;
   }
   function insert(t) {
     const { start, end } = query;
@@ -77,17 +253,19 @@ export default function DocPanel({ p, patch, say }) {
     const suffix = page.text.slice(end).replace(/^\]\]/, "");
     const before = page.text.slice(0, start) + token;
     const gap = /^\s/.test(suffix) ? "" : " ";
-    caret.current = before.length + gap.length;
+    caret.current = [before.length + gap.length, before.length + gap.length];
+    push(before + gap + suffix, caret.current, caret.current, false);
     patch(setPageText(p, page.id, before + gap + suffix, { taskId: t.id, start, end: before.length }));
     setQuery(null);
   }
-  function renderLine(line, offset) {
+  function renderLine(line, offset, plain) {
+    if (plain) return [line];
     const pieces = [];
     let position = 0;
     for (const ref of page.refs) {
       if (ref.start < offset || ref.start >= offset + line.length) continue;
       const task = p.tasks.find((t) => t.id === ref.taskId);
-      pieces.push(line.slice(position, ref.start - offset),
+      pieces.push(...inlineMarks(line.slice(position, ref.start - offset), "r" + position),
         <span key={ref.start} role="button" tabIndex={0} className="taskref"
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTask(task.id); } }}
            title={"Open " + task.title + " in " + sectionOf(task)}
@@ -96,7 +274,7 @@ export default function DocPanel({ p, patch, say }) {
         </span>);
       position = ref.end - offset;
     }
-    pieces.push(line.slice(position));
+    pieces.push(...inlineMarks(line.slice(position), "e"));
     return pieces;
   }
   function toTask(index) {
@@ -106,7 +284,7 @@ export default function DocPanel({ p, patch, say }) {
     say("Added to " + section);
   }
 
-  let offset = 0;
+  let offset = 0, fenced = false;
   return (
     <div className="doc">
       <div className="pagebar">
@@ -193,7 +371,31 @@ export default function DocPanel({ p, patch, say }) {
           })}
         </div>
       )}
-      <div className="notes">
+      <div className="notes" ref={notes}>
+        <input ref={upload} type="file" accept="image/*" multiple hidden aria-label="Add image"
+          onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
+        {tools && (
+          <div className="seltools" role="toolbar" aria-label="Format" style={{ left: tools.x, top: tools.y }}
+            onPointerDown={(e) => e.preventDefault()}>
+            {TOOLS.map(([label, Icon, run], i) => Icon ? (
+              <button key={label} title={label} aria-label={label.replace(/ \(.*\)/, "")}
+                onClick={() => run(editor.current)}><Icon /></button>
+            ) : <i key={i} aria-hidden="true" />)}
+          </div>
+        )}
+        {slash && items.length > 0 && (
+          <div className={"taskpicker slashmenu" + (slash.above ? " above" : "")} ref={picker} role="listbox" aria-label="Insert block"
+            onPointerDown={(e) => e.preventDefault()}>
+            {items.map((it, i) => {
+              const Icon = SLASH_ICONS[it.id];
+              return (
+                <button key={it.id} role="option" aria-selected={i === pick} tabIndex={-1} onClick={() => choose(it)}>
+                  <Icon />{it.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {query && matches.length > 0 && (
           <div className={"taskpicker" + (query.above ? " above" : "")} ref={picker} role="listbox" aria-label="Link a task"
             onPointerDown={(e) => e.preventDefault()}>
@@ -215,12 +417,18 @@ export default function DocPanel({ p, patch, say }) {
               const task = done && !page.refs.some((ref) => ref.start === start) &&
                 p.tasks.find((a) => a.title.toLowerCase() === done[1].trim().toLowerCase());
               const h = heading.exec(line);
+              const fence = /^\s*```/.test(line);
+              const code = fenced || fence;
+              if (fence) fenced = !fenced;
+              const cls = code ? "code" : idea ? "idea" : done ? "converted" : h ? "h" + h[1].length
+                : /^\s*> /.test(line) ? "quote" : /^\s*- \[[xX]\] /.test(line) ? "ticked"
+                : /^\s*---+\s*$/.test(line) ? "rule" : undefined;
               return (
                 <div
                   key={i}
-                  className={idea ? "idea" : done ? "converted" : h ? "h" + h[1].length : undefined}
+                  className={cls}
                 >
-                  {line ? renderLine(line, start) : "\u200b"}
+                  {line ? renderLine(line, start, code) : "\u200b"}
                   {idea && (
                     <button
                       tabIndex={-1}
@@ -253,13 +461,37 @@ export default function DocPanel({ p, patch, say }) {
             aria-label="Project notes"
             spellCheck
             ref={editor}
-            placeholder="Write here. @ task, - idea"
+            placeholder="Write, or type / for blocks"
             value={page.text}
-            onChange={(e) => edit(e.target)}
-            onBlur={() => setQuery(null)}
-            onPointerDown={() => setQuery(null)}
+            onChange={(e) => edit(e.target, e.nativeEvent.inputType)}
+            onSelect={(e) => measure(e.target)}
+            onBlur={() => { setQuery(null); setSlash(null); setTools(null); }}
+            onPointerDown={() => { setQuery(null); setSlash(null); }}
+            onScroll={() => setTools(null)}
+            onPaste={(e) => {
+              const el = e.target, files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+              if (files.length) { e.preventDefault(); return addImages(files); }
+              const r = pasteLink(el.value, el.selectionStart, el.selectionEnd, e.clipboardData.getData("text/plain"));
+              if (r) { e.preventDefault(); apply(r); }
+            }}
+            onClick={(e) => {
+              if (!(e.ctrlKey || e.metaKey)) return;
+              const el = e.target, at = el.selectionStart;
+              for (const m of el.value.matchAll(/\[[^\]\n]*\]\((https:\/\/[^)\s]+)\)/g))
+                if (at >= m.index && at <= m.index + m[0].length && safeURL(m[1])) window.open(m[1], "_blank", "noopener,noreferrer");
+            }}
             onKeyDown={(e) => {
-              if (!query || e.nativeEvent.isComposing) return;
+              if (e.nativeEvent.isComposing) return;
+              if (slash && items.length) {
+                if (e.key === "Escape") { e.preventDefault(); return setSlash(null); }
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  return select((pick + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
+                }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return choose(items[pick]); }
+              }
+              if (!query && shortcut(e)) return e.preventDefault();
+              if (!query) return;
               if (["Escape", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return setQuery(null);
               if (!matches.length) return;
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
