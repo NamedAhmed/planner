@@ -41,3 +41,14 @@ Ahmed: "we're cooking". Now polish to world-class, still decluttered.
 - Members may carry `image` (Google profile photo URL). Avatar component: `src/Avatar.jsx` `<Avatar member size />` (photo, else initial on member colour); `<Avatars members max />` stacks. Plan worker owns it; others import it.
 - Themes: personal UI theme on `document.documentElement.dataset.theme`, stored per user; project theme = `p.bg` plus optional `p.backdrop` (subtle pattern/image) applied to the project canvas only. All CSS must use theme vars, no hardcoded colours.
 - Live task references: anywhere a task appears outside the plan (doc, whiteboard, diagram), render it from `p.tasks` by id so title/status/assignee stay in sync; clicking it opens the task in the plan (dispatch `window` CustomEvent `planner:opentask` {id}).
+
+## Round 5 additions
+- Status colours: never hard-code green/blue. Use `var(--done)` and `var(--doing)` only. Appearance owns their values (user-chosen presets, stored per user with the theme).
+- Appearance settings live in `src/appearance.js` (new, owned by the appearance worker): one stored object `planner-appearance[:userId]` applied as `data-*` attributes and CSS vars on `<html>`. Other workers only read CSS vars.
+- Task details: no description field, no link button. Assignee is one button that opens a people menu (members + presence avatars). Old `description`/`links` data stays in storage (never delete user data); it is just not shown, except links migrate into Files.
+- Links panel is retired: existing link items show in Files (Files = files + links). Pasting a URL in Doc makes a link chip.
+- Panels: user can add, remove and move panels. Layout is per project (`p.layout`), kept by `normalize`. Controls stay hidden until hover; no permanent chrome.
+- Whiteboard: wheel zooms toward the pointer; trackpad pinch zooms; two-finger pan / space-drag / middle-drag pans.
+- Diagram: free placement. Nodes keep `x,y` once moved; lanes are an optional auto-arrange, not a cage.
+- GitHub: an issue can be added to a part as a task; the task keeps `issue: {repo, number, url, state}` and shows a small issue chip.
+- Each worker writes its own CSS file or the section of CSS it owns; don't restyle other workers' areas.
