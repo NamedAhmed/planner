@@ -1,3 +1,4 @@
+import { normalizeLayout } from "./panels/layoutModel.js";
 export const uid = () => crypto.randomUUID();
 export const storageKey = "planner-bare-1";
 
@@ -62,7 +63,8 @@ export const toggleTask = (t) => ({
   status: (statusOf(t) + 1) % 3,
 });
 
-export const PANEL_IDS = ["sketch", "doc", "files", "links", "team", "diagram", "repo"];
+export const PANEL_IDS = ["sketch", "doc", "files", "team", "diagram", "repo"];
+export const LAYOUT_PANELS = ["sketch", "doc", "files", "diagram", "repo"];
 export const DEFAULT_PANELS = ["sketch", "doc"];
 export const MEMBER_COLORS = ["#5eb8ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
 export const DEFAULT_FEATURES = { steps: true, assignees: true, ring: true, typeAnywhere: true };
@@ -81,6 +83,7 @@ export function newProject(name, opts = {}) {
     bg: opts.bg,
     panels: opts.panels,
     enabled: opts.enabled,
+    layout: opts.layout,
     features: opts.features,
     members: opts.members,
   });
@@ -253,7 +256,7 @@ export function normalize(raw) {
   if (!hex(p.tint)) delete p.tint;
   p.icon = str(p.icon) && /^[A-Z][A-Za-z0-9]*$/.test(p.icon) ? p.icon : "Folder";
   p.bg = hex(p.bg) ? p.bg : "#000000";
-  const ids = (a) => (Array.isArray(a) ? a.filter((x) => str(x) && x) : []);
+  const ids = (a) => (Array.isArray(a) ? a.filter((x) => str(x) && x).map((x) => (x === "links" ? "files" : x)) : []);
   const slots = ids(p.panels);
   const left = slots[0] || DEFAULT_PANELS[0];
   const right =
@@ -264,6 +267,10 @@ export function normalize(raw) {
   p.enabled = Array.isArray(p.enabled)
     ? [...new Set([...ids(p.enabled), left, right])]
     : [...new Set([...PANEL_IDS, left, right])];
+  p.layout = normalizeLayout(p.layout, LAYOUT_PANELS) || {
+    cols: [left, right].filter((id) => LAYOUT_PANELS.includes(id)).map((id) => ({ tabs: [id], on: id, w: 1 })),
+  };
+  if (!p.layout.cols.length) p.layout = { cols: [{ tabs: ["sketch"], on: "sketch", w: 1 }] };
   const f = p.features && typeof p.features === "object" ? p.features : {};
   p.features = Object.fromEntries(
     Object.entries(DEFAULT_FEATURES).map(([k, d]) => [k, typeof f[k] === "boolean" ? f[k] : d]),

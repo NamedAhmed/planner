@@ -119,6 +119,7 @@ async function run(width) {
   await text("Player movement prototype").waitFor();
 
   // Notes line -> task, marked so it can't be added twice.
+  await click(l('button[data-drop="doc"]'));
   const notes = l('[aria-label="Project notes"]');
   await notes.fill("Ideas\n- Demos: Enemy behaviour");
   await click(title("Make task: Demos: Enemy behaviour"));
@@ -187,15 +188,19 @@ async function run(width) {
   assert.equal(await section("Research").locator(".task").count(), 1);
 
   // A hidden panel receives the task through its tab and becomes active.
-  const left = l(".slot").first();
-  const diagram = left.locator('button[data-drop="diagram"]');
+  await click(title("Tools"));
+  await click(text("Project settings"));
+  await click(l(".sheet").getByRole("switch", { name: "Diagram" }));
+  await page.keyboard.press("Escape");
+  const diagram = l('button[data-drop="diagram"]');
+  const left = l(".slot").filter({ has: diagram });
   const taskId = await section("Research").locator("[data-task]").getAttribute("data-task");
   await diagram.scrollIntoViewIfNeeded();
   await dragTask(diagram, true);
   await left.locator(`[data-node="${taskId}"]`).getByText("Find 3 refs").waitFor();
   assert.equal(await diagram.getAttribute("aria-pressed"), "true");
   assert.equal(await section("Research").locator(".task").count(), 1);
-  await click(left.locator('button[data-drop="sketch"]'));
+  await click(l('button[data-drop="sketch"]'));
 
   // Tools opens the same settings as the desktop rail.
   await click(title("Tools"));
@@ -241,9 +246,11 @@ async function run(width) {
 
   // Reload persists everything.
   await page.reload();
-  await text("Player movement prototype").waitFor();
+  await text("Player movement prototype").first().waitFor();
   await pct("25%");
+  await click(l('button[data-drop="doc"]'));
   assert.equal(await notes.inputValue(), "Ideas\n✓ Enemy behaviour");
+  await click(l('button[data-drop="sketch"]'));
   assert.equal(await l("[data-section]").count(), 3);
   assert.equal(
     await l(phone ? ".thumb polyline" : '[aria-label="Sketch area"] polyline')
@@ -273,7 +280,7 @@ async function run(width) {
   await text("What are the parts?").waitFor();
   assert.equal(await l(".ring").count(), 1);
   const activePanels = () => l(".slot .switcher span").allTextContents();
-  assert.deepEqual(await activePanels(), ["Whiteboard", "Files"]);
+  assert.deepEqual(await activePanels(), ["Whiteboard"]);
   assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
 
   await click(title("Tools"));
@@ -286,10 +293,7 @@ async function run(width) {
   await sheet.getByLabel("Add by email").press("Enter");
   assert.equal(await sheet.locator(".person").count(), 3);
   await page.keyboard.press("Escape");
-  assert.deepEqual(await activePanels(), ["Files", "Links"]);
-
-  await click(left.locator('button[data-drop="doc"]'));
-  assert.deepEqual(await activePanels(), ["Doc", "Links"]);
+  assert.deepEqual(await activePanels(), ["Doc"]);
   await click(title("Share"));
   const share = page.getByRole("dialog", { name: "Share project" });
   await share.getByText("ana@example.com").waitFor();
@@ -299,7 +303,7 @@ async function run(width) {
   await pct("0%");
   if (!phone) {
     await click(title("2D game"));
-    await text("Player movement prototype").waitFor();
+    await text("Player movement prototype").first().waitFor();
   }
   assert.deepEqual(errors, []);
   await page.close();
@@ -395,9 +399,18 @@ async function features() {
   await text("Gamma idea").first().waitFor();
 
   // Diagram: connect two tasks by dragging the handle, then open a task from its node.
-  await left.locator('button[data-drop="diagram"]').click();
-  const alpha = left.locator("[data-node]", { hasText: "Alpha" });
-  const beta = left.locator("[data-node]", { hasText: "Beta" });
+  await left.hover();
+  await left.getByTitle("Add panel").click();
+  await page.getByRole("menuitem", { name: "Diagram" }).click();
+  const dg = l(".slot").filter({ has: l('button[data-drop="diagram"]') });
+  assert.equal(await l(".slot").count(), 3);
+  // Remove the whiteboard from view; its drawing stays in the project.
+  await left.hover();
+  await left.getByTitle("Remove panel from view").click();
+  assert.equal(await l(".slot").count(), 2);
+  assert.equal(await l('button[data-drop="sketch"]').count(), 0);
+  const alpha = dg.locator("[data-node]", { hasText: "Alpha" });
+  const beta = dg.locator("[data-node]", { hasText: "Beta" });
   await alpha.waitFor();
   const h = await alpha.locator(".nodehandle").boundingBox();
   const t = await beta.boundingBox();
@@ -405,12 +418,12 @@ async function features() {
   await page.mouse.down();
   await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 8 });
   await page.mouse.up();
-  await left.getByRole("button", { name: "Remove link: Alpha blocks Beta" }).waitFor();
-  await left.locator("[data-node]", { hasText: "Beta" }).locator(".nodetitle").click();
+  await dg.getByRole("button", { name: "Remove link: Alpha blocks Beta" }).waitFor();
+  await dg.locator("[data-node]", { hasText: "Beta" }).locator(".nodetitle").click();
   await l('[data-task]:has(.tasktitle:text("Beta")) .details').waitFor();
 
   // Doc: [[ links a live task.
-  await left.locator('button[data-drop="doc"]').click();
+  await l('button[data-drop="doc"]').click();
   const notes = l('[aria-label="Project notes"]');
   await notes.click();
   await notes.pressSequentially("See [[Alp");
@@ -451,8 +464,105 @@ async function features() {
   console.log("features passed");
 }
 
+async function columns() {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const l = (x) => page.locator(x),
+    title = (x) => page.getByTitle(x, { exact: true });
+  await page.goto(base);
+  await l("[name=project]").fill("Columns");
+  await l("[name=project]").press("Enter");
+  await page.getByText("What are the parts?").waitFor();
+  const slots = () => l(".slot").count();
+  assert.equal(await slots(), 2);
+
+  // Add Files beside the whiteboard.
+  const wb = l(".slot").first();
+  await wb.hover();
+  await wb.getByTitle("Add panel").click();
+  await page.getByRole("menuitem", { name: "Files" }).click();
+  assert.equal(await slots(), 3);
+  assert.equal(await page.getByRole("menuitem", { name: "Links" }).count(), 0);
+  const files = l(".files");
+  await files.locator("input[type=file]").setInputFiles([{ name: "dot.png", mimeType: "image/png", buffer: png }]);
+  await l(".fitem[data-kind=file]").waitFor();
+
+  // Dragging a file inside Files never copies it.
+  await l(".fitem[data-kind=file]").dragTo(l('.panelbody[data-drop="files"]'));
+  await page.waitForTimeout(400);
+  assert.equal(await l(".fitem[data-kind=file]").count(), 1);
+  // ...but it does land on the whiteboard.
+  const boardItems = () => l('[aria-label="Sketch area"] [data-item]').count();
+  const had = await boardItems();
+  await l(".fitem[data-kind=file]").dragTo(l('.panelbody[data-drop="sketch"]'));
+  await page.waitForFunction((n) => document.querySelectorAll('[aria-label="Sketch area"] [data-item]').length > n, had);
+  assert.equal(await l(".fitem[data-kind=file]").count(), 1);
+
+  // Pasting a link adds a link row; rename, remove, undo.
+  await files.hover();
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "https://example.com/docs");
+    window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, cancelable: true }));
+  });
+  const link = l(".fitem[data-kind=link]");
+  await link.waitFor();
+  assert.equal(await link.locator("a").getAttribute("target"), "_blank");
+  await link.locator(".fnamelabel").dblclick();
+  await link.locator(".fname").fill("Docs");
+  await page.keyboard.press("Enter");
+  await l('.fitem[data-kind=link] .fnamelabel:text("Docs")').waitFor();
+  await link.hover();
+  await link.getByTitle("Remove Docs").click();
+  await l(".undobar").waitFor();
+  assert.equal(await link.count(), 0);
+  await title("Undo remove").click();
+  await link.waitFor();
+  await l(".fitem[data-kind=file]").hover();
+  await l(".fitem[data-kind=file]").getByRole("button", { name: /^Remove dot/ }).click();
+  await l(".fitem[data-kind=file]").waitFor({ state: "detached" });
+  await title("Undo remove").click();
+  await l(".fitem[data-kind=file]").waitFor();
+
+  // Drag a panel by its grip into another column as a tab, then reload.
+  const mid = l(".slot").nth(1);
+  await mid.hover();
+  const g = await mid.locator(".slotgrip").boundingBox();
+  const doc = await l(".dockcol").nth(2).boundingBox();
+  await page.mouse.move(g.x + 6, g.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(doc.x + doc.width / 2, doc.y + 200, { steps: 10 });
+  await l('.dockcol[data-side="tab"]').waitFor();
+  await page.mouse.up();
+  assert.equal(await slots(), 2);
+  assert.equal(await l(".slot").nth(1).locator(".slottabs button").count(), 2);
+  await page.reload();
+  await l(".slot").nth(1).locator(".slottabs button").first().waitFor();
+  assert.equal(await slots(), 2);
+  assert.equal(await l(".slot").nth(1).locator(".slottabs button").count(), 2);
+  assert.deepEqual(errors, []);
+  await page.close();
+
+  // A phone gets one tabbed area.
+  const phone = await b.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true });
+  await phone.addInitScript(() => localStorage.setItem("planner-layout", "{}"));
+  await phone.goto(base);
+  await phone.getByText("What are you making?").waitFor();
+  await phone.locator("[name=project]").fill("Pocket");
+  await phone.locator("[name=project]").press("Enter");
+  await phone.getByText("What are the parts?").waitFor();
+  assert.equal(await phone.locator(".slot").count(), 1);
+  assert.equal(await phone.locator(".slottabs button").count(), 2);
+  assert.equal(await phone.locator(".slotctl:visible").count(), 0);
+  await phone.close();
+  console.log("columns passed");
+}
+
 try {
-  await Promise.all([run(1280), run(390), legacy(), features()]);
+  await Promise.all([run(1280), run(390), legacy(), features(), columns()]);
 } finally {
   await b.close();
 }
