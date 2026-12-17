@@ -1,22 +1,34 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Plus, RefreshCw } from "lucide-react";
-import { sectionsOf, uid } from "../model.js";
+import { sectionsOf } from "../model.js";
 import { repoPath } from "./urls.js";
+import { emit } from "./drop.js";
+import { applyIssue, findIssueTask, syncIssueStates } from "./issues.js";
 
 export default function RepoPanel({ p, patch, say }) {
   const repo = repoPath(p.repo || "");
   const [rows, set] = useState(null);
   const parts = sectionsOf(p);
-  const [chosen, choose] = useState("");
-  const part = parts.includes(chosen) ? chosen : parts[0] || "Issues";
+  const [menu, setMenu] = useState(null); // issue number whose part picker is open
   const [busy, load] = useState(false);
   const [error, report] = useState("");
   const ctl = useRef();
+  const latest = useRef();
+  latest.current = { p, patch };
+  const drag = useRef(null);
   useEffect(() => {
     set(null);
     report("");
     return () => ctl.current?.abort();
   }, [repo]);
+  useEffect(() => {
+    if (menu == null) return;
+    const close = (e) => { if (!e.target.closest?.(".partmenu")) setMenu(null); };
+    const esc = (e) => e.key === "Escape" && setMenu(null);
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", esc); };
+  }, [menu]);
 
   async function fetchIssues() {
     if (!repo || busy) return;
@@ -26,7 +38,7 @@ export default function RepoPanel({ p, patch, say }) {
     const timer = setTimeout(() => req.abort(), 15000);
     try {
       const res = await fetch(
-        "https://api.github.com/repos/" + repo + "/issues?state=open&per_page=50",
+        "https://api.github.com/repos/" + repo + "/issues?state=all&per_page=100",
         {
           signal: req.signal,
           headers: { Accept: "application/vnd.github+json" },
@@ -44,7 +56,12 @@ export default function RepoPanel({ p, patch, say }) {
         );
       const data = await res.json();
       if (!Array.isArray(data)) throw new Error("Unexpected response from GitHub.");
-      set(data.filter((r) => !r.pull_request));
+      const issues = data.filter((r) => !r.pull_request);
+      set(issues.filter((r) => r.state !== "closed"));
+      // Tasks already linked to an issue follow its state; closed issues show as done.
+      const cur = latest.current;
+      const sync = syncIssueStates(cur.p, repo, issues.map((r) => ({ number: r.number, state: r.state })));
+      if (sync) cur.patch(sync);
     } catch (err) {
       report(
         req.signal.aborted
@@ -59,25 +76,46 @@ export default function RepoPanel({ p, patch, say }) {
     }
   }
   const urlOf = (r) => "https://github.com/" + repo + "/issues/" + r.number;
-  const imported = (r) => p.tasks.some((t) => t.source?.toLowerCase() === urlOf(r).toLowerCase());
-  function importIssue(r) {
-    patch({
-      tasks: [
-        ...p.tasks,
-        {
-          id: uid(),
-          title: r.title,
-          tag: part,
-          status: 0,
-          description: (r.body || "").slice(0, 12000),
-          steps: [],
-          source: urlOf(r),
-          links: [{ id: uid(), title: repo + " #" + r.number, url: urlOf(r) }],
-        },
-      ],
-      sections: parts.length ? parts : [part],
-    });
-    say("Imported #" + r.number + " into " + part);
+  const issueOf = (r) => ({ repo, number: r.number, url: urlOf(r), state: r.state || "open" });
+  const payloadOf = (r) => ({ kind: "issue", title: "#" + r.number + " " + r.title, body: r.body, issue: issueOf(r) });
+  const imported = (r) => findIssueTask(p, issueOf(r));
+  function add(r, part) {
+    setMenu(null);
+    applyIssue(p, patch, say, payloadOf(r), part);
+  }
+
+  // Dragging a row onto a plan part or task list goes through the shared drag bus.
+  function down(e, r) {
+    if (e.button !== 0 || drag.current || e.target.closest("button")) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, r, el: e.currentTarget };
+  }
+  function move(e) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      d.moved = true;
+      d.el.setPointerCapture(e.pointerId);
+      d.ghost = document.createElement("div");
+      d.ghost.className = "resource-drag";
+      d.ghost.textContent = "#" + d.r.number + " " + d.r.title;
+      document.body.append(d.ghost);
+    }
+    d.ghost.style.transform = `translate(${e.clientX}px,${e.clientY - 40}px)`;
+    emit("dragmove", e, payloadOf(d.r));
+  }
+  function up(e, cancel) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    d.ghost?.remove();
+    if (d.moved) {
+      if (!cancel) emit("drop", e, payloadOf(d.r));
+      emit("dragend", e, payloadOf(d.r));
+      d.suppress = true;
+      d.el.dataset.dragged = "1";
+      setTimeout(() => delete d.el.dataset.dragged, 0);
+    }
   }
 
   if (!repo)
@@ -103,11 +141,6 @@ export default function RepoPanel({ p, patch, say }) {
           {repo}
         </button>
         <div className="spacer" />
-        {!!rows?.length && parts.length > 1 && (
-          <select aria-label="Import into part" title="Import into part" value={part} onChange={(e) => choose(e.target.value)}>
-            {parts.map((name) => <option key={name}>{name}</option>)}
-          </select>
-        )}
         <button title="Load open issues" onClick={fetchIssues} disabled={busy}>
           <RefreshCw />
         </button>
@@ -116,27 +149,44 @@ export default function RepoPanel({ p, patch, say }) {
       {!rows && !busy && !error && (
         <p className="muted">Load open issues, then add the ones you want.</p>
       )}
-      <div className="rows">
-        {(rows || []).map((r) => (
-          <div key={r.number} className="row">
-            <a href={urlOf(r)} target="_blank" rel="noreferrer">
-              <span>
-                <small>#{r.number}</small>
-                {r.title}
-              </span>
-              <ArrowUpRight />
-            </a>
-            {imported(r) ? (
-              <button disabled title="Already imported">
-                <Check />
-              </button>
-            ) : (
-              <button title={"Import #" + r.number} onClick={() => importIssue(r)}>
-                <Plus />
-              </button>
-            )}
-          </div>
-        ))}
+      <div className="rows issues">
+        {(rows || []).map((r) => {
+          const task = imported(r);
+          return (
+            <div key={r.number} className="row issuerow" data-issue={r.number}
+              onPointerDown={(e) => down(e, r)} onPointerMove={move}
+              onPointerUp={(e) => up(e)} onLostPointerCapture={(e) => up(e, true)}
+              onClickCapture={(e) => { if (e.currentTarget.dataset.dragged) { e.preventDefault(); e.stopPropagation(); } }}>
+              <a href={urlOf(r)} target="_blank" rel="noreferrer" draggable={false}>
+                <span>
+                  <small>#{r.number}</small>
+                  {r.title}
+                </span>
+                <ArrowUpRight />
+              </a>
+              {task ? (
+                <button title={"In " + (task.tag || "General") + ". Show task"} className="added"
+                  onClick={() => window.dispatchEvent(new CustomEvent("planner:opentask", { detail: { id: task.id } }))}>
+                  <Check />
+                </button>
+              ) : (
+                <span className="addwrap">
+                  <button title={"Add #" + r.number + " to a part"} aria-haspopup="menu" aria-expanded={menu === r.number}
+                    onClick={() => parts.length > 1 ? setMenu(menu === r.number ? null : r.number) : add(r, parts[0])}>
+                    <Plus />
+                  </button>
+                  {menu === r.number && (
+                    <div className="partmenu" role="menu">
+                      {parts.map((name) => (
+                        <button key={name} role="menuitem" onClick={() => add(r, name)}>{name}</button>
+                      ))}
+                    </div>
+                  )}
+                </span>
+              )}
+            </div>
+          );
+        })}
         {rows && !rows.length && <p className="muted">No open issues.</p>}
       </div>
     </div>
