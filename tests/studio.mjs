@@ -523,7 +523,13 @@ async function features() {
   }));
   await title("Project settings").click();
   await page.keyboard.press("Escape");
-  const repoBtn = left.locator('button[data-drop="repo"]');
+  const slot0 = l(".slot").first();
+  if (!(await l('button[data-drop="repo"]').count())) {
+    await slot0.hover();
+    await slot0.getByTitle("Add panel").click();
+    await page.getByRole("menuitem", { name: "GitHub" }).click();
+  }
+  const repoBtn = l('button[data-drop="repo"]');
   if (await repoBtn.count()) {
     await repoBtn.click();
     await l('[aria-label="GitHub repository"]').fill("octo/demo");

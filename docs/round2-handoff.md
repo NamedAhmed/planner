@@ -17,3 +17,7 @@
 4. Rerun the tests with PLANNER_URL set to the live URL.
 
 **Unverified:** large sketch images uploaded to Convex storage, and real iPhone touch.
+
+## Round 5 (merged on round2)
+Tasks: no description/link UI, assignee menu, calmer Status columns. Appearance panel (palette icon): T3 theme, Glass slider, status colour presets (no green/blue default), accent, density, corners, text size, font, reduce motion/transparency. Panels: add/remove/move columns on hover, Links folded into Files, no duplicate drag in Files. Whiteboard + Diagram: wheel zooms to pointer, diagram is a free canvas with Arrange. Doc: selection toolbar, slash menu, markdown keys, undo. GitHub: issues to parts with #chip.
+Unverified: real trackpad/touch gestures, iPhone, real GitHub API, collab test (needs Convex URL on dev server).
