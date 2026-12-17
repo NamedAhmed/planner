@@ -124,7 +124,6 @@
 .diagram .nodehandle:hover::before, .diagram .on .nodehandle::before { background: var(--accent); }
 .diagram .node:is(.on,:hover,:focus-within) { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); color: inherit; }
 @media (hover: hover) {
-  .slot:not(:hover):not(:focus-within) :is(.quiet,.drawtools),
   .node:not(:hover):not(:focus-within) .quiet,
   .attachments > div:not(:hover):not(:focus-within) button:last-child { opacity: 0; }
 }
@@ -172,28 +171,32 @@
 .notemirror .ticked { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--edge); }
 .notemirror .rule { color: var(--faint); }
 .notemirror .code { background: var(--subtle); color: var(--muted); }
-/* ---------- Panel columns ---------- */
-.slothead { flex: none; position: relative; display: flex; align-items: center; gap: 2px; margin: 0 0 7px; min-width: 0; }
-.slottabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.slottabs button { flex: 0 0 auto; gap: 5px; padding: 7px 8px; font-size: 12px; color: var(--faint); border-radius: 6px; }
-.slottabs button:hover, .slottabs .switcher { color: var(--text); background: var(--raised); }
-.slotmenu button:focus-visible { color: var(--accent); background: var(--raised); outline: none; }
+/* ---------- Tab groups ---------- */
+/* Every control here is always visible. Nothing appears or hides on hover. */
+.slothead { flex: none; position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.slottabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.slottabs::-webkit-scrollbar { display: none; }
+.slottabs button { flex: 0 0 auto; gap: 6px; padding: 0 10px; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--faint); background: none; border-radius: calc(8px * var(--rs, 1)); }
+.slottabs button:hover { color: var(--muted); background: none; }
+.slottabs .switcher, .slottabs .switcher:hover { color: var(--text); background: var(--raised); }
+.slottabs button.dragged { opacity: .4; }
 .slothead .lucide { width: 15px; height: 15px; }
-.slotgrip, .slotctl { flex: none; display: flex; align-items: center; opacity: 0; transition: opacity .15s; }
-.slotgrip { width: 0; overflow: hidden; cursor: grab; touch-action: none; color: var(--faint); border-radius: 6px; padding-block: 6px; }
-.slot:hover .slotgrip, .slot:focus-within .slotgrip { width: 16px; opacity: 1; margin-right: 2px; }
-.slot:hover .slotctl, .slot:focus-within .slotctl { opacity: 1; }
-.slotgrip:hover { color: var(--text); background: var(--raised); }
-.slotctl button { padding: 6px; border-radius: 6px; color: var(--faint); background: none; }
-.slotctl button:hover { color: var(--text); background: var(--raised); }
-@media (hover: none) { .slotgrip, .slotctl { display: none; } }
-.addmenu { position: fixed; z-index: 30; min-width: 140px; padding: 4px; display: grid; gap: 1px; background: var(--panel); border-radius: 10px; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
-.addmenu button { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px; font-size: 13px; color: var(--muted); background: none; text-align: left; }
-.addmenu button:hover { color: var(--text); background: var(--hover); }
-.dockcol::before { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); z-index: 5; opacity: 0; pointer-events: none; }
-.dockcol[data-side=before]::before { left: 0; opacity: 1; }
-.dockcol[data-side=after]::before { right: 0; opacity: 1; }
-.dockcol[data-side=tab] > .panel { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.slottabs button:focus-visible, .slotadd:focus-visible { outline: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+.slotgrip { flex: none; display: grid; place-items: center; width: 18px; height: calc(30px * var(--fs, 1)); margin-left: -6px; color: var(--edge); cursor: grab; touch-action: none; border-radius: 6px; }
+.slotgrip:hover { color: var(--faint); }
+.slotgrip .lucide { width: 14px; height: 14px; }
+.slotadd { flex: none; width: calc(30px * var(--fs, 1)); height: calc(30px * var(--fs, 1)); padding: 0; color: var(--faint); background: none; border-radius: calc(8px * var(--rs, 1)); }
+.slotadd:hover, .slotadd[aria-expanded="true"] { color: var(--text); background: var(--raised); }
+.tabcaret { flex: none; align-self: stretch; width: 2px; margin: 4px 1px; border-radius: 1px; background: var(--accent); }
+.tabghost { position: fixed; inset: 0 auto auto 0; z-index: 9999; pointer-events: none; padding: 6px 10px; font-size: 12.5px; font-weight: 500; color: var(--text); background: var(--raised); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); }
+body.tabdragging, body.tabdragging * { cursor: grabbing !important; user-select: none; }
+.card[data-target] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.addmenu { position: fixed; z-index: 30; min-width: 160px; padding: 4px; display: grid; gap: 1px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); }
+.addmenu button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 7px 9px; border-radius: 6px; font-size: 13px; color: var(--muted); background: none; text-align: left; }
+.addmenu button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.addmenu button:disabled { opacity: .45; cursor: default; }
+.addmenu .lucide { width: 15px; height: 15px; }
+.menunote { padding: 7px 9px; font-size: 13px; color: var(--faint); }
 .slot button:focus-visible { outline-offset: -2px; }
 
 /* ---------- Files ---------- */
@@ -254,43 +257,32 @@
   .fgrid .fitem > .resource-grip { position: absolute; right: 4px; bottom: 28px; width: 28px; height: 28px; background: var(--panel); border-radius: 6px; }
 }
 
-/* ---------- Sibling cards: plan and panels share border, radius, surface, padding ---------- */
+/* ---------- Cards: the plan area and both panel areas share one surface ---------- */
 .stage {
   --card-pad-x: 16px;
   --card-head: calc(34px * var(--fs, 1));
+  --card-line: color-mix(in srgb, var(--text) 9%, transparent);
 }
-.stage > .plan,
-.stage .dock > .panel.slot {
+.stage .card {
   position: relative;
-  border: 1px solid var(--hover);
+  border: 1px solid var(--card-line);
   border-radius: calc(16px * var(--rs, 1));
-  padding: 12px var(--card-pad-x) 12px;
+  padding: 10px var(--card-pad-x) 12px;
+  background: var(--card-fill);
+  box-shadow: none;
 }
-.stage > .plan {
-  padding-bottom: 0;
-}
-.stage .dock > .panel.slot { border-color: color-mix(in srgb, var(--text) 8%, transparent); }
-[data-panel] {
-  --hue: var(--faint);
-}
-[data-panel="plan"] { --hue: oklch(0.74 0.09 150); }
-[data-panel="sketch"] { --hue: oklch(0.74 0.09 25); }
-[data-panel="doc"] { --hue: oklch(0.74 0.09 255); }
-[data-panel="files"] { --hue: oklch(0.76 0.09 85); }
-[data-panel="diagram"] { --hue: oklch(0.74 0.09 305); }
-[data-panel="repo"] { --hue: oklch(0.74 0.07 200); }
-.stage > .plan,
-.stage .dock > .panel.slot {
-  --cardtint: inset 0 0 0 9999px color-mix(in srgb, var(--hue) 3.5%, transparent);
-  box-shadow: var(--cardtint);
-}
-:root[data-glass="on"] .stage > .plan {
-  box-shadow: var(--cardtint), inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent);
-}
-.slottabs .switcher .lucide { color: var(--hue); }
+.stage .card.plan { padding-top: 16px; padding-bottom: 0; }
+.stage .card.plan > .planhead { margin-bottom: 12px; }
 .slothead { min-height: var(--card-head); margin-bottom: 8px; }
 .slottabs button { height: calc(30px * var(--fs, 1)); }
 @media (max-width: 800px) {
   .stage { --card-pad-x: 14px; }
-  .stage .dock > .panel.slot { padding: 10px var(--card-pad-x) 12px; }
+  .stage .card { padding: 10px var(--card-pad-x) 12px; }
+  .stage .card.plan { padding-top: 14px; padding-bottom: 4px; }
 }
+/* Drop target for an empty bottom group, only while a tab is dragged. */
+.dock { position: relative; }
+.stage .dropstrip { position: absolute; top: 0; bottom: 0; width: 28%; z-index: 6; border-style: dashed !important; background: color-mix(in srgb, var(--card-fill) 70%, transparent) !important; }
+.dropstrip[data-side="right"] { right: 0; }
+.dropstrip[data-side="left"] { left: 0; }
+.dropstrip[data-target] { border-color: var(--accent) !important; }

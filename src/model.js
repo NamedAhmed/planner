@@ -1,4 +1,4 @@
-import { normalizeLayout } from "./panels/layoutModel.js";
+import { layoutOf } from "./panels/layoutModel.js";
 export const uid = () => crypto.randomUUID();
 export const storageKey = "planner-bare-1";
 
@@ -64,7 +64,7 @@ export const toggleTask = (t) => ({
 });
 
 export const PANEL_IDS = ["sketch", "doc", "files", "team", "diagram", "repo"];
-export const LAYOUT_PANELS = ["sketch", "doc", "files", "diagram", "repo"];
+export const LAYOUT_PANELS = ["parts", "status", "sketch", "doc", "files", "diagram", "repo"];
 export const DEFAULT_PANELS = ["sketch", "doc"];
 export const MEMBER_COLORS = ["#5eb8ff", "#f8be7e", "#a5dfcd", "#c3a8ff", "#ffabbc"];
 export const DEFAULT_FEATURES = { steps: true, assignees: true, ring: true, typeAnywhere: true };
@@ -267,10 +267,7 @@ export function normalize(raw) {
   p.enabled = Array.isArray(p.enabled)
     ? [...new Set([...ids(p.enabled), left, right])]
     : [...new Set([...PANEL_IDS, left, right])];
-  p.layout = normalizeLayout(p.layout, LAYOUT_PANELS) || {
-    cols: [left, right].filter((id) => LAYOUT_PANELS.includes(id)).map((id) => ({ tabs: [id], on: id, w: 1 })),
-  };
-  if (!p.layout.cols.length) p.layout = { cols: [{ tabs: ["sketch"], on: "sketch", w: 1 }] };
+  p.layout = layoutOf(p, LAYOUT_PANELS, [left, right]);
   const f = p.features && typeof p.features === "object" ? p.features : {};
   p.features = Object.fromEntries(
     Object.entries(DEFAULT_FEATURES).map(([k, d]) => [k, typeof f[k] === "boolean" ? f[k] : d]),

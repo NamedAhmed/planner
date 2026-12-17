@@ -1,22 +1,22 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GripVertical, Plus, X } from "lucide-react";
+import { ArrowRightLeft, GripVertical, Plus, X } from "lucide-react";
 import { panels } from "./registry.js";
 import { canDrop, dropPoint, prepareDrop, readDrag, receive } from "./drop.js";
 import { nodeHeight, nodeWidth } from "./diagramModel.js";
 import "./panels.css";
 
-export default function Slot({ id, tabs, onPick, ctl, ...props }) {
+export default function Slot({ id, tabs, group, head, className, onPick, ctl, ...props }) {
   const box = useRef();
   const current = useRef();
-  const [focused, setFocused] = useState(false);
   const { p, say } = props;
   const { Component } = panels[id];
   useLayoutEffect(() => {
     current.current = { p, onPick };
   });
   useLayoutEffect(() => {
-    const tab = box.current.querySelector("[aria-pressed=true]");
-    const bar = tab.parentElement;
+    const tab = box.current.querySelector(".slottabs [aria-pressed=true]");
+    const bar = tab?.parentElement;
+    if (!bar) return;
     if (tab.offsetLeft < bar.scrollLeft || tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth)
       bar.scrollLeft = tab.offsetLeft - 12;
   }, [id]);
@@ -73,10 +73,11 @@ export default function Slot({ id, tabs, onPick, ctl, ...props }) {
       deliver(targetAt(x, y, payload), x, y, [payload]);
     }
     function dragOver(e) {
-      e.preventDefault();
       const el = targetAt(e.clientX, e.clientY);
-      e.dataTransfer.dropEffect = el ? "copy" : "none";
       highlight(el);
+      if (!el) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
     }
     function nativeDrop(e) {
       e.preventDefault();
@@ -101,67 +102,96 @@ export default function Slot({ id, tabs, onPick, ctl, ...props }) {
     };
   }, [p.id]);
 
-  const [menu, setMenu] = useState(null);
+  const [menu, setMenu] = useState(null); // { x, y, tab? }
   useEffect(() => {
     if (!menu) return;
     const close = (e) => { if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest?.(".addmenu")) setMenu(null); };
     window.addEventListener("pointerdown", close);
     window.addEventListener("keydown", close);
-    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", close); };
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+      window.removeEventListener("resize", close);
+    };
   }, [menu]);
+  const at = (e, tab) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: tab ? Math.min(r.left, innerWidth - 180) : Math.max(8, r.right - 160), y: r.bottom + 4, tab };
+  };
+  const drop = ctl?.dropAt;
+  const dragging = ctl?.dragging;
+  let shown = 0;
+  const caret = <i key="caret" className="tabcaret" aria-hidden="true" />;
   return (
-    <section ref={box} className="panel glass slot" data-panel={id}>
-      <div className={"slothead" + (focused ? " focused" : "")}>
-        {ctl && (
-          <span className="slotgrip" title="Move panel" onPointerDown={(e) => ctl.onGrip(e, id)}>
+    <section ref={box} className={"panel slot card" + (className ? " " + className : "")} data-panel={id}
+      data-group={group} data-target={drop != null || undefined}>
+      {head}
+      <div className="slothead">
+        {ctl?.onDrag && (
+          <span className="slotgrip" title={"Drag to move " + panels[id].name} onPointerDown={(e) => ctl.onDrag(e, id)}>
             <GripVertical />
           </span>
         )}
-        <div className={"slottabs" + (focused ? " slotmenu" : "")} role="toolbar" aria-label="Project panels"
-          onFocus={() => setFocused(true)}
-          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+        <div className="slottabs" role="toolbar" aria-label="Panels"
           onKeyDown={(e) => {
-            const buttons = Array.from(e.currentTarget.children);
+            const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
             const index = buttons.indexOf(e.target);
             const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[e.key];
             if (next == null) return;
             e.preventDefault();
             buttons.at(next % buttons.length).focus();
           }}>
-          {tabs.map((key) => {
+          {tabs.flatMap((key) => {
             const { icon: Icon, name, blurb } = panels[key];
-            return (
-              <button key={key} data-drop={key} aria-pressed={key === id}
-                className={key === id ? "switcher" : undefined} tabIndex={key === id ? 0 : -1}
-                title={blurb} onClick={() => onPick(key)}>
+            const before = drop != null && key !== dragging && shown++ === drop;
+            return [
+              before && caret,
+              <button key={key} data-drop={key} data-tab={key} aria-pressed={key === id}
+                className={(key === id ? "switcher" : "") + (key === dragging ? " dragged" : "") || undefined}
+                tabIndex={key === id ? 0 : -1} title={blurb}
+                onPointerDown={ctl?.onDrag ? (e) => e.pointerType === "mouse" && ctl.onDrag(e, key) : undefined}
+                onClick={() => { if (!ctl?.wasDrag?.()) onPick(key); }}
+                onContextMenu={ctl ? (e) => { e.preventDefault(); setMenu(at(e, key)); } : undefined}>
                 <Icon /><span>{name}</span>
-              </button>
-            );
+              </button>,
+            ];
           })}
+          {drop != null && drop >= shown && caret}
         </div>
         {ctl && (
-          <div className="slotctl">
-            {ctl.hidden.length > 0 && (
-              <button title="Add panel" aria-haspopup="menu" aria-expanded={!!menu}
-                onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.right, y: r.bottom + 4 }); }}>
-                <Plus />
-              </button>
-            )}
-            {ctl.canRemove && (
-              <button title="Remove panel from view" onClick={ctl.onRemove}><X /></button>
-            )}
-          </div>
+          <button className="slotadd" title="Add panel" aria-haspopup="menu" aria-expanded={!!menu && !menu.tab}
+            onClick={(e) => setMenu(menu && !menu.tab ? null : at(e))}>
+            <Plus />
+          </button>
         )}
         {menu && (
-          <div className="addmenu" role="menu" style={{ right: innerWidth - menu.x, top: menu.y }}>
-            {ctl.hidden.map((key) => {
-              const { icon: Icon, name } = panels[key];
-              return (
-                <button key={key} role="menuitem" onClick={() => { setMenu(null); ctl.onAdd(key); }}>
-                  <Icon /><span>{name}</span>
+          <div className="addmenu" role="menu" style={{ left: menu.x, top: menu.y }}>
+            {menu.tab ? (
+              <>
+                {ctl.moves(menu.tab).map(({ g, label }) => (
+                  <button key={g} role="menuitem" onClick={() => { setMenu(null); ctl.onMove(menu.tab, g); }}>
+                    <ArrowRightLeft /><span>{label}</span>
+                  </button>
+                ))}
+                <button role="menuitem" disabled={!ctl.canClose(menu.tab)}
+                  title={ctl.canClose(menu.tab) ? undefined : "Each area keeps one panel"}
+                  onClick={() => { setMenu(null); ctl.onClose(menu.tab); }}>
+                  <X /><span>Close {panels[menu.tab].name}</span>
                 </button>
-              );
-            })}
+              </>
+            ) : ctl.hidden.length ? (
+              ctl.hidden.map((key) => {
+                const { icon: Icon, name } = panels[key];
+                return (
+                  <button key={key} role="menuitem" onClick={() => { setMenu(null); ctl.onAdd(key); }}>
+                    <Icon /><span>{name}</span>
+                  </button>
+                );
+              })
+            ) : (
+              <span className="menunote">Every panel is open</span>
+            )}
           </div>
         )}
       </div>

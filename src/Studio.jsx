@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Ellipsis, Layers, Plus, SlidersHorizontal } from "lucide-react";
-import Plan, { Ring } from "./Plan";
+import { Ring } from "./Plan";
 import Dock from "./panels/Dock";
 import useNarrow from "./panels/useNarrow";
 import { capture, sectionsOf } from "./model";
@@ -201,20 +201,26 @@ export default function Studio(props) {
         <Rail {...props} show={show} />
       )}
       <div className="stage" {...canvasBackdrop(p.backdrop)}>
-        <section className="plan glass" data-panel="plan">
-          <Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share} />
-          <Plan p={p} patch={patch} say={say} quick={quick} peers={props.sync?.peers} setViewing={props.sync?.setViewing} />
-        </section>
-        {!narrow && (
-          <Split
-            vertical
-            label="Resize plan"
-            value={layout.top}
-            reset={52}
-            set={set("top", 30, 75)}
-          />
-        )}
-        <Dock key={p.id} p={p} patch={patch} say={say} narrow={narrow} />
+        <Dock
+          key={p.id}
+          p={p}
+          patch={patch}
+          say={say}
+          narrow={narrow}
+          quick={quick}
+          peers={props.sync?.peers}
+          setViewing={props.sync?.setViewing}
+          head={<Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share} />}
+          split={
+            <Split
+              vertical
+              label="Resize plan"
+              value={layout.top}
+              reset={52}
+              set={set("top", 30, 75)}
+            />
+          }
+        />
       </div>
       <nav className="phonebar glass">
         <button onClick={() => show("Projects")}>

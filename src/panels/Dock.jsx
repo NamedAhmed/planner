@@ -1,27 +1,29 @@
 import React, { useRef, useState } from "react";
 import Slot from "./Slot.jsx";
 import { panels, layoutOf } from "./registry.js";
-import { addPanel, hiddenOf, idsOf, movePanel, removePanel, setOn, setWeights } from "./layoutModel.js";
+import {
+  addPanel, canRemove, groupOf, hiddenOf, idsOf, movePanel, removePanel, setOn, setWeights, shownOf,
+} from "./layoutModel.js";
 
 const MIN = 0.25;
+const NAMES = { top: "Move to top", left: "Move to bottom left", right: "Move to bottom right" };
 
-function Divider({ a, b, weights, dock, onLive, onDone }) {
+function Divider({ weights, dock, onLive, onDone }) {
   const drag = useRef(null);
   return (
     <div className="split" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabIndex={0}
-      onDoubleClick={() => onDone(weights.map((w, i) => (i === a || i === b ? (weights[a] + weights[b]) / 2 : w)))}
+      onDoubleClick={() => onDone([1, 1])}
       onPointerDown={(e) => {
         const width = dock.current.getBoundingClientRect().width;
-        const total = weights.reduce((n, w) => n + w, 0);
-        drag.current = { x: e.clientX, unit: total / width, start: weights, now: weights };
+        drag.current = { x: e.clientX, unit: (weights[0] + weights[1]) / width, start: weights, now: weights };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d) return;
-        const pair = d.start[a] + d.start[b];
-        const wa = Math.max(MIN, Math.min(pair - MIN, d.start[a] + (e.clientX - d.x) * d.unit));
-        d.now = d.start.map((w, i) => (i === a ? wa : i === b ? pair - wa : w));
+        const pair = d.start[0] + d.start[1];
+        const a = Math.max(MIN, Math.min(pair - MIN, d.start[0] + (e.clientX - d.x) * d.unit));
+        d.now = [a, pair - a];
         onLive(d.now);
       }}
       onPointerUp={() => {
@@ -34,91 +36,144 @@ function Divider({ a, b, weights, dock, onLive, onDone }) {
   );
 }
 
-/** The row of panel columns. Hover controls add, remove and move panels. */
-export default function Dock({ p, patch, say, narrow }) {
+/** Where a dragged tab would land: { g, index } or null. */
+function hit(layout, x, y, id) {
+  const card = document.elementFromPoint(x, y)?.closest("[data-group]");
+  if (!card) return null;
+  const g = card.dataset.group.split(" ")[0];
+  if (!layout[g]) return null;
+  const tabs = [...card.querySelectorAll(".slottabs [data-tab]")].filter((b) => b.dataset.tab !== id);
+  const inRow = y <= card.querySelector(".slottabs").getBoundingClientRect().bottom + 6;
+  let index = tabs.length;
+  if (inRow) {
+    const i = tabs.findIndex((b) => { const r = b.getBoundingClientRect(); return x < r.left + r.width / 2; });
+    if (i >= 0) index = i;
+  }
+  return movePanel(layout, id, g, index) === layout ? null : { g, index };
+}
+
+/**
+ * The plan area and the two panel areas below it. Each is a tab group: drag a
+ * tab (or the grip) to reorder it or move it to another group.
+ */
+export default function Dock({ p, patch, say, narrow, head, split, quick, peers, setViewing }) {
   const layout = layoutOf(p);
   const dock = useRef();
   const [live, setLive] = useState(null);
-  const [target, setTarget] = useState(null);
+  const [drag, setDrag] = useState(null); // { id, target }
   const [phoneOn, setPhoneOn] = useState("");
-  const save = (next) => patch({ layout: next, enabled: idsOf(next) });
-  const slotProps = { p, patch, say };
+  const dragged = useRef(0);
+  const save = (next) => patch({ layout: next, enabled: idsOf(next), panels: [next.left.on, next.right.on] });
 
-  if (narrow) {
-    // One tabbed area: every panel in the layout, in column order.
-    const tabs = idsOf(layout);
-    const id = tabs.includes(phoneOn) ? phoneOn : layout.cols[0].on;
-    return (
-      <div className="dock">
-        <Slot key={p.id} id={id} tabs={tabs} {...slotProps}
-          onPick={(next, change) => { setPhoneOn(next); if (change && Object.keys(change).length) patch(change); }} />
-      </div>
-    );
-  }
+  const bottom = [...layout.left.tabs, ...layout.right.tabs];
+  const phoneId = bottom.includes(phoneOn) ? phoneOn : layout.left.on || layout.right.on;
+  const shown = narrow ? [layout.top.on, phoneId] : shownOf(layout);
+  const primaryPlan = ["parts", "status"].find((id) => shown.includes(id)) || "";
+  const slotProps = { p, patch, say, quick, peers, setViewing, primaryPlan };
+  const hidden = hiddenOf(layout, Object.keys(panels));
 
-  const weights = live || layout.cols.map((c) => c.w);
-  function hit(e, id) {
-    const rect = dock.current.getBoundingClientRect();
-    if (e.clientY < rect.top - 40 || e.clientY > rect.bottom + 40) return null;
-    const cols = [...dock.current.querySelectorAll(":scope > [data-col]")];
-    let i = cols.findIndex((c) => e.clientX < c.getBoundingClientRect().right);
-    if (i < 0) i = cols.length - 1;
-    const r = cols[i].getBoundingClientRect();
-    const f = (e.clientX - r.left) / r.width;
-    const to = { col: i, side: f < 0.22 ? "before" : f > 0.78 ? "after" : "tab" };
-    return movePanel(layout, id, to) === layout ? null : to;
-  }
-  function grip(e, id) {
+  function startDrag(e, id) {
     if (e.button !== 0) return;
-    e.preventDefault();
     const start = [e.clientX, e.clientY];
-    let ghost, moved = false;
+    const grip = e.currentTarget.classList.contains("slotgrip");
+    if (grip) e.preventDefault();
+    let ghost, moved = false, target = null;
     const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
       if (!moved && Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) < 5) return;
       if (!moved) {
         moved = true;
         ghost = document.createElement("div");
-        ghost.className = "resource-drag";
+        ghost.className = "tabghost";
         ghost.textContent = panels[id].name;
         document.body.append(ghost);
+        document.body.classList.add("tabdragging");
+        setDrag({ id, target: null });
       }
-      ghost.style.transform = `translate(${ev.clientX}px,${ev.clientY - 40}px)`;
-      setTarget(hit(ev, id));
+      ev.preventDefault();
+      ghost.style.transform = `translate(${ev.clientX + 10}px,${ev.clientY + 12}px)`;
+      const next = hit(layout, ev.clientX, ev.clientY, id);
+      if (next?.g !== target?.g || next?.index !== target?.index) {
+        target = next;
+        setDrag({ id, target });
+      }
     };
     const end = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       ghost?.remove();
-      setTarget(null);
-      const to = moved && ev.type === "pointerup" ? hit(ev, id) : null;
-      if (to) save(movePanel(layout, id, to));
+      document.body.classList.remove("tabdragging");
+      setDrag(null);
+      if (!moved) return;
+      dragged.current = Date.now();
+      const to = ev.type === "pointerup" ? hit(layout, ev.clientX, ev.clientY, id) : null;
+      if (to) save(movePanel(layout, id, to.g, to.index));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
   }
 
-  const hidden = hiddenOf(layout, Object.keys(panels));
+  const ctl = (g) => ({
+    hidden,
+    onAdd: (id) => save(addPanel(layout, id, g)),
+    onClose: (id) => save(removePanel(layout, id)),
+    canClose: (id) => canRemove(layout, id),
+    moves: (id) => Object.keys(NAMES)
+      .filter((to) => to !== groupOf(layout, id) && movePanel(layout, id, to) !== layout)
+      .map((to) => ({ g: to, label: NAMES[to] })),
+    onMove: (id, to) => save(movePanel(layout, id, to)),
+    onDrag: narrow ? undefined : startDrag,
+    wasDrag: () => Date.now() - dragged.current < 300,
+    dragging: drag?.id,
+    dropAt: drag?.target?.g === g ? drag.target.index : null,
+  });
+  const pick = (id, change) => patch({ layout: setOn(layout, id), ...change });
+
+  const top = (
+    <Slot key={p.id + "-top"} id={layout.top.on || layout.left.on} tabs={layout.top.tabs} group="top" head={head}
+      className="plan" {...slotProps} ctl={ctl("top")} onPick={pick} />
+  );
+
+  if (narrow) {
+    // Plan on top, then one tabbed area holding every other panel.
+    const g = groupOf(layout, phoneId) || "left";
+    return (
+      <>
+        {top}
+        <div className="dock">
+          <Slot key={p.id} id={phoneId} tabs={bottom} group={g} {...slotProps} ctl={ctl(g)}
+            onPick={(next, change) => { setPhoneOn(next); if (change && Object.keys(change).length) patch(change); }} />
+        </div>
+      </>
+    );
+  }
+
+  const weights = live || [layout.left.w, layout.right.w];
+  const sides = ["left", "right"].filter((g) => layout[g].tabs.length);
+  const empty = ["left", "right"].find((g) => !layout[g].tabs.length);
   return (
-    <div className="dock" ref={dock}>
-      {layout.cols.flatMap((c, i) => [
-        i > 0 && (
-          <Divider key={"d" + i} a={i - 1} b={i} weights={weights} dock={dock} onLive={setLive}
-            onDone={(w) => { setLive(null); save(setWeights(layout, w)); }} />
-        ),
-        <div key={p.id + "-" + i} data-col={i} data-side={target?.col === i ? target.side : undefined}
-          className="dockcol" style={{ flex: weights[i] + " 1 0" }}>
-          <Slot id={c.on} tabs={c.tabs} {...slotProps}
-            ctl={{
-              hidden, onGrip: grip,
-              canRemove: idsOf(layout).length > 1,
-              onAdd: (id) => save(addPanel(layout, id, i)),
-              onRemove: () => save(removePanel(layout, c.on)),
-            }}
-            onPick={(id, change) => patch({ layout: setOn(layout, id), ...change })} />
-        </div>,
-      ])}
-    </div>
+    <>
+      {top}
+      {split}
+      <div className="dock" ref={dock}>
+        {sides.map((g, i) => [
+          i > 0 && (
+            <Divider key="divider" weights={weights} dock={dock} onLive={setLive}
+              onDone={(w) => { setLive(null); save(setWeights(layout, w)); }} />
+          ),
+          <div key={p.id + "-" + g} className="dockcol" style={{ flex: (sides.length > 1 ? weights[i] : 1) + " 1 0" }}>
+            <Slot id={layout[g].on} tabs={layout[g].tabs} group={g} {...slotProps} ctl={ctl(g)} onPick={pick} />
+          </div>,
+        ])}
+        {empty && drag && (
+          <div className="dropstrip card" data-group={empty} data-side={empty} data-target={drag.target?.g === empty || undefined}>
+            <div className="slottabs" />
+          </div>
+        )}
+      </div>
+    </>
   );
 }
