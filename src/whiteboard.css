@@ -16,13 +16,13 @@
 .wb .drawingview.drawingview {
   background: var(--bg);
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--rs, 1));
   container-type: size;
 }
 .wb .drawingview > span {
   top: calc(50% - 22px);
   width: 85%;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   color: var(--muted);
 }
 .wb :is(.wb-header > button, .wb-dock button, .wb-pop button, .wb-colors label) {
@@ -35,8 +35,8 @@
   min-width: 30px;
   height: 31px;
   padding: 0 7px;
-  font-size: 13px;
-  border-radius: 7px;
+  font-size: calc(13px * var(--fs, 1));
+  border-radius: calc(7px * var(--rs, 1));
   background: transparent;
   white-space: nowrap;
   transition: background-color 120ms ease-out, transform 120ms ease-out;
@@ -58,7 +58,7 @@
   gap: 2px;
   background: var(--wb-surface);
   padding: 4px;
-  border-radius: 11px;
+  border-radius: calc(11px * var(--rs, 1));
   position: absolute;
   left: 50%;
   bottom: 9px;
@@ -72,7 +72,7 @@
 .wb .wb-pop {
   bottom: 55px;
   max-height: calc(100% - 62px);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--rs, 1));
   padding: 6px;
   scrollbar-width: thin;
   scrollbar-color: var(--faint) transparent;
@@ -90,7 +90,7 @@
 .wb .wb-templates { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: min(360px,96%); gap: 3px; }
 .wb .wb-templates button {
   flex-direction: column;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   gap: 4px;
   padding: 5px;
   height: auto;
@@ -108,13 +108,13 @@
 .wb .wb-editor {
   position: absolute;
   border: none;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--rs, 1));
   padding: 10px;
   overflow-wrap: anywhere;
   resize: none;
   color: inherit;
   background: var(--wb-surface);
-  font-size: 16px;
+  font-size: calc(16px * var(--fs, 1));
   line-height: 1.35;
   caret-color: var(--accent);
   scrollbar-color: var(--faint) transparent;
@@ -127,7 +127,7 @@
 }
 @container (max-width: 350px) {
   .wb .wb-dock { flex-wrap: wrap; justify-content: center; }
-  .wb .wb-templates button { font-size: 11px; }
+  .wb .wb-templates button { font-size: calc(11px * var(--fs, 1)); }
   .wb .wb-pop { bottom: 79px; max-height: calc(100% - 85px); }
 }
 @media (prefers-reduced-motion: reduce) {
