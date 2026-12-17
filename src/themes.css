@@ -1,67 +1,138 @@
-/* The same palette paints the document and its miniature in the theme picker. */
-:root, [data-theme="black"] {
+/* The same palette paints the document and its miniature in the theme picker.
+   Colours are the to-do list's themes (appearance.css there), mapped onto Planner's names:
+   surface -> --panel, panel-b -> --raised, faint-text -> --faint. Fonts and shape come from appearance.js. */
+:root, [data-theme="ember"] {
+  color-scheme: dark;
+  --bg: #0c0b0a;
+  --panel: #151311;
+  --raised: #1f1c18;
+  --text: #efe9df;
+  --muted: #a39d92;
+  --faint: #8e8982;
+  --line: #221f1b;
+  --accent: #ff6b57;
+  --on-accent: #0c0b0a;
+  --done: #efe9df;
+  --doing: var(--accent);
+  --warning: #f0b35a;
+  --danger: #ff8f7a;
+  --scrim: #060504cc;
+  --shadow: #00000080;
+}
+/* Black and T3 in one: pure black, hairline borders, compact type. */
+[data-theme="black"] {
   color-scheme: dark;
   --bg: #000000;
   --panel: #0d0d0d;
   --raised: #191919;
   --text: #ffffff;
+  --muted: color-mix(in srgb, var(--text) 68%, transparent);
+  --faint: color-mix(in srgb, var(--text) 54%, transparent);
+  --line: color-mix(in srgb, var(--text) 9%, transparent);
   --accent: #5eb8ff;
-  --done: #f2f2f2;
-  --doing: var(--accent);
+  --on-accent: #000000;
   --warning: #f0c05a;
   --danger: #ff9083;
-  --on-accent: #101925;
   --scrim: #0009;
+  --shadow: #0008;
 }
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f2ea;
+  --panel: #ffffff;
+  --raised: #efe9dc;
+  --text: #231f1a;
+  --muted: #6b6358;
+  --faint: #64615a;
+  --line: #e2dccf;
+  --accent: #c94530;
+  --on-accent: #ffffff;
+  --done: #231f1a;
+  --warning: #8f5e00;
+  --danger: #b13029;
+  --scrim: #f6f2eacc;
+  --shadow: #3c280a2e;
+}
+/* Liquid: clear glass on a neutral near-black. Panels are white at 10%, made see-through by the Glass slider. */
 [data-theme="liquid"] {
-  --bg: #0b0e13;
-  --panel: #20252d;
-  --raised: #2a303a;
-  --text: #f6faff;
-  --accent: #8dcaff;
-}
-[data-theme="graphite"] {
-  --bg: #202123;
-  --panel: #2c2d30;
-  --raised: #393a3e;
-  --text: #f5f5f6;
-  --accent: #a9c9fa;
-}
-[data-theme="t3"] {
-  --bg: #0b0b0c;
-  --panel: #131315;
-  --raised: #1b1b1e;
-  --text: #e8e8ea;
-  --accent: #8b9cf7;
-  --on-accent: #0b0b0c;
-  --warning: #e0b050;
-  --danger: #f0847a;
+  color-scheme: dark;
+  --bg: #0b0b0d;
+  --panel: #232325;
+  --raised: #2c2c2e;
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.72);
+  --faint: rgba(255, 255, 255, 0.6);
+  --line: rgba(255, 255, 255, 0.14);
+  --accent: #5eb8ff;
+  --on-accent: #0b0b0d;
+  --warning: #ffcf6b;
+  --danger: #ff9083;
+  --scrim: #0a0a0c80;
+  --shadow: #0006;
 }
 [data-theme="paper"] {
   color-scheme: light;
-  --bg: #f1efe9;
-  --panel: #fffefa;
-  --raised: #e9e7df;
-  --text: #25241f;
-  --accent: #165e99;
-  --done: #1f1f1c;
+  --bg: #efe6d2;
+  --panel: #f8f1e1;
+  --raised: #ece2c9;
+  --text: #2b2418;
+  --muted: #6f624a;
+  --faint: #696254;
+  --line: #cfc2a2;
+  --accent: #b4412c;
+  --on-accent: #fbf6ea;
+  --done: #2b2418;
   --warning: #875500;
   --danger: #b13029;
-  --on-accent: #fffefa;
-  --scrim: #211f192e;
+  --scrim: #efe6d2d1;
+  --shadow: #2b241833;
 }
-[data-theme="midnight"] {
-  --bg: #091222;
-  --panel: #101e34;
-  --raised: #1b2c47;
-  --text: #ebf2ff;
-  --accent: #91baff;
+[data-theme="terminal"] {
+  color-scheme: dark;
+  --bg: #050a06;
+  --panel: #08120a;
+  --raised: #0d1c11;
+  --text: #b8ffc8;
+  --muted: #4fae6a;
+  --faint: #4c9a5d;
+  --line: #12351d;
+  --accent: #39ff7a;
+  --on-accent: #050a06;
+  --warning: #ffd24d;
+  --danger: #ff7b6b;
+  --scrim: #020603db;
+  --shadow: #000a;
+}
+[data-theme="terminal"][data-phosphor="amber"] {
+  --bg: #0a0805; --panel: #120f08; --raised: #1c170d; --text: #ffeab8;
+  --muted: #ae924f; --faint: #9a8350; --line: #352b12; --accent: #ffc439; --on-accent: #0a0805;
+}
+[data-theme="terminal"][data-phosphor="cyan"] {
+  --bg: #05090a; --panel: #081112; --raised: #0d1a1c; --text: #b8f7ff;
+  --muted: #4fa3ae; --faint: #4c929b; --line: #123135; --accent: #39e8ff; --on-accent: #05090a;
+}
+[data-theme="terminal"][data-phosphor="white"] {
+  --bg: #080808; --panel: #0d0d0d; --raised: #141414; --text: #dcdcdc;
+  --muted: #8e8e8e; --faint: #828282; --line: #242424; --accent: #9c9c9c; --on-accent: #080808;
+}
+[data-theme="dusk"] {
+  color-scheme: dark;
+  --bg: #15101f;
+  --panel: #1d1629;
+  --raised: #2a2139;
+  --text: #f4ebf7;
+  --muted: #a796ba;
+  --faint: #9b8daf;
+  --line: #2b2339;
+  --accent: #ff9e7a;
+  --on-accent: #15101f;
+  --warning: #ffc56b;
+  --danger: #ff8f9e;
+  --scrim: #0a0612c7;
+  --shadow: #08031299;
 }
 
 :root, [data-theme] {
-  --line: color-mix(in srgb, var(--text) 11%, transparent);
-  --muted: color-mix(in srgb, var(--text) 77%, transparent);
-  --faint: color-mix(in srgb, var(--text) 60%, transparent);
   --subtle: color-mix(in srgb, var(--text) 4%, transparent);
   --surface: color-mix(in srgb, var(--text) 6%, transparent);
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
@@ -69,21 +140,16 @@
   --track: color-mix(in srgb, var(--text) 14%, transparent);
   --thumb: color-mix(in srgb, var(--text) 21%, transparent);
   --edge: color-mix(in srgb, var(--text) 42%, transparent);
-  --shadow: #0005;
   --ink: #101925;
   --swatch-mark: #f8fafc;
-}
-:root[data-theme="paper"] {
-  --faint: #68665f;
-  --shadow: #211f1924;
 }
 .studio, .projectfields {
   --accent: var(--tint);
 }
-:root[data-theme="paper"] .rail nav button .lucide {
+:root:is([data-theme="paper"], [data-theme="light"]) .rail nav button .lucide {
   color: color-mix(in srgb, var(--tint, var(--muted)) 50%, var(--ink));
 }
-:root[data-theme="paper"] :is(.studio, .projectfields) {
+:root:is([data-theme="paper"], [data-theme="light"]) :is(.studio, .projectfields) {
   --accent: color-mix(in srgb, var(--tint) 53%, var(--ink));
 }
 
@@ -137,11 +203,6 @@
   filter: blur(8px) saturate(1.3);
 }
 
-:root[data-theme="t3"] {
-  --line: color-mix(in srgb, var(--text) 8%, transparent);
-  --muted: color-mix(in srgb, var(--text) 66%, transparent);
-  --faint: color-mix(in srgb, var(--text) 48%, transparent);
-  --shadow: #0008;
-}
-:root[data-theme="t3"] :is(.rail, .phonebar) { background: var(--panel); border-right: 1px solid var(--line); }
-:root[data-theme="t3"] :is(.sheet, .sharemenu, .iconmenu, .stage > .plan, .stage .dock > .panel.slot) { border: 1px solid var(--line); box-shadow: none; }
+/* Black keeps T3's hairlines: flat panels with a 1px line instead of shadows. */
+:root[data-theme="black"] :is(.rail, .phonebar) { background: var(--panel); border-right: 1px solid var(--line); }
+:root[data-theme="black"] :is(.sheet, .sharemenu, .iconmenu, .stage > .plan, .stage .dock > .panel.slot) { border: 1px solid var(--line); box-shadow: none; }

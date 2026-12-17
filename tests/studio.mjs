@@ -558,6 +558,11 @@ async function features() {
   const dialog = page.getByRole("dialog", { name: "Appearance" });
   await dialog.getByRole("button", { name: "Liquid" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
+  // Liquid is the to-do list's clear glass on a neutral near-black, not blue.
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()), "#0b0b0d");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.glass), "on");
+  await dialog.getByRole("button", { name: "Default" }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.glass), "off");
   await dialog.getByRole("button", { name: "Paper" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "paper");
   // Glass and status presets drive CSS vars live; a preset replaces both status colours.
@@ -607,6 +612,12 @@ async function features() {
   await page.getByRole("button", { name: "None", exact: true }).click();
   assert.equal(await l(".stage").getAttribute("data-backdrop"), null);
   await page.keyboard.press("Escape");
+  // Old settings migrate: T3 is now Black, old option names map to the new ones.
+  await page.evaluate(() => localStorage.setItem("planner-appearance", JSON.stringify({ theme: "t3", size: "S", density: "comfortable", font: "serif" })));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.theme);
+  assert.deepEqual(await page.evaluate(() => { const d = document.documentElement.dataset; return [d.theme, d.size, d.density, d.font]; }),
+    ["black", "s", "normal", "instrument"]);
   assert.deepEqual(errors, []);
   await page.close();
   console.log("features passed");
