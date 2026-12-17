@@ -404,6 +404,12 @@ async function features() {
   await page.mouse.wheel(0, 300);
   await page.waitForTimeout(100);
   assert.ok((await pct()) < zoomBefore, "whiteboard wheel zooms out");
+  // A small, trackpad-sized wheel delta also zooms (never pans).
+  const zoomMid = await pct();
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -6);
+  await page.waitForTimeout(100);
+  assert.ok((await pct()) > zoomMid, "small wheel deltas zoom in");
+  assert.equal(await l(".wb .dotgrid").count(), 1, "whiteboard has a dot grid");
 
   // Diagram: connect two tasks by dragging the handle, then open a task from its node.
   await left.hover();
@@ -419,7 +425,7 @@ async function features() {
   const alpha = dg.locator("[data-node]", { hasText: "Alpha" });
   const beta = dg.locator("[data-node]", { hasText: "Beta" });
   await alpha.waitFor();
-  const h = await alpha.locator(".nodehandle").boundingBox();
+  const h = await alpha.locator('.nodehandle[data-side="right"]').boundingBox();
   const t = await beta.boundingBox();
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
   await page.mouse.down();
@@ -435,7 +441,9 @@ async function features() {
   await page.mouse.move(bb.x + 20 + 60, bb.y + bb.height / 2 + 90, { steps: 6 });
   await page.mouse.up();
   const moved = await beta.boundingBox();
-  assert.ok(Math.abs(moved.x - bb.x - 60) < 3 && Math.abs(moved.y - bb.y - 90) < 3, "node follows the pointer");
+  // Light grid snap may pull it a few pixels onto the dots.
+  assert.ok(Math.abs(moved.x - bb.x - 60) < 8 && Math.abs(moved.y - bb.y - 90) < 8, "node follows the pointer");
+  assert.equal(await dg.locator(".dotgrid").count(), 1, "diagram has a dot grid");
   // Wheel zooms toward the pointer instead of scrolling.
   const gb = await graph.boundingBox();
   await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
@@ -457,6 +465,26 @@ async function features() {
   await page.keyboard.press("Enter");
   await dg.locator("[data-node]", { hasText: "Free node" }).waitFor();
   assert.equal(await dg.locator("[data-node]").count(), nodes + 1);
+  // Box-select from empty canvas picks up the node; Delete takes it off the diagram but keeps the task.
+  const freeNode = dg.locator("[data-node]", { hasText: "Free node" });
+  const fb = await freeNode.boundingBox();
+  const start = await page.evaluate(([x, y, w, h]) => {
+    for (let j = h - 12; j > 40; j -= 12) for (let i = x + 12; i < x + w - 12; i += 12) {
+      const el = document.elementFromPoint(i, y + j);
+      if (el?.classList.contains("graphscroll")) return [i, y + j];
+    }
+  }, [gb.x, gb.y, gb.width, gb.height]);
+  await page.mouse.move(start[0], start[1]);
+  await page.mouse.down();
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2, { steps: 6 });
+  await dg.locator(".marquee").waitFor();
+  await page.mouse.up();
+  assert.match(await freeNode.getAttribute("class"), /\bsel\b/, "box-select selects the node");
+  await page.keyboard.press("Delete");
+  await freeNode.waitFor({ state: "detached" });
+  assert.equal(await l('[data-task]:has(.tasktitle:text("Free node"))').count(), 1, "the task stays in the plan");
+  await dg.getByTitle(/^Show \d+ removed task/).click();
+  await freeNode.waitFor();
   // Selecting the link shows its remove control.
   await dg.getByRole("button", { name: "Select link: Alpha blocks Beta" }).click();
   await dg.getByRole("button", { name: "Remove link: Alpha blocks Beta" }).waitFor();
