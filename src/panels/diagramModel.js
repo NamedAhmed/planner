@@ -75,3 +75,45 @@ export function layout(tasks, positions = {}, parts = [], assets = []) {
   const edges = points.flatMap((b) => (incoming.get(b.task.id) || []).map((id) => [at.get(id), b]));
   return { points, lanes, edges, width, height: Math.max(top, height) };
 }
+
+/** Smooth connector between two rects {x,y,w,h}; ports follow the dominant direction. */
+export function edgePath(a, b) {
+  const acx = a.x + a.w / 2, acy = a.y + a.h / 2, bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+  const dx = bcx - acx, dy = bcy - acy;
+  const horizontal = Math.abs(dx) * 0.6 >= Math.abs(dy) || (b.w === 0 && Math.abs(dx) >= Math.abs(dy));
+  const side = horizontal ? Math.sign(dx) || 1 : Math.sign(dy) || 1;
+  const from = horizontal ? { x: side > 0 ? a.x + a.w : a.x, y: acy } : { x: acx, y: side > 0 ? a.y + a.h : a.y };
+  const to = horizontal ? { x: side > 0 ? b.x : b.x + b.w, y: bcy } : { x: bcx, y: side > 0 ? b.y : b.y + b.h };
+  const bend = Math.max(36, Math.hypot(to.x - from.x, to.y - from.y) / 2.5);
+  const c1 = horizontal ? { x: from.x + side * bend, y: from.y } : { x: from.x, y: from.y + side * bend };
+  const c2 = horizontal ? { x: to.x - side * bend, y: to.y } : { x: to.x, y: to.y - side * bend };
+  const mid = { x: (from.x + 3 * c1.x + 3 * c2.x + to.x) / 8, y: (from.y + 3 * c1.y + 3 * c2.y + to.y) / 8 };
+  const ux = horizontal ? side : 0, uy = horizontal ? 0 : side;
+  const head = `M${to.x - ux * 9 - uy * 5} ${to.y - uy * 9 + ux * 5} L${to.x} ${to.y} L${to.x - ux * 9 + uy * 5} ${to.y - uy * 9 - ux * 5}`;
+  return { d: `M${from.x} ${from.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${to.x} ${to.y}`, head, mid };
+}
+
+/** Once a node is dragged every node keeps its current x,y, so nothing re-flows afterwards. */
+export function movedPositions(points, positions = {}, id, pos) {
+  const next = { ...positions };
+  for (const a of points) if (!next[a.task.id]) next[a.task.id] = { x: a.x, y: a.y };
+  next[id] = { x: Math.round(pos.x), y: Math.round(pos.y) };
+  return next;
+}
+
+/** Camera {x,y,k} that shows every point inside a viewport of the given size. */
+export function fitView(points, size, min = 0.1, max = 1) {
+  if (!points.length) return { x: 0, y: 0, k: 1 };
+  const x0 = Math.min(...points.map((a) => a.x)), y0 = Math.min(...points.map((a) => a.y));
+  const x1 = Math.max(...points.map((a) => a.x + nodeWidth)), y1 = Math.max(...points.map((a) => a.y + nodeHeight));
+  const pad = 32;
+  const k = Math.min(max, Math.max(min, Math.min((size.w - pad * 2) / (x1 - x0), (size.h - pad * 2) / (y1 - y0))));
+  return { k, x: (size.w - (x1 - x0) * k) / 2 - x0 * k, y: (size.h - (y1 - y0) * k) / 2 - y0 * k };
+}
+
+/** Auto-arrange: lanes by part, written out as explicit positions. */
+export function arrange(tasks, parts, assets) {
+  const out = {};
+  for (const a of layout(tasks, {}, parts, assets).points) out[a.task.id] = { x: a.x, y: a.y };
+  return out;
+}

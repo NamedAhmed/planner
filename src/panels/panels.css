@@ -126,40 +126,43 @@
 .taskpicker button:hover { background: var(--wash); }
 .taskpicker button[aria-selected=true] { background: var(--selected); }
 .taskpicker small { margin-left: auto; max-width: 35%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--faint); }
-.diagram { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.diagram .flowtools { display: flex; align-items: center; gap: 3px; min-height: 34px; flex: none; margin: 0; }
-.flowtools .spacer { flex: 1; }
-.flowtools > span { color: var(--accent); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.diagram .flowtools button, .diagram .flowlane button, .diagram .emptyflow { background: none; color: var(--muted); padding: 7px; font-size: 13px; border-radius: 6px; }
-.diagram .flowtools button:hover, .diagram .flowlane button:hover, .diagram .emptyflow:hover { background: var(--wash); color: inherit; }
-.diagram .flowtools .addflow { color: var(--accent); gap: 3px; margin-left: 6px; }
-.diagram .flowtools input { padding: 5px 8px; }
+.diagram { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+.diagram .flowtools { position: absolute; top: 6px; right: 6px; z-index: 2; display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--panel) 90%, currentColor); }
+.flowtools > span { color: var(--accent); font-size: 12px; white-space: nowrap; padding: 0 6px; }
+.diagram .flowtools button, .diagram .emptyflow { background: none; color: var(--muted); padding: 6px; font-size: 12px; border-radius: 7px; min-width: 26px; height: 26px; }
+.diagram .flowtools button:hover, .diagram .emptyflow:hover { background: var(--wash); color: inherit; }
+.diagram .flowtools .addflow { color: var(--accent); gap: 3px; padding-right: 8px; }
 .diagram .lucide { width: 15px; height: 15px; }
-.graphscroll { position: relative; overflow: clip; flex: 1; min-height: 0; touch-action: none; user-select: none; cursor: grab; }
+.graphscroll { position: relative; overflow: clip; flex: 1; min-height: 0; touch-action: none; user-select: none; cursor: grab; overscroll-behavior: contain; outline: none; }
 .graphscroll:active { cursor: grabbing; }
-.diagram .emptyflow { position: absolute; left: 50%; top: 40%; transform: translate(-50%,-50%); white-space: nowrap; }
-.diagram .canvas { position: absolute; transform-origin: 0 0; }
-.diagram .flowlane { display: flex; align-items: center; gap: 8px; position: absolute; left: 12px; right: 16px; height: 30px; font-size: 12px; color: var(--muted); }
-.diagram .flowlane::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.diagram .flowlane button { font-size: 12px; font-weight: 550; padding: 4px 0; gap: 4px; max-width: 180px; }
-.diagram .flowlane span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.diagram .flowlane button:not(:hover,:focus-visible) svg { opacity: 0; }
-.diagram .canvas > svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.diagram .edge { fill: none; color: var(--faint); cursor: pointer; pointer-events: stroke; }
-.diagram .edge[data-cleared=true] { color: var(--done,var(--accent)); opacity: .55; }
-.diagram .edge:is(:hover,:focus-visible) { color: var(--accent); opacity: 1; }
-.diagram .node { position: absolute; border-radius: 9px; background: color-mix(in srgb,var(--muted) 12%,var(--panel)); }
+.diagram .emptyflow { position: absolute; left: 50%; top: 40%; transform: translate(-50%,-50%); white-space: nowrap; width: auto; padding: 6px 10px; }
+.diagram .canvas { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.diagram .canvas > svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.diagram .edge { fill: none; color: var(--faint); cursor: pointer; pointer-events: stroke; outline: none; }
+.diagram .edge[data-cleared=true] { color: var(--done, var(--accent)); opacity: .55; }
+.diagram .edge:is(:hover,:focus-visible,[data-on=true]) { color: var(--accent); opacity: 1; }
+.diagram .edge[data-on=true] path { stroke-width: 2.4; }
+.diagram .edge.draft { pointer-events: none; }
+.diagram .edgecut { position: absolute; width: 22px; height: 22px; padding: 0; border-radius: 50%; transform: translate(-50%,-50%) scale(calc(1 / var(--k))); background: var(--panel); color: var(--accent); }
+.diagram .edgecut .lucide { width: 12px; height: 12px; }
+.diagram .draft:not(.edge) { position: absolute; border-radius: 9px; background: var(--panel); }
+.diagram .draft input { width: 100%; height: 100%; padding: 0 10px; font-size: 13px; background: none; border: none; outline: none; }
+.diagram .node { position: absolute; border-radius: 9px; background: color-mix(in srgb,var(--muted) 12%,var(--panel)); cursor: grab; }
+.diagram .node.lifted { cursor: grabbing; z-index: 2; }
 .diagram .node[data-state="Blocked"] { background: color-mix(in srgb,var(--muted) 6%,var(--panel)); color: var(--faint); }
+.diagram .node[data-state="Ready"] { box-shadow: inset 3px 0 0 var(--doing, var(--accent)); }
 .diagram .node[data-state="Done"]:not(:hover,:focus-within) { opacity: .58; }
 .diagram .node[data-state="Done"] .refname { text-decoration: line-through; }
-.diagram .nodetitle, .diagram .assetnode { color: inherit; background: none; justify-content: flex-start; width: 100%; height: 100%; font-size: 13px; padding: 0 14px 0 10px; }
+.diagram .nodetitle, .diagram .assetnode { color: inherit; background: none; justify-content: flex-start; width: 100%; height: 100%; font-size: 13px; padding: 0 14px 0 10px; cursor: inherit; }
 .diagram .nodetitle .refname { flex: 1; text-align: left; }
 .diagram .nodetitle > svg { width: 13px; }
 .diagram .assetnode { width: 86%; overflow: hidden; white-space: nowrap; }
 .diagram .assetnode img { height: 100%; width: 100%; object-fit: contain; }
 .diagram .nodehandle { position: absolute; right: -14px; top: 7px; padding: 0; width: 28px; height: 30px; cursor: crosshair; touch-action: none; background: none; }
 .diagram .nodehandle:not(:empty) { cursor: pointer; background: var(--panel); }
-.diagram .nodehandle:empty::before { content: ""; width: 9px; height: 9px; background: var(--faint); border-radius: 50%; }
+.diagram .nodehandle:empty::before { content: ""; width: 9px; height: 9px; background: var(--faint); border-radius: 50%; opacity: 0; }
+.diagram .node:is(:hover,:focus-within,.on) .nodehandle:empty::before { opacity: 1; }
+@media (hover: none) { .diagram .nodehandle:empty::before { opacity: 1; } }
 .diagram .nodehandle:hover::before, .diagram .on .nodehandle::before { background: var(--accent); }
 .diagram .node:is(.on,:hover,:focus-within) { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); color: inherit; }
 @media (hover: hover) {
