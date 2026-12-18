@@ -102,9 +102,21 @@ try {
       await d.getByRole("button", { name: "Start planning" }).click();
       await p.getByText("Keep this task", { exact: true }).first().waitFor();
       await p.goto(await link.getAttribute("href"));
+      await d.waitFor();
+      assert.equal(await name.inputValue(), "Kitchen update");
+      assert.equal(
+        await d
+          .getByRole("button", { name: "Paper", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await d.getByRole("button", { name: "Dusk", exact: true }).click();
+      await d.getByRole("button", { name: "Start planning" }).click();
+      await p.getByText("Keep this task", { exact: true }).first().waitFor();
+      await p.reload();
       await p.getByText("Keep this task", { exact: true }).first().waitFor();
       assert.equal(await d.count(), 0);
-      assert.equal(await p.locator("html").getAttribute("data-theme"), "paper");
+      assert.equal(await p.locator("html").getAttribute("data-theme"), "dusk");
       const docs = await p.evaluate(() =>
         JSON.parse(localStorage["planner-bare-1"]),
       );

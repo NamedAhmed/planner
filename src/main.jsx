@@ -95,6 +95,9 @@ function App({ user, account, directory }) {
   current.current = p;
   const [shared, setShared] = useState(() => readShared(sharedKey));
   const [join, setJoin] = useState(() => (syncEnabled ? parseJoinId() : null));
+  // Keep the setup intent after the join handler removes the URL parameters.
+  const [setupId, setSetupId] = useState(() =>
+    new URLSearchParams(location.search).get("setup") === "1" ? join : null);
   const markShared = (id) =>
     setShared((s) => {
       const next = new Set(s).add(id);
@@ -268,14 +271,17 @@ function App({ user, account, directory }) {
     },
   };
   const scoped = !home && p?.theme ? p : null;
-  const setup = !home && !joinDialog && p?.linked === "todo" && !p.setupComplete;
+  const setup = !home && !joinDialog && p?.linked === "todo" && (!p.setupComplete || setupId === p.id);
   return (
     <AppearanceScope key={scoped?.id || "default"} user={user} project={scoped}>
       <WelcomeDraft.Provider value={[draft, setDraft]}>
         {setup ? (
-          <NewProjectDialog key={p.id} existing={p} close={props.goHome}
-            create={({ name, icon, tint, theme, bg, members }) =>
-              update(p.id, { name, icon, tint, theme, bg, members, setupComplete: true })} />
+          <NewProjectDialog key={p.id} existing={p}
+            close={() => { setSetupId(null); props.goHome(); }}
+            create={({ name, icon, tint, theme, bg, members }) => {
+              setSetupId(null);
+              update(p.id, { name, icon, tint, theme, bg, members, setupComplete: true });
+            }} />
         ) : home && !joinDialog ? <Home {...props} /> : (
           <>
             {!p && account && <div className="welcomeaccount">{account}</div>}

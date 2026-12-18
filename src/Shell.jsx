@@ -487,7 +487,7 @@ export function PasteDialog({ paste, close }) {
 }
 
 export function NewProjectDialog({ create, add, say, close, existing }) {
-  const { choice } = React.useContext(ThemeContext);
+  const { choice, select } = React.useContext(ThemeContext);
   const [initialName] = React.useContext(WelcomeDraft);
   const [importing, toggleImport] = useState(false);
   const [draft, set] = useState(() => ({
@@ -502,6 +502,7 @@ export function NewProjectDialog({ create, add, say, close, existing }) {
       <form className="stackform newform" onSubmit={e => {
         e.preventDefault();
         if (!draft.name) return;
+        if (existing?.theme && choice !== draft.theme) select(draft.theme);
         create({ ...draft, members: withEmails(draft.members, pending) });
         if (!existing) close();
       }}>
@@ -583,6 +584,30 @@ export function Home(props) {
   const { projects, open, directory, account, update, p } = props;
   const [modal, show] = useState("");
   const [search, filter] = useState("");
+  // A resumed home tab can still be running an old bundle after a deployment.
+  useEffect(() => {
+    if (!import.meta.env.PROD || modal || search) return;
+    const controller = new AbortController();
+    async function checkVersion() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/", { cache: "no-store", signal: controller.signal });
+        if (!res.ok) return;
+        const html = await res.text();
+        const entry = html.match(/<script[^>]+src="(\/assets\/index-[\w-]+\.js)"/)?.[1];
+        if (entry && !controller.signal.aborted && document.visibilityState === "visible"
+            && !document.querySelector('[role="dialog"], input:focus, [contenteditable="true"]:focus')
+            && document.querySelector('script[type="module"]')?.getAttribute("src") !== entry) {
+          location.reload();
+        }
+      } catch { /* Offline or the project list closed. */ }
+    }
+    document.addEventListener("visibilitychange", checkVersion);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", checkVersion);
+    };
+  }, [modal, search]);
   const local = new Map(projects.map(a => [a.id, a]));
   const entries = new Map(local);
   for (const item of directory) {
