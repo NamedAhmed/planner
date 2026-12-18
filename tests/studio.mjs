@@ -1,5 +1,5 @@
 // One end-to-end pass over the core loop, at desktop and phone width.
-// Needs a dev server on port 3027 (npx vite --port 3027) and Chrome. PLANNER_URL overrides.
+// Needs a dev server (npx vite --port 3027) and Chrome. PLANNER_URL overrides the address.
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const base = process.env.PLANNER_URL || "http://localhost:3027";
@@ -211,11 +211,7 @@ async function run(width) {
   await page.keyboard.press("ControlOrMeta+z");
   assert.equal(await section("Research").locator(".task").count(), 1);
 
-  // A hidden panel receives the task through its tab and becomes active.
-  await click(title("Tools"));
-  await click(text("Project settings"));
-  await click(l(".sheet").getByRole("switch", { name: "Diagram" }));
-  await page.keyboard.press("Escape");
+  // A panel in the background receives the task through its tab and becomes active.
   const diagram = l('button[data-drop="diagram"]');
   const left = l(".slot").filter({ has: diagram });
   const taskId = await section("Research").locator("[data-task]").getAttribute("data-task");
@@ -298,26 +294,26 @@ async function run(width) {
   await click(title("Choose icon"));
   await click(title("Rocket"));
   await click(title("Background #0b0810"));
-  await click(sheet.getByRole("switch", { name: "Doc" }));
+  // Panels are always there: settings has no panel switches.
+  assert.equal(await sheet.getByRole("switch", { name: "Doc" }).count(), 0);
   await sheet.getByLabel("Add by email").fill("maya@example.com, sam@example.com");
   await click(text("Create project"));
   await text("What are the parts?").waitFor();
   assert.equal(await l(".ring").count(), 1);
   const activePanels = () => l(".dock .slot .switcher span").allTextContents();
-  assert.deepEqual(await activePanels(), ["Whiteboard"]);
+  assert.deepEqual(await activePanels(), phone ? ["Whiteboard"] : ["Whiteboard", "Doc"]);
   assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
 
   await click(title("Tools"));
   await click(text("Project settings"));
   await sheet.getByRole("tab", { name: "Project", selected: true }).waitFor();
   assert.doesNotMatch(await sheet.innerText(), /\bslots?\b/i);
-  await click(sheet.getByRole("switch", { name: "Doc" }));
-  await click(sheet.getByRole("switch", { name: "Whiteboard" }));
   await sheet.getByLabel("Add by email").fill("ana@example.com");
   await sheet.getByLabel("Add by email").press("Enter");
   assert.equal(await sheet.locator(".person").count(), 3);
   await page.keyboard.press("Escape");
-  assert.deepEqual(await activePanels(), ["Doc"]);
+  await click(l('.dock button[data-tab="doc"]'));
+  assert.ok((await activePanels()).includes("Doc"));
   await click(title("Share"));
   const share = page.getByRole("dialog", { name: "Share project" });
   await share.getByText("ana@example.com").waitFor();
@@ -437,16 +433,15 @@ async function features() {
   assert.equal(await l(".wb .dotgrid").count(), 1, "whiteboard has a dot grid");
 
   // Diagram: connect two tasks by dragging the handle, then open a task from its node.
-  await left.hover();
-  await left.getByTitle("Add panel").click();
-  await page.getByRole("menuitem", { name: "Diagram" }).click();
+  // Every panel is always a tab: no "+" to add one, no way to close one.
+  assert.equal(await l(".slotadd").count(), 0);
+  await left.locator('button[data-tab="diagram"]').click();
   const dg = l(".slot").filter({ has: l('button[data-drop="diagram"]') });
-  assert.equal(await left.locator(".slottabs button").count(), 2);
-  // Close the whiteboard from its tab menu; its drawing stays in the project.
+  assert.deepEqual(await left.locator(".slottabs button").evaluateAll((bs) => bs.map((b) => b.dataset.tab)), ["sketch", "diagram"]);
   await left.locator('button[data-tab="sketch"]').click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Close Whiteboard" }).click();
-  assert.equal(await left.locator(".slottabs button").count(), 1);
-  assert.equal(await l('button[data-drop="sketch"]').count(), 0);
+  assert.equal(await page.getByRole("menuitem", { name: /Close/ }).count(), 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await l(".addmenu").count(), 0);
   const alpha = dg.locator("[data-node]", { hasText: "Alpha" });
   const beta = dg.locator("[data-node]", { hasText: "Beta" });
   await alpha.waitFor();
@@ -527,6 +522,21 @@ async function features() {
   assert.match(await notes.inputValue(), /\[\[Alpha\]\]/);
   await l(".taskref .refname", { hasText: "Alpha" }).first().waitFor();
   await page.evaluate(() => document.activeElement?.blur());
+  // Clicking a task chip puts the caret there (it used to open the task and swallow
+  // Backspace); one Backspace removes the whole chip and undo brings it back.
+  {
+    const chip = await l(".doc .taskref").first().boundingBox();
+    await page.mouse.click(chip.x + chip.width - 1, chip.y + chip.height / 2);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Project notes");
+    const before = await notes.inputValue();
+    await page.keyboard.press("Backspace");
+    assert.equal(await notes.inputValue(), before.replace("[[Alpha]]", ""));
+    assert.equal(await l(".doc .taskref").count(), 0);
+    await page.keyboard.press("Control+z");
+    assert.equal(await notes.inputValue(), before);
+    await l(".doc .taskref").first().waitFor();
+    await page.evaluate(() => document.activeElement?.blur());
+  }
 
   // Doc editing: slash menu, markdown shortcuts, floating toolbar, own undo, link paste.
   await notes.click();
@@ -576,12 +586,8 @@ async function features() {
   }));
   await title("Project settings").click();
   await page.keyboard.press("Escape");
-  const slot0 = l('.slot[data-group="left"]');
-  if (!(await l('button[data-drop="repo"]').count())) {
-    await slot0.getByTitle("Add panel").click();
-    await page.getByRole("menuitem", { name: "GitHub" }).click();
-  }
   const repoBtn = l('button[data-drop="repo"]');
+  assert.equal(await repoBtn.count(), 1, "GitHub is always a tab");
   if (await repoBtn.count()) {
     await repoBtn.click();
     await l('[aria-label="GitHub repository"]').fill("octo/demo");
@@ -678,6 +684,8 @@ async function features() {
 async function columns() {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  // Reduced motion: tabs move instantly, so measured boxes are final (and that path stays tested).
+  await page.emulateMedia({ reducedMotion: "reduce" });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -692,8 +700,8 @@ async function columns() {
   const tabsOf = (g) => group(g).locator(".slottabs button").evaluateAll((bs) => bs.map((b) => b.dataset.tab));
   assert.equal(await slots(), 3);
   assert.deepEqual(await tabsOf("top"), ["parts", "status"]);
-  assert.deepEqual(await tabsOf("left"), ["sketch"]);
-  assert.deepEqual(await tabsOf("right"), ["doc"]);
+  assert.deepEqual(await tabsOf("left"), ["sketch", "diagram"]);
+  assert.deepEqual(await tabsOf("right"), ["doc", "files", "repo"]);
   // Every card shares one surface, and panel chrome never hides until hover.
   const looks = await page.evaluate(() => [...document.querySelectorAll(".card")].map((c) => {
     const s = getComputedStyle(c);
@@ -705,11 +713,9 @@ async function columns() {
     [...document.querySelectorAll(".slotgrip, .slotadd, .slottabs button")].filter((el) => getComputedStyle(el).opacity !== "1" || getComputedStyle(el).display === "none").length);
   assert.equal(hiddenChrome, 0);
 
-  // Add Files to the right group from its "+".
-  await group("right").getByTitle("Add panel").click();
-  await page.getByRole("menuitem", { name: "Files" }).click();
-  assert.deepEqual(await tabsOf("right"), ["doc", "files"]);
-  assert.equal(await page.getByRole("menuitem", { name: "Links" }).count(), 0);
+  // Files is already a tab in the right group (Links is retired).
+  await group("right").locator('[data-tab="files"]').click();
+  assert.equal(await l('[data-tab="links"]').count(), 0);
   const files = l(".files");
   await files.locator("input[type=file]").setInputFiles([{ name: "dot.png", mimeType: "image/png", buffer: png }]);
   await l(".fitem[data-kind=file]").waitFor();
@@ -764,15 +770,29 @@ async function columns() {
   }
   const tab = (id) => l(`.slottabs button[data-tab="${id}"]`);
   await dragTab(tab("files"), tab("sketch"), "after");
-  assert.deepEqual(await tabsOf("right"), ["doc"]);
-  assert.deepEqual(await tabsOf("left"), ["sketch", "files"]);
+  assert.deepEqual(await tabsOf("right"), ["doc", "repo"]);
+  assert.deepEqual(await tabsOf("left"), ["sketch", "files", "diagram"]);
   assert.equal(await tab("files").getAttribute("aria-pressed"), "true");
   await dragTab(tab("files"), tab("sketch"), "before");
-  assert.deepEqual(await tabsOf("left"), ["files", "sketch"]);
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "diagram"]);
+  // Escape cancels a tab drag: the ghost, caret and drag cursor all go.
+  {
+    const a = await tab("doc").boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x - 200, a.y + 4, { steps: 6 });
+    await l(".tabghost").waitFor();
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.deepEqual(await page.evaluate(() => [".tabghost", ".tabcaret", ".dropstrip", ".dragged"].map((x) => document.querySelectorAll(x).length)), [0, 0, 0, 0]);
+    assert.equal(await page.evaluate(() => document.body.classList.contains("tabdragging")), false);
+    assert.deepEqual(await tabsOf("right"), ["doc", "repo"]);
+  }
   // A bottom group can empty out: the other spans the row, and while a tab is
   // dragged a strip at that edge brings the group back.
   await dragTab(tab("doc"), tab("sketch"), "after");
-  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "doc"]);
+  await dragTab(tab("repo"), tab("doc"), "after");
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "doc", "repo", "diagram"]);
   assert.equal(await l(".dockcol").count(), 1);
   assert.equal(await l(".dropstrip").count(), 0);
   const dd = await tab("doc").boundingBox();
@@ -783,13 +803,13 @@ async function columns() {
   await l(".dropstrip[data-target]").waitFor();
   await page.mouse.up();
   assert.deepEqual(await tabsOf("right"), ["doc"]);
-  assert.deepEqual(await tabsOf("left"), ["files", "sketch"]);
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "repo", "diagram"]);
   // The top group keeps its last tab.
 
   // Parts and Status are tabs too: Status moves down beside the whiteboard and both views show.
   await dragTab(tab("status"), tab("sketch"), "after");
   assert.deepEqual(await tabsOf("top"), ["parts"]);
-  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "status"]);
+  assert.deepEqual(await tabsOf("left"), ["files", "sketch", "status", "repo", "diagram"]);
   await group("top").locator(".sections:not(.bystatus)").waitFor();
   await group("left").locator(".sections.bystatus").waitFor();
   // Type-anywhere opens one add box, in Parts.
@@ -818,7 +838,7 @@ async function columns() {
   await page.reload();
   await tab("parts").waitFor();
   assert.deepEqual(await tabsOf("top"), ["parts", "status"]);
-  assert.deepEqual(await tabsOf("left"), ["sketch"]);
+  assert.deepEqual(await tabsOf("left"), ["sketch", "repo", "diagram"]);
   assert.deepEqual(await tabsOf("right"), ["files", "doc"]);
   assert.deepEqual(errors, []);
   await page.close();
@@ -833,7 +853,8 @@ async function columns() {
   await phone.getByText("What are the parts?").waitFor();
   assert.equal(await phone.locator(".slot").count(), 2);
   assert.equal(await phone.locator('.slot[data-group="top"] .slottabs button').count(), 2);
-  assert.equal(await phone.locator(".dock .slottabs button").count(), 2);
+  assert.equal(await phone.locator(".dock .slottabs button").count(), 5);
+  assert.equal(await phone.locator(".slotpop").count(), 0, "no pop-out on a phone");
   assert.equal(await phone.locator(".slotgrip").count(), 0);
   // One column: the plan card spans the width and sits above the panels.
   const [top, dock] = await phone.evaluate(() => [".card.plan", ".dock .card"].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
@@ -842,8 +863,102 @@ async function columns() {
   console.log("columns passed");
 }
 
+// Pop-out windows, and nothing stale left on screen after a menu, prompt or drag ends.
+async function popouts() {
+  const page = await b.newPage({ viewport: { width: 1280, height: 840 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const l = (x) => page.locator(x);
+  // In-app fallback first: hide Document Picture-in-Picture like Firefox and Safari.
+  await page.addInitScript(() => { if (!sessionStorage.pip) delete window.documentPictureInPicture; });
+  await page.goto(base);
+  await l("[name=project]").fill("Windows");
+  await l("[name=project]").press("Enter");
+  await page.getByText("What are the parts?").waitFor();
+  const right = l('.slot[data-group="right"]');
+  // The pop-out control keeps its spot: revealing it never moves the tabs.
+  const tabsBefore = await right.locator(".slottabs").boundingBox();
+  await right.hover();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.slot[data-group="right"] .slotpop')).opacity === "1");
+  assert.deepEqual(await right.locator(".slottabs").boundingBox(), tabsBefore);
+  await right.locator(".slotpop").click();
+  const win = l('.popfloat[data-panel="doc"]');
+  await win.waitFor();
+  assert.equal(await right.getAttribute("data-panel"), "files", "the group shows its next tab");
+  assert.equal(await right.locator('[data-tab="doc"]').getAttribute("data-popped"), "true");
+  // Drag it by its header; it stays a live panel.
+  const head = await win.locator(".pophead").boundingBox();
+  await page.mouse.move(head.x + 60, head.y + head.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(head.x - 140, head.y - 120, { steps: 6 });
+  await page.mouse.up();
+  const moved = await win.boundingBox();
+  assert.ok(Math.abs(moved.x - (head.x - 200)) < 30 && moved.y < head.y - 80, "window moved");
+  await win.locator("textarea").click();
+  await page.keyboard.type("Typed in a window");
+  await page.getByTitle("Put Doc back").click();
+  await win.waitFor({ state: "detached" });
+  await right.locator('[data-tab="doc"]').click();
+  assert.equal(await right.locator("textarea").inputValue(), "Typed in a window");
+  assert.equal(await l("[data-popped]").count(), 0);
+
+  // Tab menu: Escape, an outside press and choosing an item all close it.
+  for (const how of ["Escape", "outside"]) {
+    await right.locator('[data-tab="files"]').click({ button: "right" });
+    await l(".addmenu").waitFor();
+    if (how === "Escape") await page.keyboard.press("Escape");
+    else await page.mouse.click(640, 120);
+    assert.equal(await l(".addmenu").count(), 0, how);
+  }
+  // Whiteboard toolbar menus close when you click elsewhere.
+  const board = l('.slot[data-group="left"]');
+  await board.getByTitle("Shapes", { exact: true }).click();
+  await board.locator(".wb-pop").waitFor();
+  await page.mouse.click(640, 120);
+  assert.equal(await board.locator(".wb-pop").count(), 0);
+  // Delete prompts: Escape cancels; Delete removes the page and the prompt.
+  await board.getByTitle("New whiteboard page").click();
+  await board.getByTitle("Delete whiteboard page").click();
+  await board.getByText("Delete page?").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await board.getByText("Delete page?").count(), 0);
+  await board.getByTitle("Delete whiteboard page").click();
+  await board.getByRole("button", { name: "Delete", exact: true }).click();
+  assert.equal(await board.getByText("Delete page?").count(), 0, "prompt gone after delete");
+  // Nothing invisible sits on top of the controls.
+  const covered = await page.evaluate(() => [...document.querySelectorAll(".slottabs button, .slotgrip, .pagebar button, .wb-dock button")]
+    .filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height && r.top >= 0 && r.bottom <= innerHeight; })
+    .filter((el) => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !el.contains(hit); })
+    .map((el) => el.outerHTML.slice(0, 80)));
+  assert.deepEqual(covered, []);
+
+  // Document Picture-in-Picture, where the browser has it.
+  await page.evaluate(() => { sessionStorage.pip = "1"; });
+  await page.reload();
+  await page.getByText("What are the parts?").waitFor();
+  if (await page.evaluate(() => "documentPictureInPicture" in window)) {
+    await right.locator('[data-tab="doc"]').click({ button: "right" });
+    const opened = page.context().waitForEvent("page");
+    await page.getByRole("menuitem", { name: "Open in window" }).click();
+    const pip = await opened;
+    await pip.locator(".popwin textarea").waitFor();
+    assert.equal(await pip.evaluate(() => document.documentElement.dataset.theme), await page.evaluate(() => document.documentElement.dataset.theme));
+    assert.equal(await pip.locator(".popwin textarea").inputValue(), "Typed in a window");
+    await page.evaluate(() => documentPictureInPicture.window.close());
+    await page.waitForFunction(() => !document.querySelector("[data-popped]"));
+    await right.locator('[data-tab="doc"]').click();
+    await right.locator("textarea").waitFor();
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("popouts passed");
+}
+
 try {
-  await Promise.all([run(1280), run(390), legacy(), features(), columns()]);
+  // ONLY=popouts (or any suite name) runs one suite.
+  const suites = { desktop: () => run(1280), phone: () => run(390), legacy, features, columns, popouts };
+  await Promise.all(Object.entries(suites).filter(([k]) => !process.env.ONLY || k === process.env.ONLY).map(([, f]) => f()));
 } finally {
   await b.close();
 }

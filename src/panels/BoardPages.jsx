@@ -5,6 +5,7 @@ import { ArrowUpRight, CheckCheck, Circle, CopyPlus, Diamond, Eraser, Frame, Gro
 import { MEMBER_COLORS, sectionsOf } from "../model.js";
 import { blankBoard, boardsOf, changeBoard, layout, template, templates } from "./boardModel.js";
 import BoardItems from "./BoardItems.jsx";
+import { Confirm } from "./Confirm.jsx";
 
 export default function BoardPages({ p, patch, board }) {
   const [editing, edit] = useState(false);
@@ -43,11 +44,7 @@ export default function BoardPages({ p, patch, board }) {
       )}
       <button title="New whiteboard page" onClick={add}><Plus /></button>
       <div className="spacer" />
-      {removing ? <>
-        <small>Delete page?</small>
-        <button onClick={() => ask(false)}>Cancel</button>
-        <button onClick={remove}>Delete</button>
-      </> : <>
+      {removing ? <Confirm label="Delete page?" cancel={() => ask(false)} confirm={() => { ask(false); remove(); }} /> : <>
         <button className="quiet" title="Rename whiteboard page" onClick={() => edit(true)}><Pencil /></button>
         <button className="quiet" title="Delete whiteboard page" onClick={() => ask(true)}><Trash2 /></button>
       </>}

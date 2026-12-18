@@ -83,6 +83,23 @@ export default function Sketch({ p, patch, say, board, close }) {
   const toggle = name => { show(menu === name ? "" : name); focus(); };
   function choose(next) { setTool(next); select([]); show(""); focus(); }
   function reset() { choose("select"); edit(null); }
+  // An open toolbar menu closes on any way out: a press outside the whiteboard,
+  // Escape anywhere, or the window losing focus. Presses inside are handled above.
+  useEffect(() => {
+    if (!menu) return;
+    const doc = root.current?.ownerDocument || document, view = doc.defaultView;
+    const close = () => show("");
+    const outside = (e) => { if (!root.current?.contains(e.target)) close(); };
+    const key = (e) => { if (e.key === "Escape") close(); };
+    doc.addEventListener("pointerdown", outside, true);
+    doc.addEventListener("keydown", key);
+    view.addEventListener("blur", close);
+    return () => {
+      doc.removeEventListener("pointerdown", outside, true);
+      doc.removeEventListener("keydown", key);
+      view.removeEventListener("blur", close);
+    };
+  }, [menu]);
 
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {

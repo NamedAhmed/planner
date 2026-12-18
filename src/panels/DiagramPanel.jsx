@@ -293,6 +293,7 @@ export default function DiagramPanel({ p, patch, say }) {
       </div>
       <div ref={viewport} className={"graphscroll" + (link ? " linking" : "")} tabIndex={-1}
         onPointerDown={begin} onPointerMove={move} onPointerUp={(e) => finish(e)} onPointerCancel={(e) => finish(e, true)}
+        onLostPointerCapture={(e) => finish(e, true)}
         onDoubleClick={(e) => {
           if (e.target.closest("[data-node], [data-ui], .edge")) return;
           const w = world(e);

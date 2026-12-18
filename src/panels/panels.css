@@ -66,8 +66,11 @@
   pointer-events: auto; display: inline; padding: 0; border-radius: 4px; color: inherit;
   background: var(--wash); font: inherit; text-align: left; white-space: inherit; overflow-wrap: inherit;
 }
-.doc .taskref { cursor: pointer; }
-.doc .taskref:hover, .doc .taskref:focus-visible { background: var(--selected); }
+/* Chips are text: clicks place the caret so Backspace and Delete reach the editor.
+   Ctrl/Cmd + click opens the task (the textarea handles it; held Ctrl also lights the chip). */
+.doc .taskref { pointer-events: none; }
+html.ctrl-held .doc .taskref { pointer-events: auto; cursor: pointer; }
+html.ctrl-held .doc .taskref:hover, .doc .taskref:focus-visible { background: var(--selected); }
 .taskref .refname { white-space: inherit; overflow: visible; }
 .taskref .refmark { display: inline; vertical-align: baseline; }
 .taskref .refmark > [aria-hidden] { visibility: hidden; }
@@ -201,15 +204,23 @@
 .slottabs::-webkit-scrollbar { display: none; }
 .slottabs button { flex: 0 0 auto; gap: 6px; padding: 0 10px; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--faint); background: none; border-radius: calc(8px * var(--rs, 1)); }
 .slottabs button:hover { color: var(--muted); background: none; }
-.slottabs .switcher, .slottabs .switcher:hover { color: var(--text); background: var(--raised); }
+.slottabs button { position: relative; isolation: isolate; }
+.slottabs .switcher, .slottabs .switcher:hover { color: var(--text); background: none; }
+/* The active tab's surface is one pill per group that slides between tabs. */
+.tabpill { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--raised); }
+.slottabs button[data-popped] { color: var(--faint); opacity: .55; }
 .slottabs button.dragged { opacity: .4; }
 .slothead .lucide { width: 15px; height: 15px; }
-.slottabs button:focus-visible, .slotadd:focus-visible { outline: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+.slottabs button:focus-visible, .slotpop:focus-visible { outline: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
 .slotgrip { flex: none; display: grid; place-items: center; width: 18px; height: calc(30px * var(--fs, 1)); margin-left: -6px; color: var(--edge); cursor: grab; touch-action: none; border-radius: 6px; }
 .slotgrip:hover { color: var(--faint); }
 .slotgrip .lucide { width: 14px; height: 14px; }
-.slotadd { flex: none; width: calc(30px * var(--fs, 1)); height: calc(30px * var(--fs, 1)); padding: 0; color: var(--faint); background: none; border-radius: calc(8px * var(--rs, 1)); }
-.slotadd:hover, .slotadd[aria-expanded="true"] { color: var(--text); background: var(--raised); }
+/* Pop-out sits in a fixed spot at the end of the tab row. It fades in while the
+   card is hovered or Ctrl is held; its space is always reserved, nothing shifts. */
+.slotpop { flex: none; margin-left: auto; width: calc(30px * var(--fs, 1)); height: calc(30px * var(--fs, 1)); padding: 0; color: var(--faint); background: none; border-radius: calc(8px * var(--rs, 1)); opacity: 0; transition: opacity 160ms ease, color 120ms ease; }
+.slot:hover > .slothead > .slotpop, html.ctrl-held .slotpop, .slotpop:focus-visible { opacity: 1; }
+.slotpop:hover { color: var(--text); background: var(--raised); }
+@media (hover: none) { .slotpop { opacity: 1; } }
 .tabcaret { flex: none; align-self: stretch; width: 2px; margin: 4px 1px; border-radius: 1px; background: var(--accent); }
 .tabghost { position: fixed; inset: 0 auto auto 0; z-index: 9999; pointer-events: none; padding: 6px 10px; font-size: 12.5px; font-weight: 500; color: var(--text); background: var(--raised); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); }
 body.tabdragging, body.tabdragging * { cursor: grabbing !important; user-select: none; }
@@ -309,3 +320,24 @@ body.tabdragging, body.tabdragging * { cursor: grabbing !important; user-select:
 .dropstrip[data-side="right"] { right: 0; }
 .dropstrip[data-side="left"] { left: 0; }
 .dropstrip[data-target] { border-color: var(--accent) !important; }
+
+/* ---------- Round 7: popped-out panels ---------- */
+.popnote { align-items: center; justify-content: center; gap: 6px; }
+.popnote button { gap: 8px; padding: 8px 12px; font-size: 13px; color: var(--muted); background: var(--wash); border-radius: calc(8px * var(--rs, 1)); }
+.popnote button:hover { color: var(--text); background: var(--raised); }
+.popnote .lucide, .pophead .lucide { width: 15px; height: 15px; }
+/* In-app window (no Document Picture-in-Picture): above the dock, below dialogs.
+   Positioned with left/top, never a transform, so fixed menus inside stay put. */
+.popfloat, .popwin { --card-pad-x: 16px; --card-head: calc(34px * var(--fs, 1)); --card-line: color-mix(in srgb, var(--text) 9%, transparent);
+  display: flex; flex-direction: column; padding: 10px var(--card-pad-x) 12px; color: var(--text); background: var(--panel); }
+.popfloat { position: fixed; min-width: 280px; min-height: 200px; overflow: hidden; border: 1px solid var(--card-line); border-radius: calc(16px * var(--rs, 1)); box-shadow: 0 18px 48px var(--shadow); }
+.pophead { flex: none; display: flex; align-items: center; gap: 8px; min-height: 30px; margin: -4px -4px 8px; padding: 0 0 0 6px; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.pophead span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popback { flex: none; width: 30px; height: 30px; padding: 0; color: var(--faint); background: none; border-radius: calc(8px * var(--rs, 1)); }
+.popback:hover { color: var(--text); background: var(--raised); }
+.popresize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
+body.popmoving, body.popmoving * { user-select: none; }
+/* Document Picture-in-Picture window. */
+.popwin { position: fixed; inset: 0; }
+/* Inline delete prompt: its parts stay direct items of the toolbar row. */
+.confirm { display: contents; }

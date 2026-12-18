@@ -1,8 +1,10 @@
 // Panel layout: three tab groups. `top` sits under the project header (Parts and
-// Status by default); `left` and `right` share the row below. A panel sits in at
-// most one group; panels in no group are hidden (their data stays). Pure helpers.
+// Status by default); `left` and `right` share the row below. Every panel is
+// always a tab in exactly one group: panels move, they never close. Pure helpers.
 export const GROUPS = ["top", "left", "right"];
 export const PLAN_IDS = ["parts", "status"];
+/** Where a panel lands when a layout doesn't place it yet. */
+export const HOME = { parts: "top", status: "top", sketch: "left", diagram: "left", doc: "right", files: "right", repo: "right" };
 const old = { links: "files" };
 const mapId = (id) => old[id] || id;
 const weight = (w) => (Number.isFinite(w) && w > 0 ? Math.min(6, Math.max(0.2, w)) : 1);
@@ -15,6 +17,23 @@ function clean(g, valid, seen) {
   return { tabs, on };
 }
 
+/**
+ * Give every valid panel a tab. A missing one joins its home group, or the
+ * other bottom group when its home row was emptied on purpose. Shown tabs stay.
+ */
+export function complete(layout, valid) {
+  const missing = valid.filter((id) => !GROUPS.some((g) => layout[g].tabs.includes(id)));
+  if (!missing.length) return layout;
+  const out = { top: { ...layout.top }, left: { ...layout.left }, right: { ...layout.right } };
+  for (const id of missing) {
+    let g = HOME[id] || "right";
+    if (g !== "top" && !out[g].tabs.length) g = g === "left" ? "right" : "left";
+    if (g !== "top" && !out[g].tabs.length) g = HOME[id] || "right";
+    out[g] = { ...out[g], tabs: [...out[g].tabs, id], on: out[g].on || id };
+  }
+  return out;
+}
+
 /** Clean a stored layout; null when there is nothing usable. Old column rows migrate. */
 export function normalizeLayout(raw, valid) {
   if (!raw || typeof raw !== "object") return null;
@@ -24,10 +43,15 @@ export function normalizeLayout(raw, valid) {
     const left = { ...clean(raw.left, valid, seen), w: weight(raw.left?.w) };
     const right = { ...clean(raw.right, valid, seen), w: weight(raw.right?.w) };
     if (!top.tabs.length && !left.tabs.length && !right.tabs.length) return null;
-    // The plan itself can't go missing: keep Parts if both plan tabs are gone.
-    if (!PLAN_IDS.some((id) => seen.has(id)) && valid.includes(PLAN_IDS[0]))
-      Object.assign(top, { tabs: [PLAN_IDS[0], ...top.tabs], on: top.on || PLAN_IDS[0] });
-    return { top, left, right };
+    // The top group always holds a tab: Parts comes home if it was left empty.
+    if (!top.tabs.length && valid.includes(PLAN_IDS[0])) {
+      for (const g of [left, right]) if (g.tabs.includes(PLAN_IDS[0])) {
+        g.tabs = g.tabs.filter((t) => t !== PLAN_IDS[0]);
+        if (g.on === PLAN_IDS[0]) g.on = g.tabs[0] || "";
+      }
+      Object.assign(top, { tabs: [PLAN_IDS[0]], on: PLAN_IDS[0] });
+    }
+    return complete({ top, left, right }, valid);
   }
   // A row of 1-4 columns: the first is the left group, the rest join the right.
   const cols = (Array.isArray(raw.cols) ? raw.cols : []).filter((c) => Array.isArray(c?.tabs) && c.tabs.length);
@@ -37,7 +61,7 @@ export function normalizeLayout(raw, valid) {
   const rest = cols.slice(1);
   const right = { ...clean({ tabs: rest.flatMap((c) => c.tabs), on: rest[0]?.on }, valid, seen), w: weight(rest[0]?.w) };
   if (!left.tabs.length && !right.tabs.length) return null;
-  return { top, left, right };
+  return complete({ top, left, right }, valid);
 }
 
 /** The layout to use: the stored one, else Parts/Status on top and the old two slots below. */
@@ -46,15 +70,14 @@ export function layoutOf(p, valid, slots) {
   if (own) return own;
   const [a, b] = [...new Set(slots.map(mapId))];
   const seen = new Set();
-  return {
+  return complete({
     top: clean({ tabs: PLAN_IDS }, valid, seen),
     left: { ...clean({ tabs: [a] }, valid, seen), w: 1 },
     right: { ...clean({ tabs: [b] }, valid, seen), w: 1 },
-  };
+  }, valid);
 }
 
 export const idsOf = (layout) => GROUPS.flatMap((g) => layout[g].tabs);
-export const hiddenOf = (layout, valid) => valid.filter((id) => !idsOf(layout).includes(id));
 export const groupOf = (layout, id) => GROUPS.find((g) => layout[g].tabs.includes(id));
 /** The panel each group shows. */
 export const shownOf = (layout) => GROUPS.map((g) => layout[g].on).filter(Boolean);
@@ -66,31 +89,12 @@ export function setOn(layout, id) {
   return !g || layout[g].on === id ? layout : put(layout, g, { on: id });
 }
 
-/** Add a hidden panel to group `g` (an empty bottom group, else left) and show it. */
-export function addPanel(layout, id, g) {
-  if (idsOf(layout).includes(id)) return setOn(layout, id);
-  g ||= !layout.right.tabs.length ? "right" : "left";
-  return put(layout, g, { tabs: [...layout[g].tabs, id], on: id });
-}
-
 /**
  * Can group `g` lose one tab? The top group keeps one; one bottom group may
  * empty out (the other then spans the row), never both.
  */
 const canShrink = (layout, g) =>
   layout[g].tabs.length > 1 || (g !== "top" && layout[g === "left" ? "right" : "left"].tabs.length > 0);
-
-/** Hide a panel. Its data stays. */
-export function removePanel(layout, id) {
-  const g = groupOf(layout, id);
-  if (!g || !canShrink(layout, g)) return layout;
-  if (PLAN_IDS.includes(id) && !PLAN_IDS.some((x) => x !== id && groupOf(layout, x))) return layout;
-  const { tabs, on } = layout[g];
-  const rest = tabs.filter((t) => t !== id);
-  return put(layout, g, { tabs: rest, on: on === id ? rest[Math.max(0, tabs.indexOf(id) - 1)] || "" : on });
-}
-
-export const canRemove = (layout, id) => removePanel(layout, id) !== layout;
 
 /**
  * Move `id` into group `g` at tab `index` (counted without `id`). It becomes the

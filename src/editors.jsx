@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Pipette, Plus, X } from "lucide-react";
 import { iconNames, ProjectIcon } from "./icons";
-import { panels, layoutOf } from "./panels/registry";
-import { addPanel, canRemove, idsOf, removePanel } from "./panels/layoutModel";
 import { MEMBER_COLORS, uid } from "./model";
 
 export const colors = MEMBER_COLORS;
@@ -74,27 +72,6 @@ function Swatches({ label, list, value = list[0], onChange }) {
         <input type="color" aria-label={"Custom " + label.toLowerCase()}
           value={value} onChange={e => onChange(e.target.value)} />
       </label>
-    </div>
-  );
-}
-
-function PanelsEditor({ p, patch }) {
-  const layout = layoutOf(p);
-  const enabled = idsOf(layout);
-  function toggle(id) {
-    const next = enabled.includes(id) ? removePanel(layout, id) : addPanel(layout, id, panels[id].plan ? "top" : undefined);
-    patch({ layout: next, enabled: idsOf(next), panels: [next.left.on, next.right.on] });
-  }
-  return (
-    <div role="group" aria-label="Panels" className="panelchoices">
-      {Object.entries(panels).map(([id, { name, icon: Icon, blurb }]) => {
-        const on = enabled.includes(id);
-        const locked = on && !canRemove(layout, id);
-        return <button key={id} type="button" role="switch" aria-checked={on}
-          disabled={locked} title={locked ? "Each area keeps one panel" : blurb} onClick={() => toggle(id)}>
-          <Icon />{name}<i />
-        </button>;
-      })}
     </div>
   );
 }
@@ -189,10 +166,6 @@ export function ProjectFields({ p, patch, pending, changePending }) {
       <div>
         <Swatches label="Accent" list={colors} value={p.tint} onChange={tint => patch({ tint })} />
         {!p.id && <BackgroundSwatches p={p} patch={patch} />}
-      </div>
-      <div>
-        <h3>Panels</h3>
-        <PanelsEditor p={p} patch={patch} />
       </div>
       <div>
         <h3>People</h3>
