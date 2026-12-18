@@ -49,6 +49,12 @@ try {
   await A.getByText("From Bob").waitFor({ timeout: 3000 });
   await shareMenu(A).getByTitle("Bob", { exact: true }).waitFor({ timeout: 8000 });
   await A.keyboard.press("Escape");
+  const task = page => page.locator("[data-task]").filter({ hasText: "From Alice" });
+  await task(A).hover();
+  await task(A).getByTitle("Assign task").click();
+  await A.locator(".peoplelist").getByText("Bob", { exact: true }).click();
+  await A.keyboard.press("Escape");
+  await task(B).getByTitle("Assigned to Bob").waitFor({ timeout: 8000 });
   await A.getByTitle("Start From Bob", { exact: true }).click();
   await A.getByTitle("Complete From Bob", { exact: true }).click();
   await B.getByTitle("Reopen From Bob", { exact: true }).waitFor({ timeout: 3000 });
