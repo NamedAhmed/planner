@@ -143,6 +143,15 @@ function App({ user, account, directory }) {
     setJoin(null);
     clearJoinUrl();
   }, []);
+  // Your own project (or one you were invited to) opens straight away, e.g. from the To-do app.
+  const listedJoin = !!join && !!user && !!directory?.some(item => item.id === join);
+  useEffect(() => {
+    if (!listedJoin) return;
+    const id = join;
+    setJoin(null);
+    clearJoinUrl();
+    open(id);
+  }, [listedJoin]);
   async function accept(name) {
     if (!user) setGuestName(name);
     const row = await fetchProject(join);
@@ -239,7 +248,7 @@ function App({ user, account, directory }) {
     };
   }, []);
 
-  const joinDialog = join && projects.every(a => a.id !== join)
+  const joinDialog = join && !listedJoin && !(user && !directory) && projects.every(a => a.id !== join)
     ? { name: user?.name || getGuest().name, accept, decline } : null;
   const props = {
     p, projects, patch, say, select, add, sync, share, update, open, directory: directory || [], account,

@@ -9,6 +9,7 @@
  */
 
 import type * as directory from "../directory.js";
+import type * as link from "../link.js";
 import type * as presence from "../presence.js";
 import type * as projects from "../projects.js";
 import type * as users from "../users.js";
@@ -21,6 +22,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   directory: typeof directory;
+  link: typeof link;
   presence: typeof presence;
   projects: typeof projects;
   users: typeof users;
