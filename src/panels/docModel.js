@@ -223,3 +223,18 @@ export function applySlash(text, q, id) {
   if (id === "task") return put("[[");
   return put("");
 }
+
+/**
+ * Backspace or Delete next to (or inside) a task chip removes the whole chip,
+ * so a reference never breaks into stray "[[Name]" text. Null means the key
+ * edits normally. `refs` are live ranges from `livePage`.
+ */
+export function deleteRef(text, refs, s, e, key) {
+  if (s !== e || (key !== "Backspace" && key !== "Delete")) return null;
+  const ref = (refs || []).find((r) => key === "Backspace" ? s > r.start && s <= r.end : s >= r.start && s < r.end);
+  if (!ref) return null;
+  return { text: text.slice(0, ref.start) + text.slice(ref.end), start: ref.start, end: ref.start };
+}
+
+/** The task chip under a caret position, if any. */
+export const refAt = (refs, i) => (refs || []).find((r) => i > r.start && i < r.end) || null;

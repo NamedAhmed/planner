@@ -19,6 +19,24 @@ test("doc keeps the note once pages exist and converts idea lines", () => {
   assert.equal(pagesOf(next)[0].text, "kept");
 });
 
+test("doc: Backspace or Delete at a task chip removes the whole chip", async () => {
+  const { deleteRef, livePage } = await import("../src/panels/docModel.js");
+  const p = normalize({ id: "a", name: "A", tasks: [{ id: "t", title: "Alpha", tag: "Art" }], sections: ["Art"],
+    pages: [{ id: "home", name: "Notes", text: "See [[Alpha]] now", refs: [{ taskId: "t", start: 4, end: 13 }] }] });
+  const page = livePage(pagesOf(p)[0], p.tasks);
+  // Caret right after the chip, inside it, and right before it (Delete).
+  for (const [s, key] of [[13, "Backspace"], [8, "Backspace"], [4, "Delete"], [10, "Delete"]]) {
+    const r = deleteRef(page.text, page.refs, s, s, key);
+    assert.deepEqual(r, { text: "See  now", start: 4, end: 4 }, key + " at " + s);
+    const next = { ...p, ...setPageText(p, "home", r.text) };
+    assert.deepEqual(livePage(pagesOf(next)[0], next.tasks).refs, [], "the reference is gone");
+  }
+  // Away from a chip, keys edit normally.
+  assert.equal(deleteRef(page.text, page.refs, 4, 4, "Backspace"), null);
+  assert.equal(deleteRef(page.text, page.refs, 13, 13, "Delete"), null);
+  assert.equal(deleteRef(page.text, page.refs, 2, 6, "Backspace"), null, "a selection deletes normally");
+});
+
 import { applySlash, continueList, linkSelection, markdownShortcut, pasteLink, setLineKind, slashMatches, slashQuery, toggleCheck, toggleWrap } from "../src/panels/docModel.js";
 import { addIssueTask, findIssueTask, syncIssueStates } from "../src/panels/issues.js";
 
@@ -185,70 +203,83 @@ test("edges route from the nearest facing sides", () => {
   assert.match(edgePath(a, { x: 0, y: -300, w: 200, h: 60 }).d, /^M100 0 C.* 100 -240$/);
   assert.match(edgePath(a, { x: 500, y: 40, w: 0, h: 0 }).d, /^M200 30 C.* 500 40$/);
 });
-import { addPanel, canRemove, idsOf, movePanel, normalizeLayout, removePanel, setOn } from "../src/panels/layoutModel.js";
+import { complete, idsOf, movePanel, normalizeLayout, setOn } from "../src/panels/layoutModel.js";
 
 const valid = ["parts", "status", "sketch", "doc", "files", "diagram", "repo"];
 const base = {
   top: { tabs: ["parts", "status"], on: "parts" },
-  left: { tabs: ["sketch"], on: "sketch", w: 1 },
-  right: { tabs: ["doc"], on: "doc", w: 1 },
+  left: { tabs: ["sketch", "diagram"], on: "sketch", w: 1 },
+  right: { tabs: ["doc", "files", "repo"], on: "doc", w: 1 },
 };
 const tabs = (l) => [l.top.tabs, l.left.tabs, l.right.tabs];
+const all = (l) => idsOf(l).slice().sort();
 
-test("layout: add, remove, move across groups", () => {
-  const added = addPanel(base, "files", "left");
-  assert.deepEqual(added.left, { tabs: ["sketch", "files"], on: "files", w: 1 });
-  assert.equal(removePanel(added, "files").left.on, "sketch");
+test("layout: move across groups and reorder", () => {
   // Move to another group at an index; it becomes the shown tab there.
-  const moved = movePanel(added, "files", "right", 0);
-  assert.deepEqual(tabs(moved), [["parts", "status"], ["sketch"], ["files", "doc"]]);
-  assert.equal(moved.right.on, "files");
+  const moved = movePanel(base, "files", "left", 0);
+  assert.deepEqual(tabs(moved), [["parts", "status"], ["files", "sketch", "diagram"], ["doc", "repo"]]);
+  assert.equal(moved.left.on, "files");
   // Reorder inside a group.
-  assert.deepEqual(movePanel(moved, "files", "right", 1).right.tabs, ["doc", "files"]);
-  assert.equal(movePanel(moved, "files", "right", 0), moved, "same place: no change");
+  assert.deepEqual(movePanel(moved, "files", "left", 1).left.tabs, ["sketch", "files", "diagram"]);
+  assert.equal(movePanel(moved, "files", "left", 0), moved, "same place: no change");
   // Parts and Status are tabs like any other.
   const status = movePanel(base, "status", "left", 1);
-  assert.deepEqual(tabs(status), [["parts"], ["sketch", "status"], ["doc"]]);
+  assert.deepEqual(tabs(status), [["parts"], ["sketch", "status", "diagram"], ["doc", "files", "repo"]]);
   assert.deepEqual(movePanel(base, "doc", "top", 1).top.tabs, ["parts", "doc", "status"]);
   assert.equal(setOn(base, "status").top.on, "status");
 });
 
-test("layout: the top keeps a tab, one bottom group may empty, the plan stays", () => {
+test("layout: every panel stays; the top keeps a tab, one bottom group may empty", () => {
   const one = movePanel(base, "status", "left");
   assert.equal(movePanel(one, "parts", "left"), one, "top keeps its last tab");
-  assert.equal(removePanel(one, "parts"), one);
-  const emptied = movePanel(base, "doc", "left");
-  assert.deepEqual(tabs(emptied), [["parts", "status"], ["sketch", "doc"], []]);
-  assert.equal(removePanel(removePanel(base, "doc"), "sketch").left.tabs.length, 1, "never both bottom groups");
-  assert.equal(canRemove(base, "doc"), true);
-  // Status can close; Parts then can't, so the plan never disappears.
-  const noStatus = removePanel(base, "status");
-  assert.deepEqual(noStatus.top.tabs, ["parts"]);
-  const partsBelow = movePanel(addPanel(base, "files", "top"), "parts", "left");
-  assert.equal(canRemove(removePanel(partsBelow, "status"), "parts"), false);
-  assert.equal(idsOf(base).length, 4);
+  let emptied = movePanel(movePanel(base, "sketch", "right"), "diagram", "right");
+  assert.deepEqual(emptied.left.tabs, []);
+  assert.equal(movePanel(emptied, "doc", "top") !== emptied, true);
+  // Whatever moves, no panel is ever lost.
+  for (const id of valid) for (const g of ["top", "left", "right"]) {
+    assert.deepEqual(all(movePanel(base, id, g)), valid.slice().sort());
+    assert.deepEqual(all(movePanel(emptied, id, g)), valid.slice().sort());
+  }
+  // Both bottom groups never empty at once.
+  emptied = movePanel(emptied, "files", "top");
+  for (const id of emptied.right.tabs) emptied = movePanel(emptied, id, "top");
+  assert.ok(emptied.right.tabs.length >= 1);
+});
+
+test("layout: missing panels are added to a sensible group, nothing is dropped", () => {
+  // A round 6 layout where Files, Diagram and GitHub were closed.
+  const r6 = normalizeLayout({ top: { tabs: ["parts"], on: "parts" }, left: { tabs: ["sketch"], on: "sketch", w: 2 }, right: { tabs: ["doc"], on: "doc" } }, valid);
+  assert.deepEqual(tabs(r6), [["parts", "status"], ["sketch", "diagram"], ["doc", "files", "repo"]]);
+  assert.equal(r6.left.on, "sketch", "the shown tab stays");
+  assert.equal(r6.left.w, 2);
+  // An emptied bottom row stays empty; new tabs go to the other one.
+  const one = normalizeLayout({ top: { tabs: ["parts", "status"] }, left: { tabs: [] }, right: { tabs: ["doc"] } }, valid);
+  assert.deepEqual(tabs(one), [["parts", "status"], [], ["doc", "sketch", "files", "diagram", "repo"]]);
+  assert.equal(complete(base, valid), base, "a full layout is untouched");
 });
 
 test("layout: stored groups are cleaned, old column rows migrate", () => {
   const n = normalizeLayout({ top: { tabs: ["parts", "nope", "doc"] }, left: { tabs: ["doc", "links"], on: "x" }, right: {} }, valid);
-  assert.deepEqual(tabs(n), [["parts", "doc"], ["files"], []]);
+  assert.deepEqual(tabs(n), [["parts", "doc", "status"], ["files", "sketch", "diagram", "repo"], []]);
   assert.equal(n.left.on, "files");
-  // A layout that lost both plan tabs gets Parts back.
-  assert.deepEqual(normalizeLayout({ top: { tabs: ["doc"] }, left: { tabs: ["sketch"] } }, valid).top.tabs, ["parts", "doc"]);
+  // A layout with an empty top gets Parts back there.
+  const noTop = normalizeLayout({ top: { tabs: [] }, left: { tabs: ["sketch", "parts"], on: "parts" } }, valid);
+  assert.deepEqual(noTop.top.tabs, ["parts", "status"]);
+  assert.equal(noTop.left.on, "sketch");
   // Round 5 columns: first is left, the rest join the right; Parts/Status go on top.
   const cols = normalizeLayout({ cols: [{ tabs: ["diagram", "repo"], on: "repo", w: 2 }, { tabs: ["doc"] }, { tabs: ["files"] }] }, valid);
-  assert.deepEqual(tabs(cols), [["parts", "status"], ["diagram", "repo"], ["doc", "files"]]);
+  assert.deepEqual(tabs(cols), [["parts", "status"], ["diagram", "repo", "sketch"], ["doc", "files"]]);
   assert.equal(cols.left.on, "repo");
   assert.equal(cols.left.w, 2);
 });
 
 test("normalize migrates old slots and the Links panel", () => {
   const old = normalize({ id: "a", name: "A", tasks: [], panels: ["links", "doc"] });
-  assert.deepEqual(tabs(old.layout), [["parts", "status"], ["files"], ["doc"]]);
+  assert.deepEqual(tabs(old.layout), [["parts", "status"], ["files", "sketch", "diagram"], ["doc", "repo"]]);
   const kept = normalize({ id: "b", name: "B", tasks: [], layout: { cols: [{ tabs: ["diagram", "repo"], on: "repo", w: 2 }] } });
-  assert.deepEqual(tabs(kept.layout), [["parts", "status"], ["diagram", "repo"], []]);
+  assert.deepEqual(tabs(kept.layout), [["parts", "status"], ["diagram", "repo", "sketch", "doc", "files"], []]);
   const fresh = normalize({ id: "c", name: "C", tasks: [] });
-  assert.deepEqual(tabs(fresh.layout), [["parts", "status"], ["sketch"], ["doc"]]);
+  assert.deepEqual(tabs(fresh.layout), [["parts", "status"], ["sketch", "diagram"], ["doc", "files", "repo"]]);
   assert.deepEqual(normalize({ ...fresh }).layout, fresh.layout, "stable");
 });
 

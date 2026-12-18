@@ -8,9 +8,11 @@ import { prepareDrop, receive, startDrag } from "./drop.js";
 import { safeURL } from "./urls.js";
 import { doneLine, ideaLine, sectionOf } from "../model.js";
 import {
-  addPage, applySlash, continueList, linkSelection, livePage, markdownShortcut, pageLineToTask, pagesOf,
-  pasteLink, removePage, setLineKind, setPageText, slashMatches, slashQuery, toggleCheck, toggleWrap,
+  addPage, applySlash, continueList, deleteRef, linkSelection, livePage, markdownShortcut, pageLineToTask, pagesOf,
+  pasteLink, refAt, removePage, setLineKind, setPageText, slashMatches, slashQuery, toggleCheck, toggleWrap,
 } from "./docModel.js";
+import "./ctrlHeld.js";
+import { Confirm } from "./Confirm.jsx";
 
 const heading = /^\s*(#{1,3})\s/;
 const SLASH_ICONS = { h1: Heading1, h2: Heading2, h3: Heading3, ul: List, ol: ListOrdered, todo: ListChecks,
@@ -115,19 +117,26 @@ export default function DocPanel({ p, patch, say }) {
     el.addEventListener("beforeinput", before);
     return () => el.removeEventListener("beforeinput", before);
   }, []);
-  function push(text, a, b, typing) {
-    const h = hist.current, pg = live.current.page;
-    if (h.id !== pg.id) Object.assign(h, { id: pg.id, stack: [{ text: pg.text, a: 0, b: 0 }], i: 0, typing: false });
+  // Save new page text as one history step. Task chips are kept with it, so
+  // undoing a deleted chip brings the chip back, not plain "[[Name]]" text.
+  function commit(text, a, b, typing, added) {
+    const { p, patch, page: pg } = live.current;
+    const next = setPageText(p, pg.id, text, added);
+    const refs = next.pages.find((x) => x.id === pg.id)?.refs || [];
+    const h = hist.current;
+    if (h.id !== pg.id) Object.assign(h, { id: pg.id, stack: [{ text: pg.text, refs: pg.refs, a: 0, b: 0 }], i: 0, typing: false });
     const now = Date.now();
     h.stack.length = h.i + 1;
-    if (typing && h.typing && now - h.t < 1000) h.stack[h.i] = { text, a, b };
+    const entry = { text, refs, a, b };
+    if (typing && h.typing && now - h.t < 1000) h.stack[h.i] = entry;
     else {
-      h.stack.push({ text, a, b });
+      h.stack.push(entry);
       h.i++;
       if (h.stack.length > 300) { h.stack.shift(); h.i--; }
     }
     h.typing = typing;
     h.t = now;
+    patch(next);
   }
   function go(dir) {
     const h = hist.current, { p, patch, page } = live.current;
@@ -138,15 +147,13 @@ export default function DocPanel({ p, patch, say }) {
     h.typing = false;
     const e = h.stack[i];
     caret.current = [e.a, e.b];
-    patch(setPageText(p, page.id, e.text));
+    patch({ pages: pagesOf(p).map((a) => a.id === page.id ? { ...a, text: e.text, refs: e.refs || [] } : a) });
   }
   // Apply an editing result: one undo step, text and selection together.
   function apply(r) {
     if (!r) return;
-    const { p, patch, page } = live.current;
-    push(r.text, r.start, r.end, false);
     caret.current = [r.start, r.end];
-    patch(setPageText(p, page.id, r.text));
+    commit(r.text, r.start, r.end, false);
     setSlash(null);
     detect(r.text, r.end, editor.current);
   }
@@ -201,9 +208,8 @@ export default function DocPanel({ p, patch, say }) {
     let value = el.value, end = el.selectionStart;
     const short = inputType === "insertText" && markdownShortcut(value, end);
     if (short) { value = short.text; end = short.start; caret.current = [end, end]; }
-    push(value, end, end, !short);
+    commit(value, end, end, !short);
     detect(value, end, el);
-    patch(setPageText(p, page.id, value));
   }
   async function addImages(files) {
     const list = Array.from(files);
@@ -258,8 +264,7 @@ export default function DocPanel({ p, patch, say }) {
     const before = page.text.slice(0, start) + token;
     const gap = /^\s/.test(suffix) ? "" : " ";
     caret.current = [before.length + gap.length, before.length + gap.length];
-    push(before + gap + suffix, caret.current, caret.current, false);
-    patch(setPageText(p, page.id, before + gap + suffix, { taskId: t.id, start, end: before.length }));
+    commit(before + gap + suffix, caret.current[0], caret.current[1], false, { taskId: t.id, start, end: before.length });
     setQuery(null);
   }
   function renderLine(line, offset, plain) {
@@ -331,18 +336,10 @@ export default function DocPanel({ p, patch, say }) {
         )}
         <div className="spacer" />
         {removing ? (
-          <>
-            <small>Delete this page?</small>
-            <button onClick={() => ask(false)}>Cancel</button>
-            <button
-              onClick={() => {
-                patch({ ...removePage(p, page.id), activeDoc: "home" });
-                ask(false);
-              }}
-            >
-              Delete
-            </button>
-          </>
+          <Confirm label="Delete this page?" cancel={() => ask(false)} confirm={() => {
+            patch({ ...removePage(p, page.id), activeDoc: "home" });
+            ask(false);
+          }} />
         ) : (
           pages.length > 1 && (
             <button title="Delete page" onClick={() => ask(true)}>
@@ -481,6 +478,8 @@ export default function DocPanel({ p, patch, say }) {
             onClick={(e) => {
               if (!(e.ctrlKey || e.metaKey)) return;
               const el = e.target, at = el.selectionStart;
+              const ref = refAt(page.refs, at);
+              if (ref) return openTask(ref.taskId);
               for (const m of el.value.matchAll(/\[[^\]\n]*\]\((https:\/\/[^)\s]+)\)/g))
                 if (at >= m.index && at <= m.index + m[0].length && safeURL(m[1])) window.open(m[1], "_blank", "noopener,noreferrer");
             }}
@@ -495,6 +494,9 @@ export default function DocPanel({ p, patch, say }) {
                 if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return choose(items[pick]); }
               }
               if (!query && shortcut(e)) return e.preventDefault();
+              const cut = !e.altKey && !e.ctrlKey && !e.metaKey &&
+                deleteRef(e.target.value, page.refs, e.target.selectionStart, e.target.selectionEnd, e.key);
+              if (cut) { e.preventDefault(); setQuery(null); return apply(cut); }
               if (!query) return;
               if (["Escape", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return setQuery(null);
               if (!matches.length) return;
