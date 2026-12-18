@@ -1,91 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalize } from "../src/model.js";
-import { pagesOf, pageLineToTask, setPageText } from "../src/panels/docModel.js";
+// Doc tests live in tests/doc.test.mjs.
 
-test("an old project's note becomes the doc's first page", () => {
-  const p = normalize({ id: "a", name: "Old", tasks: [], note: "Brief\n- jump" });
-  const pages = pagesOf(p);
-  assert.equal(pages.length, 1);
-  assert.equal(pages[0].text, "Brief\n- jump");
-});
-
-test("doc keeps the note once pages exist and converts idea lines", () => {
-  const p = normalize({ id: "a", name: "Old", tasks: [], sections: ["Art"], note: "- jump" });
-  const r = pageLineToTask(p, "home", 0);
-  assert.equal(r.tasks[0].title, "jump");
-  assert.equal(r.pages[0].text, "✓ jump");
-  const next = { ...p, ...setPageText(p, "home", "kept") };
-  assert.equal(pagesOf(next)[0].text, "kept");
-});
-
-test("doc: Backspace or Delete at a task chip removes the whole chip", async () => {
-  const { deleteRef, livePage } = await import("../src/panels/docModel.js");
-  const p = normalize({ id: "a", name: "A", tasks: [{ id: "t", title: "Alpha", tag: "Art" }], sections: ["Art"],
-    pages: [{ id: "home", name: "Notes", text: "See [[Alpha]] now", refs: [{ taskId: "t", start: 4, end: 13 }] }] });
-  const page = livePage(pagesOf(p)[0], p.tasks);
-  // Caret right after the chip, inside it, and right before it (Delete).
-  for (const [s, key] of [[13, "Backspace"], [8, "Backspace"], [4, "Delete"], [10, "Delete"]]) {
-    const r = deleteRef(page.text, page.refs, s, s, key);
-    assert.deepEqual(r, { text: "See  now", start: 4, end: 4 }, key + " at " + s);
-    const next = { ...p, ...setPageText(p, "home", r.text) };
-    assert.deepEqual(livePage(pagesOf(next)[0], next.tasks).refs, [], "the reference is gone");
-  }
-  // Away from a chip, keys edit normally.
-  assert.equal(deleteRef(page.text, page.refs, 4, 4, "Backspace"), null);
-  assert.equal(deleteRef(page.text, page.refs, 13, 13, "Delete"), null);
-  assert.equal(deleteRef(page.text, page.refs, 2, 6, "Backspace"), null, "a selection deletes normally");
-});
-
-import { applySlash, continueList, linkSelection, markdownShortcut, pasteLink, setLineKind, slashMatches, slashQuery, toggleCheck, toggleWrap } from "../src/panels/docModel.js";
 import { addIssueTask, findIssueTask, syncIssueStates } from "../src/panels/issues.js";
-
-test("toggleWrap wraps, unwraps and keeps bold apart from italic", () => {
-  assert.deepEqual(toggleWrap("a word b", 2, 6, "**"), { text: "a **word** b", start: 4, end: 8 });
-  assert.equal(toggleWrap("a **word** b", 4, 8, "**").text, "a word b");
-  assert.equal(toggleWrap("a **word** b", 2, 10, "**").text, "a word b");
-  assert.equal(toggleWrap("**word**", 2, 6, "*").text, "***word***");
-  assert.equal(toggleWrap("x", 1, 1, "`").text, "x``");
-});
-
-test("setLineKind sets and toggles block prefixes across lines", () => {
-  assert.equal(setLineKind("a\nb", 0, 3, "ol").text, "1. a\n2. b");
-  assert.equal(setLineKind("1. a\n2. b", 0, 9, "ol").text, "a\nb");
-  assert.equal(setLineKind("- a", 0, 3, "h2").text, "## a");
-  assert.equal(setLineKind("- [x] a", 0, 7, "todo").text, "a");
-});
-
-test("typed shortcuts: [] checklist, enter continues lists, fences open", () => {
-  assert.equal(markdownShortcut("[] ", 3).text, "- [ ] ");
-  assert.equal(markdownShortcut("hello [] ", 9), null);
-  assert.equal(continueList("- a", 3, 3).text, "- a\n- ");
-  assert.equal(continueList("- [x] a", 7, 7).text, "- [x] a\n- [ ] ");
-  assert.equal(continueList("9. a", 4, 4).text, "9. a\n10. ");
-  assert.equal(continueList("- ", 2, 2).text, "");
-  const f = continueList("x\n```", 5, 5);
-  assert.equal(f.text, "x\n```\n\n```");
-  assert.equal(f.start, 6);
-  assert.equal(continueList("```\n\n```", 8, 8), null);
-  assert.equal(toggleCheck("- [ ] a", 3).text, "- [x] a");
-});
-
-test("pasting a URL makes a link, over a selection links it, otherwise paste normally", () => {
-  assert.equal(pasteLink("see ", 4, 4, "https://www.example.com/a").text, "see [example.com](https://www.example.com/a)");
-  assert.equal(pasteLink("read docs", 5, 9, "https://x.dev/").text, "read [docs](https://x.dev/)");
-  assert.equal(pasteLink("a", 1, 1, "javascript:alert(1)"), null);
-  assert.equal(pasteLink("a", 1, 1, "two words https://x.dev"), null);
-  assert.equal(linkSelection("go", 0, 2).text, "[go](https://)");
-});
-
-test("slash menu opens only at line start and filters", () => {
-  assert.deepEqual(slashQuery("hi\n/he", 6), { start: 3, end: 6, value: "he" });
-  assert.equal(slashQuery("a /he", 5), null);
-  assert.equal(slashQuery("```\n/he", 7), null);
-  assert.deepEqual(slashMatches("he").map((i) => i.id), ["h1", "h2", "h3"]);
-  assert.equal(applySlash("/todo", { start: 0, end: 5 }, "todo").text, "- [ ] ");
-  assert.equal(applySlash("/code", { start: 0, end: 5 }, "code").start, 4);
-  assert.equal(applySlash("a\n/task", { start: 2, end: 7 }, "task").text, "a\n[[");
-});
 
 test("an issue becomes a task once; the same issue again points at the existing task", () => {
   const p = normalize({ id: "a", name: "X", tasks: [], sections: ["Art", "Code"] });

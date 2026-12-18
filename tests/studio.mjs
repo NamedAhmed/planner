@@ -146,12 +146,15 @@ async function run(width) {
   await page.getByLabel("Player movement").press("Enter");
   await text("Player movement prototype").waitFor();
 
-  // Notes line -> task, marked so it can't be added twice.
+  // A doc bullet -> task; the bullet becomes a live chip so it can't be added twice.
   await click(l('button[data-drop="doc"]'));
-  const notes = l('[aria-label="Project notes"]');
-  await notes.fill("Ideas\n- Demos: Enemy behaviour");
+  const notes = l('.docedit[aria-label="Project notes"]');
+  await click(notes);
+  await page.keyboard.type("Ideas\n- Demos: Enemy behaviour");
   await click(title("Make task: Demos: Enemy behaviour"));
-  assert.equal(await notes.inputValue(), "Ideas\n✓ Enemy behaviour");
+  await notes.locator("li .taskref", { hasText: "Enemy behaviour" }).waitFor();
+  assert.equal((await notes.innerText()).replace(/\n+/g, "\n").trim(), "Ideas\nEnemy behaviour");
+  await page.evaluate(() => document.activeElement?.blur());
   assert.equal(await section("Demos").locator("[data-task]").count(), 2);
   assert.equal(await title("Make task: Demos: Enemy behaviour").count(), 0);
   await pct("25%");
@@ -162,7 +165,7 @@ async function run(width) {
   await pct("33%");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("ControlOrMeta+z");
-  await text("Enemy behaviour").waitFor();
+  await card("Enemy behaviour").waitFor();
   await pct("25%");
 
   // Drag Find 3 refs (Research) above Title screen (Art): a gap shows where
@@ -283,7 +286,8 @@ async function run(width) {
   await text("Player movement prototype").first().waitFor();
   await pct("25%");
   await click(l('button[data-drop="doc"]'));
-  assert.equal(await notes.inputValue(), "Ideas\n✓ Enemy behaviour");
+  await notes.locator("li .taskref", { hasText: "Enemy behaviour" }).waitFor();
+  assert.equal((await notes.innerText()).replace(/\n+/g, "\n").trim(), "Ideas\nEnemy behaviour");
   await click(l('button[data-drop="sketch"]'));
   assert.equal(await l("[data-section]").count(), 3);
   assert.equal(
@@ -377,10 +381,11 @@ async function legacy() {
   await page.goto(base + "/?layout=outline");
   await page.getByText("Night Shift", { exact: true }).first().waitFor();
   assert.equal(await page.locator(".overall").textContent(), "33%");
-  assert.match(
-    await page.getByLabel("Project notes").inputValue(),
-    /last train[\s\S]*## Ideas\n- Station ambience/,
-  );
+  // The old note opens in the new editor with its heading and bullet intact.
+  const doc = page.locator(".docedit");
+  assert.match(await doc.locator("p").first().innerText(), /last train/);
+  assert.equal(await doc.locator("h2").innerText(), "Ideas");
+  assert.match(await doc.locator("li").innerText(), /Station ambience/);
   assert.deepEqual(errors, []);
   await page.close();
   console.log("legacy data passed");
@@ -526,69 +531,95 @@ async function features() {
   await dg.locator("[data-node]", { hasText: "Beta" }).locator(".nodetitle").click();
   await l('[data-task]:has(.tasktitle:text("Beta")) .details').waitFor();
 
-  // Doc: [[ links a live task.
+  // Doc: [[ links a live task chip.
   await l('button[data-drop="doc"]').click();
-  const notes = l('[aria-label="Project notes"]');
+  const notes = l('.docedit[aria-label="Project notes"]');
+  const k = page.keyboard;
   await notes.click();
-  await notes.pressSequentially("See [[Alp");
-  await l(".taskpicker").waitFor();
-  await page.keyboard.press("Enter");
-  assert.match(await notes.inputValue(), /\[\[Alpha\]\]/);
-  await l(".taskref .refname", { hasText: "Alpha" }).first().waitFor();
-  await page.evaluate(() => document.activeElement?.blur());
-  // Clicking a task chip puts the caret there (it used to open the task and swallow
-  // Backspace); one Backspace removes the whole chip and undo brings it back.
+  await k.type("See [[Alp");
+  await l('.docmenu[aria-label="Link a task"]').waitFor();
+  await k.press("Enter");
+  await notes.locator(".taskref .refname", { hasText: "Alpha" }).waitFor();
+  // The chip is live: renaming the task elsewhere renames the chip.
+  assert.equal(await notes.locator(".taskref .taskdot").getAttribute("data-status"), "0");
+  // Clicking a chip opens its task in the plan.
   {
-    const chip = await l(".doc .taskref").first().boundingBox();
-    await page.mouse.click(chip.x + chip.width - 1, chip.y + chip.height / 2);
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Project notes");
-    const before = await notes.inputValue();
-    await page.keyboard.press("Backspace");
-    assert.equal(await notes.inputValue(), before.replace("[[Alpha]]", ""));
-    assert.equal(await l(".doc .taskref").count(), 0);
-    await page.keyboard.press("Control+z");
-    assert.equal(await notes.inputValue(), before);
-    await l(".doc .taskref").first().waitFor();
-    await page.evaluate(() => document.activeElement?.blur());
+    const opened = page.evaluate(() => new Promise((r) => addEventListener("planner:opentask", (e) => r(e.detail.id), { once: true })));
+    await notes.locator(".taskref").click();
+    assert.ok(await opened);
+  }
+  // One Backspace removes the whole chip and undo brings it back as a chip.
+  {
+    const chip = await notes.locator(".taskref").boundingBox();
+    await page.mouse.click(chip.x + chip.width + 2, chip.y + chip.height / 2);
+    await k.press("End");
+    await k.press("Backspace"); // the space after the chip
+    await k.press("Backspace");
+    assert.equal(await notes.locator(".taskref").count(), 0);
+    assert.equal((await notes.innerText()).trim(), "See");
+    await k.press("Control+z");
+    await notes.locator(".taskref .refname", { hasText: "Alpha" }).waitFor();
   }
 
-  // Doc editing: slash menu, markdown shortcuts, floating toolbar, own undo, link paste.
-  await notes.click();
-  await page.keyboard.press("Control+End");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("/head");
-  await l(".slashmenu").waitFor();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("Plan");
-  assert.match(await notes.inputValue(), /\n## Plan$/);
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("[] first");
-  assert.match(await notes.inputValue(), /\n- \[ \] first$/);
-  await page.keyboard.press("Enter");
-  assert.match(await notes.inputValue(), /- \[ \] first\n- \[ \] $/);
-  await page.keyboard.type("second");
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Enter");
-  assert.match(await notes.inputValue(), /second\n$/);
-  await page.keyboard.type("bold me");
-  await page.keyboard.press("Shift+Home");
-  await l(".seltools").waitFor();
+  // Doc editing: slash menu, markdown shortcuts, selection bubble, undo, link paste.
+  await k.press("Control+End");
+  await k.press("Enter");
+  await k.type("/head");
+  await l('.docmenu[aria-label="Insert block"]').waitFor();
+  await k.press("ArrowDown");
+  await k.press("Enter");
+  await k.type("Plan");
+  assert.equal(await notes.locator("h2").innerText(), "Plan");
+  await k.press("Enter");
+  await k.type("[] first");
+  assert.equal(await notes.locator("ul[data-type=taskList] li > div").innerText(), "first");
+  await k.press("Enter");
+  await k.type("second");
+  assert.equal(await notes.locator("ul[data-type=taskList] li").count(), 2);
+  await k.press("Enter");
+  await k.press("Enter");
+  await k.type("- bullet");
+  await k.press("Enter");
+  await k.press("Enter");
+  await k.type("1. numbered");
+  await k.press("Enter");
+  await k.press("Enter");
+  await k.type("> quoted");
+  await k.press("Enter");
+  await k.press("Enter");
+  assert.equal(await notes.locator("ol li").innerText(), "numbered");
+  assert.equal(await notes.locator("blockquote").innerText(), "quoted");
+  await k.type("bold me");
+  await k.press("Shift+Home");
+  await l(".docbubble").waitFor();
   await title("Bold (Ctrl+B)").click();
-  assert.match(await notes.inputValue(), /\*\*bold me\*\*$/);
-  await page.keyboard.press("Control+z");
-  assert.match(await notes.inputValue(), /second\nbold me$/);
-  await page.keyboard.press("Control+Shift+z");
-  assert.match(await notes.inputValue(), /\*\*bold me\*\*$/);
-  await page.keyboard.press("Control+End");
-  await page.keyboard.press("Enter");
+  assert.equal(await notes.locator("strong").innerText(), "bold me");
+  await k.press("Control+z");
+  assert.equal(await notes.locator("strong").count(), 0);
+  await k.press("Control+Shift+z");
+  assert.equal(await notes.locator("strong").count(), 1);
+  // Checking a box ticks it in place.
+  await notes.locator("ul[data-type=taskList] input").first().check();
+  assert.equal(await notes.locator('ul[data-type=taskList] li[data-checked="true"]').count(), 1);
+  await k.press("Control+End");
+  await k.press("Enter");
   await notes.evaluate((el) => {
     const dt = new DataTransfer();
     dt.setData("text/plain", "https://example.com/x");
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   });
-  assert.match(await notes.inputValue(), /\[example\.com\]\(https:\/\/example\.com\/x\)$/);
-  await l(".notemirror .lk").first().waitFor({ state: "attached" });
+  assert.equal(await notes.locator('a[href="https://example.com/x"]').innerText(), "example.com");
+  // Dragging a task from the plan into the doc drops a chip where it lands.
+  {
+    const grab = await l('[data-task] .tasktitle:text("Beta")').boundingBox();
+    const dest = await notes.locator("h2").boundingBox();
+    const [gx, gy, tx, ty] = [grab.x + 10, grab.y + grab.height / 2, dest.x + dest.width - 2, dest.y + dest.height / 2];
+    await page.mouse.move(gx, gy);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(gx + ((tx - gx) * i) / 10, gy + ((ty - gy) * i) / 10);
+    await page.mouse.up();
+    await notes.locator("h2 .taskref", { hasText: "Beta" }).waitFor();
+  }
   await page.evaluate(() => document.activeElement?.blur());
 
   // GitHub issues go into a part as tasks, once, with a chip. The GitHub API is mocked.
@@ -909,12 +940,12 @@ async function popouts() {
   await page.mouse.up();
   const moved = await win.boundingBox();
   assert.ok(Math.abs(moved.x - (head.x - 200)) < 30 && moved.y < head.y - 80, "window moved");
-  await win.locator("textarea").click();
+  await win.locator(".docedit").click();
   await page.keyboard.type("Typed in a window");
   await page.getByTitle("Put Doc back").click();
   await win.waitFor({ state: "detached" });
   await right.locator('[data-tab="doc"]').click();
-  assert.equal(await right.locator("textarea").inputValue(), "Typed in a window");
+  assert.equal((await right.locator(".docedit").innerText()).trim(), "Typed in a window");
   assert.equal(await l("[data-popped]").count(), 0);
 
   // Tab menu: Escape, an outside press and choosing an item all close it.
@@ -956,13 +987,25 @@ async function popouts() {
     const opened = page.context().waitForEvent("page");
     await page.getByRole("menuitem", { name: "Open in window" }).click();
     const pip = await opened;
-    await pip.locator(".popwin textarea").waitFor();
+    const pipDoc = pip.locator(".popwin .docedit");
+    await pipDoc.waitFor();
     assert.equal(await pip.evaluate(() => document.documentElement.dataset.theme), await page.evaluate(() => document.documentElement.dataset.theme));
-    assert.equal(await pip.locator(".popwin textarea").inputValue(), "Typed in a window");
+    assert.equal((await pipDoc.innerText()).trim(), "Typed in a window");
+    // The editor works in the other document: typing, the / menu and the selection bubble render there.
+    await pipDoc.click();
+    await pip.keyboard.press("Control+End");
+    await pip.keyboard.press("Enter");
+    await pip.keyboard.type("/h1");
+    await pip.locator(".docmenu").waitFor();
+    await pip.keyboard.press("Enter");
+    await pip.keyboard.type("Window heading");
+    await pip.keyboard.press("Shift+Home");
+    await pip.locator(".docbubble").waitFor();
+    assert.equal(await pip.locator(".docedit h1").innerText(), "Window heading");
     await page.evaluate(() => documentPictureInPicture.window.close());
     await page.waitForFunction(() => !document.querySelector("[data-popped]"));
     await right.locator('[data-tab="doc"]').click();
-    await right.locator("textarea").waitFor();
+    await right.locator(".docedit h1", { hasText: "Window heading" }).waitFor();
   }
   assert.deepEqual(errors, []);
   await page.close();
