@@ -110,3 +110,6 @@
   .appearance .swatches { gap: 5px; }
   .appearance .swatches :is(button, .picker) { width: 22px; height: 22px; }
 }
+
+/* Swatches carry their own colour, so keyboard focus grows them a touch instead of drawing a ring. */
+.swatches button:focus-visible, .swatches .picker:has(:focus-visible) { scale: 1.12; }

@@ -1,6 +1,6 @@
 /* Ctrl held (src/reveal.js): show the controls that otherwise appear on hover. */
 :root.ctrl-held :is(
-  .task .taskacts,
+  .task .taskside .rev,
   .details .stepactions .ghost,
   .step .grip,
   .step .ghost,

@@ -50,7 +50,7 @@ export function reorderSteps(steps, id, before) {
 export const PRIORITIES = ["none", "low", "med", "high"];
 
 export const STATUSES = ["To do", "In progress", "Done"];
-const statusOf = (t) => (t.status === 1 || t.status === 2 ? t.status : 0);
+export const statusOf = (t) => (t.status === 1 || t.status === 2 ? t.status : 0);
 
 export function tasksByStatus(tasks) {
   const groups = STATUSES.map(() => []);

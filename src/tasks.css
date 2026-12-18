@@ -71,7 +71,6 @@
 }
 .task.task-receiving {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .step:focus-within .grip {
   opacity: 1;
@@ -177,11 +176,12 @@
   width: auto;
   min-width: 22px;
 }
-.taskline .assign:focus-visible,
-.assignbtn:focus-visible,
-.peoplerow:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--accent);
+/* Keyboard focus on a card's title tints the whole card, not a box inside it. */
+.task .tasktitle:focus-visible {
+  background: none;
+}
+.sections .task:has(.tasktitle:focus-visible) {
+  background: var(--task-card-hover);
 }
 .taskline .watchers {
   display: inline-flex;
@@ -549,14 +549,25 @@
   gap: 12px;
 }
 .sections > .section {
-  display: flex;
-  flex-direction: column;
-  padding: var(--lane-pad);
+  padding: 0;
   border: 0;
   border-radius: calc(12px * var(--rs, 1));
   background: var(--lane);
+  /* Its height animates (useFitHeight); content never spills onto the lane below. */
+  overflow: clip;
+  overflow-clip-margin: 2px;
 }
-.sections .section > header {
+.sections .lanein {
+  display: flex;
+  flex-direction: column;
+  padding: var(--lane-pad);
+}
+/* Each lane is as tall as its own cards, side by side or not. */
+.sections,
+.sections.bystatus {
+  align-items: start;
+}
+.sections .lanein > header {
   gap: 8px;
   min-height: 30px;
   margin: 0 0 6px;
@@ -573,22 +584,22 @@
   font-weight: 600;
   color: var(--muted);
 }
-.sections:not(.bystatus) .section > header .bar {
+.sections:not(.bystatus) .lanein > header .bar {
   margin-left: auto;
   width: clamp(32px, 4vw, 52px);
   height: 3px;
   border-radius: 99px;
 }
-.sections .section > header .pct {
+.sections .lanein > header .pct {
   min-width: 30px;
   font-size: calc(12px * var(--fs, 1));
   color: var(--faint);
 }
-.sections .section > header .ghost {
+.sections .lanein > header .ghost {
   padding: 3px;
   margin-right: -3px;
 }
-.sections .section > header .ghost .lucide {
+.sections .lanein > header .ghost .lucide {
   width: 14px;
   height: 14px;
 }
@@ -642,7 +653,11 @@
 .task.open .tasktitle:not(.editing) {
   cursor: text;
 }
+.task .titleedit {
+  display: flow-root;
+}
 .task .tasktitle.editing {
+  width: calc(100% + 12px);
   margin: 4px -6px;
   padding: 4px 6px;
 }
@@ -650,129 +665,130 @@
   color: var(--faint);
 }
 
-/* One quiet row under the title, only when there is something to show. */
-.taskmeta {
+/* Round 8: a closed card is one line. Everything beside the title sits in fixed slots
+   at the right of its first line (a float, so a long title wraps under it at full
+   width). Set things (flag, assignee, issue, steps) always show; unset tools keep their
+   slot and fade in on hover, keyboard focus or Ctrl, on the card's own background. */
+.taskside {
+  float: right;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 20px;
-  margin: -2px 0 0 28px;
-  padding-bottom: 8px;
-  box-sizing: content-box;
+  gap: 2px;
+  height: 24px;
+  max-width: 75%;
+  /* Centred on the first line; the negative bottom margin keeps line two full width. */
+  margin: calc(8px + (1.35em - 24px) / 2) -4px -12px 8px;
+  font-size: calc(14px * var(--fs, 1));
 }
-.taskmeta .metaspace {
-  flex: 1;
+.taskside > * {
+  flex: none;
 }
-.taskmeta .prio,
-.taskmeta .assign {
+.taskside :is(.prio, .assign, .del) {
   display: grid;
   place-items: center;
-  flex: none;
-  min-width: 18px;
-  height: 20px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
   padding: 0;
-  margin: 0 -2px;
-  border-radius: calc(5px * var(--rs, 1));
+  border-radius: calc(6px * var(--rs, 1));
+  color: var(--faint);
   background: none;
 }
-.taskmeta .prio .lucide {
-  width: 13px;
-  height: 13px;
+.taskside .assign {
+  width: auto;
+}
+.taskside .lucide {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .taskside :is(.prio, .assign, .del):hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  .taskside .del:hover {
+    color: var(--danger, var(--accent));
+  }
+}
+.taskside .prio[data-level="1"] { color: var(--muted); }
+.taskside .prio[data-level="2"] { color: var(--warning, var(--accent)); }
+.taskside .prio[data-level="3"] { color: var(--danger, var(--accent)); }
+.taskside .prio:not([data-level="0"]) .lucide {
   fill: currentColor;
 }
-.taskmeta .issuechip {
+.taskside .planner-avatars > span {
+  box-shadow: none !important;
+}
+.taskside .watchers {
+  display: inline-flex;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+}
+.taskside .issuechip {
   height: 20px;
   padding: 0 4px;
-  margin: 0 -4px;
   gap: 3px;
   font-size: calc(12px * var(--fs, 1));
 }
-.taskmeta .meter {
-  width: 28px;
+.taskside .meter {
+  width: 24px;
   height: 3px;
+  margin: 0 4px;
   border-radius: 99px;
   background: var(--track);
   overflow: hidden;
 }
-.taskmeta .meter i {
+.taskside .meter i {
   display: block;
   height: 100%;
   background: var(--done, var(--accent));
   transition: width 0.32s ease;
 }
-.taskmeta .watchers {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-}
-.taskmeta .planner-avatars > span {
-  box-shadow: none !important;
-}
-.taskmeta .prio[data-level="1"],
-.details .prio[data-level="1"] { color: var(--muted); }
-.taskmeta .prio[data-level="2"],
-.details .prio[data-level="2"] { color: var(--warning, var(--accent)); }
-.taskmeta .prio[data-level="3"],
-.details .prio[data-level="3"] { color: var(--danger, var(--accent)); }
-.details .prio:not([data-level="0"]) .lucide {
-  fill: currentColor;
+/* Status cards name their part: quiet text, never its own line. */
+.taskside .taskpart {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 8em;
+  margin-right: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(12px * var(--fs, 1));
+  color: var(--faint);
 }
 
-/* Card tools: shown on hover, on keyboard focus, or with Ctrl held (reveal.css). */
-.taskacts {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  display: flex;
-  gap: 1px;
-  padding: 2px;
-  border-radius: calc(7px * var(--rs, 1));
-  background: var(--raised);
-  box-shadow: 0 2px 6px var(--shadow);
+/* Unset tools: same spot, invisible until wanted. Opacity only, so nothing moves. */
+.taskside .rev {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity 140ms ease;
 }
-.taskline .taskacts > button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: calc(5px * var(--rs, 1));
-  color: var(--faint);
-  background: none;
-}
-.taskline .taskacts > button:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-.taskline .taskacts > .del:hover {
-  color: var(--danger, var(--accent));
-}
-.taskacts .lucide {
-  width: 14px;
-  height: 14px;
-}
-.task:has(:focus-visible) .taskacts,
-.taskacts:has([aria-expanded="true"]) {
+.task.open .taskside .rev,
+.task:has(:focus-visible) .taskside .rev,
+.taskside .rev[aria-expanded="true"] {
   opacity: 1;
   pointer-events: auto;
 }
 @media (hover: hover) and (pointer: fine) {
-  .task:hover .taskacts {
+  .task:hover .taskside .rev {
     opacity: 1;
     pointer-events: auto;
   }
 }
 @media (hover: none) {
-  /* Touch: the open card carries flag, people and delete, at finger size. */
-  .taskacts {
+  /* Touch has no hover: closed cards give the title the room, open cards show the tools at finger size. */
+  .task:not(.open) .taskside .rev {
     display: none;
   }
-  .details .stepactions :is(.ghost, .assignbtn) {
+  .task.open .taskside {
+    height: 36px;
+    margin-top: calc(8px + (1.35em - 36px) / 2);
+    margin-bottom: -18px;
+  }
+  .task.open .taskside :is(.prio, .assign, .del) {
     min-width: 36px;
-    min-height: 36px;
+    height: 36px;
   }
 }
 
@@ -848,24 +864,37 @@
   padding: 0 8px;
   border-radius: var(--card-r);
   background: var(--raised);
+  cursor: grabbing;
+  scale: 1.02;
+  transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* The lift shadow lives on a layer that only fades, so no shadow repaints while dragging. */
+.task.ghost::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   box-shadow:
     0 10px 22px -8px var(--shadow),
     0 2px 6px var(--shadow);
-  cursor: grabbing;
-  scale: 1.02;
-  transition:
-    scale 160ms cubic-bezier(0.23, 1, 0.32, 1),
-    box-shadow 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  opacity: 1;
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
 }
 @starting-style {
   .task.ghost {
     scale: 1;
-    box-shadow: 0 0 0 transparent;
+  }
+  .task.ghost::after {
+    opacity: 0;
   }
 }
 .task.ghost.settling {
   scale: 1;
-  box-shadow: 0 0 0 transparent;
+}
+.task.ghost.settling::after {
+  opacity: 0;
 }
 .task.ghost .tasktitle {
   display: block;
@@ -892,8 +921,43 @@
 
 @media (prefers-reduced-motion: reduce) {
   .task.ghost,
-  .taskacts,
+  .task.ghost::after,
+  .taskside .rev,
   .sections .task {
     transition: none;
   }
+}
+
+/* Completed: finished cards tuck into one quiet row at the bottom of their part. */
+.sections .donerow {
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: var(--card-r);
+  font-size: calc(13px * var(--fs, 1));
+  color: var(--faint);
+}
+.sections .donerow:hover {
+  color: var(--muted);
+  background: var(--hover);
+}
+.donerow .donechev {
+  display: grid;
+  place-items: center;
+}
+.donerow .lucide {
+  width: 14px;
+  height: 14px;
+}
+.donerow .donecount {
+  font-variant-numeric: tabular-nums;
+}
+.sections .donelist {
+  overflow: clip;
+  overflow-clip-margin: 2px;
+}
+.sections .donelist > .cards {
+  padding-top: 2px;
 }

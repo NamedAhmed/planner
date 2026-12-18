@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { fade, move, snap, useCalm } from "../motion.js";
 import { ArrowRightLeft, GripVertical, PanelBottomClose, PictureInPicture2 } from "lucide-react";
 import { panels } from "./registry.js";
 import { useDropBus } from "./useDropBus.js";
@@ -7,8 +8,8 @@ import { useDismiss } from "./useDismiss.js";
 import "./ctrlHeld.js";
 import "./panels.css";
 
-export const SPRING = { type: "spring", duration: 0.32, bounce: 0.12 };
-const MENU_SPRING = { type: "spring", duration: 0.2, bounce: 0 };
+export const SPRING = move;
+const MENU_SPRING = snap;
 
 /** A tab's right-click menu: move it to another group, or open/return its window. */
 function TabMenu({ menu, ctl, close }) {
@@ -53,8 +54,8 @@ export function PanelBody({ id, props, onPick, animate = true, own = false }) {
   const { Component } = panels[id];
   return (
     <motion.div ref={box} className="panelbody" data-drop={id}
-      initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }}
-      transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
+      initial={animate ? { opacity: 0, y: 4 } : false} animate={{ opacity: 1, y: 0 }}
+      transition={fade}>
       <Component {...props} />
     </motion.div>
   );
@@ -62,8 +63,8 @@ export function PanelBody({ id, props, onPick, animate = true, own = false }) {
 
 export default function Slot({ id, tabs, group, head, className, onPick, ctl, ...props }) {
   const box = useRef();
-  // Reduced motion: tabs and the pill jump straight to their new place.
-  const still = useReducedMotion();
+  // Reduced motion (OS or Appearance): tabs and the pill jump straight to their new place.
+  const still = useCalm();
   // Drops land on the body or on a tab (a tab delivers to its panel).
   useDropBus(box, { p: props.p, say: props.say, onPick });
   const mounted = useRef(false);

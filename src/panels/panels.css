@@ -20,7 +20,9 @@
 
 
 .panel.slot { container-type: inline-size; }
-.slot button:focus-visible { outline-offset: -2px; }
+/* The active tab already has its pill; keyboard focus brightens the pill instead of adding a box. */
+.slottabs button[aria-pressed="true"]:focus-visible { background: none; }
+.slottabs button:focus-visible .tabpill { background: color-mix(in srgb, var(--text) 10%, var(--raised)); }
 .panelbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .slot .drawingview { background: var(--panel); border-radius: 8px; overflow: hidden; }
 .panelbody.receiving .drawingview { background: transparent; }
