@@ -8,7 +8,7 @@ A project in the To-do app can live in Planner. Its tasks stay in Planner; the T
 - A Planner project is a to-do task with `kind: 'project'` and `planner: <Planner project id>`. The To-do app calls `link:create` with its own id, so retries are safe.
 - The To-do app talks to Planner's Convex with the same Supabase access token (both apps use one Supabase project). Code: `src/planner.js` in the To-do repo.
 - `convex/link.ts`: `create`, `tasks` (live, compact), `setStatus`, `addTask`. Only the owner or an invited email gets in. Anonymous calls are refused. Writes go through `mergeProjects`, the same merge as `projects.save`, so open Planner tabs keep their edits. Pure logic lives in `src/sync/link.js` and is tested in `tests/link.test.mjs`.
-- `?p=<id>` opens your own or shared project straight away. A new linked project opens on "What are the parts?" so you can set it up.
+- `?p=<id>` opens your own or shared project straight away. A new linked project opens on "What are the parts?".
 - Move to Planner copies an existing to-do project's steps. It only links after Planner has the copy. Steps in the To-do app are never deleted; Unlink from Planner shows them again.
 
 ## Env vars (To-do app)
@@ -24,4 +24,4 @@ Without `VITE_CONVEX_URL` the choice is hidden and the app works as before.
 1. Planner: `npx convex deploy` (adds `link:*` to production), then deploy the Planner site.
 2. To-do app: set the two env vars in Vercel, then deploy.
 
-Deploying the To-do app first is harmless: Planner projects show "Couldn't load from Planner" until step 1 is live.
+To-do first is harmless: Planner projects show "Couldn’t load from Planner" until step 1 is live.
