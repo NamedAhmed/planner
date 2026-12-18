@@ -15,7 +15,7 @@ export const panels = {
   parts: { name: "Parts", icon: ListChecks, blurb: "Tasks grouped by part", Component: PartsPanel, plan: true },
   status: { name: "Status", icon: Kanban, blurb: "Tasks grouped by status", Component: StatusPanel, plan: true },
   sketch: { name: "Whiteboard", icon: PencilRuler, blurb: "Draw and drop reference images", Component: SketchPanel },
-  doc: { name: "Doc", icon: FileText, blurb: "Type @ to link a task or - to capture an idea", Component: DocPanel },
+  doc: { name: "Doc", icon: FileText, blurb: "Type / for blocks, [[ to link a task", Component: DocPanel },
   files: { name: "Files", icon: Files, blurb: "Files and links. Drag one onto a task", Component: FilesPanel },
   diagram: { name: "Diagram", icon: Network, blurb: "Drag between tasks to connect them", Component: DiagramPanel },
   repo: { name: "GitHub", icon: GitBranch, blurb: "Import issues from a public repo", Component: RepoPanel },

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { canDrop, dropPoint, prepareDrop, readDrag, receive } from "./drop.js";
+import { canDrop, dropPoint, mime, prepareDrop, readDrag, receive } from "./drop.js";
 import { nodeHeight, nodeWidth } from "./diagramModel.js";
 import { pipPointerDown } from "./popout.js";
 
@@ -78,6 +78,9 @@ export function useDropBus(root, { p, say, onPick }) {
       e.dataTransfer.dropEffect = "copy";
     }
     function nativeDrop(e) {
+      // Text dragged inside or into the doc editor is the editor's own drop.
+      const dt = e.dataTransfer;
+      if (e.target.closest?.(".ProseMirror") && !dt.files.length && !dt.types.includes(mime)) return clear();
       e.preventDefault();
       const { clientX: x, clientY: y } = e;
       try {

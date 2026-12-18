@@ -1,6 +1,6 @@
 import { localFiles, reference } from "../localFiles.js";
 import { uid } from "../model.js";
-import { pagesOf } from "./docModel.js";
+import { receiveDoc } from "./docModel.js";
 import { boardPoint, placeItems } from "./boardModel.js";
 import { safeURL } from "./urls.js";
 import { fileKey } from "./assets.jsx";
@@ -79,6 +79,7 @@ async function assetFor(project, payload) {
 }
 
 export function dropPoint(target, x, y) {
+  if (target.querySelector(".docedit")) return { x, y, client: true };
   const svg = target.querySelector(".drawingview svg");
   if (svg) return boardPoint(svg, x, y);
   const canvas = target.querySelector(".diagram .canvas");
@@ -108,14 +109,7 @@ export function receive(p, id, assets, point) {
     const fresh = assets.filter((a) => a.kind === "link" && !have.has(a.url));
     return fresh.length ? { bookmarks: [...(p.bookmarks || []), ...fresh.map((a) => ({ id: uid(), name: a.name, url: a.url, added: Date.now() }))] } : {};
   }
-  if (id === "doc") {
-    const pages = pagesOf(p);
-    const page = pages.find((a) => a.id === p.activeDoc) || pages[0];
-    const attached = assets.map((a) => ({ ...a, id: uid() }));
-    return { pages: pages.map((a) => a !== page ? a : {
-      ...page, attachments: [...(page.attachments || []), ...attached],
-    }) };
-  }
+  if (id === "doc") return receiveDoc(p, assets, point);
   if (id === "diagram") {
     const diagramAssets = [...(p.diagramAssets || [])];
     const positions = { ...p.nodePositions };

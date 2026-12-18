@@ -1,0 +1,90 @@
+{
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "Alpha",
+   "tag": "Art",
+   "status": 1,
+   "steps": [],
+   "description": "",
+   "assignee": "",
+   "priority": 0,
+   "links": []
+  },
+  {
+   "id": "t2",
+   "title": "Beta build",
+   "tag": "Code",
+   "status": 2,
+   "steps": [],
+   "description": "",
+   "assignee": "",
+   "priority": 0,
+   "links": []
+  },
+  {
+   "id": "6af32047-2f44-40ec-a619-1830c673d8ac",
+   "title": "Enemy behaviour",
+   "tag": "Code",
+   "status": 0,
+   "description": "",
+   "steps": []
+  }
+ ],
+ "sections": [
+  "Art",
+  "Code"
+ ],
+ "pages": [
+  {
+   "id": "home",
+   "name": "Notes",
+   "text": "# Plan\nIntro with **bold**, *italic*, _also italic_, ~~gone~~, `code` and [docs](https://example.com/docs).\n\n## Ideas\n✓ Enemy behaviour\n- Sound pass\n  - nested idea\n* star bullet\n### Checks\n- [ ] write tests\n- [x] ship demo\n1. first\n2. second\n> quoted line\n> second quote\n---\n```js\nconst a = 1;\n\n```\nSee [[Alpha]]\ntrailing [[Gone task]]",
+   "refs": [
+    {
+     "taskId": "6af32047-2f44-40ec-a619-1830c673d8ac",
+     "start": 118,
+     "end": 135,
+     "converted": true
+    },
+    {
+     "taskId": "t1",
+     "start": 304,
+     "end": 313
+    },
+    {
+     "taskId": "deleted",
+     "start": 323,
+     "end": 336
+    }
+   ]
+  },
+  {
+   "id": "pg2",
+   "name": "Second",
+   "text": "Just text\n\n- [[Beta build]] next",
+   "refs": [
+    {
+     "taskId": "t2",
+     "start": 13,
+     "end": 27
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a1",
+     "kind": "image",
+     "name": "shot.png",
+     "ref": "r1",
+     "ratio": 0.5
+    },
+    {
+     "id": "a2",
+     "kind": "file",
+     "name": "spec.pdf",
+     "ref": "r2"
+    }
+   ]
+  }
+ ]
+}

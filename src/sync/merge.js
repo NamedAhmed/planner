@@ -1,12 +1,14 @@
 // Pure merge of two project docs. No DOM, no network.
 // Lists merged by id with per-item `updatedAt` (ms) last-writer-wins.
-// Deletions are tombstones in `doc.deleted`: { "task:<id>": ts, "member:<id>": ts, "section:<name>": ts }.
+// Deletions are tombstones in `doc.deleted`: { "task:<id>": ts, "member:<id>": ts, "page:<id>": ts, "section:<name>": ts }.
 // Sections may be plain strings (current model) or {id|name, updatedAt}; string sections take
 // their timestamp from `doc.sectionStamps[name]`.
 
 const LISTS = [
   ["tasks", "task"],
   ["members", "member"],
+  // Doc pages merge by id, so two people editing different pages both keep their work.
+  ["pages", "page"],
 ];
 
 const keyOf = (x) => (typeof x === "string" ? x : x?.id ?? x?.name);
@@ -58,6 +60,7 @@ export function mergeProjects(local, remote) {
   const out = { ...base };
 
   for (const [field, prefix] of LISTS) {
+    if (!local[field] && !remote[field]) continue;
     const merged = mergeList(local[field], remote[field], prefix, local, remote, deleted);
     // order from the winning doc first, so reorders by the latest writer stick
     const winner = base === local ? local : remote;
@@ -89,6 +92,7 @@ export function stampChanges(prev, next, now = Date.now()) {
   const deleted = { ...(next.deleted || prev.deleted || {}) };
   let changed = false;
   for (const [field, prefix] of LISTS) {
+    if (!prev[field] && !next[field]) continue;
     const before = new Map((prev[field] || []).map((x) => [x.id, x]));
     const seen = new Set();
     out[field] = (next[field] || []).map((x) => {
