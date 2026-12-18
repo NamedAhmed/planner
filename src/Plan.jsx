@@ -10,6 +10,7 @@ import {
 import { animate } from "motion";
 import {
   Check,
+  ChevronRight,
   Flag,
   GripVertical,
   Plus,
@@ -33,6 +34,7 @@ import {
   reorderTask,
   sectionOf,
   sectionsOf,
+  statusOf,
   tasksByStatus,
   toggleTask,
   uid,
@@ -41,12 +43,9 @@ import {
 const typing = (el) =>
   el?.closest?.("input,textarea,select,[contenteditable=true]");
 
-// One spring for everything that moves: quick, barely any overshoot, interruptible.
-const spring = { type: "spring", visualDuration: 0.3, bounce: 0.1 };
-const snug = { type: "spring", visualDuration: 0.25, bounce: 0 };
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { calm, fade, leave, move, pop, size, snap, tap, useReduced } from "./motion";
 // Controls inside a card do their own thing; everything else on the card opens it.
-const OWN = "button:not(.tasktitle),a,input,textarea,select,label,.details,.peoplemenu";
+const OWN = "button,a,input,textarea,select,label,.details,.peoplemenu";
 
 export function Ring({ tasks }) {
   const { completed, doing, percent } = progress(tasks);
@@ -112,7 +111,7 @@ function locate(box, x, y, id) {
   }
   if (!best) return null;
   const next = [...best.querySelectorAll("[data-task]")]
-    .filter((el) => el.dataset.task !== id)
+    .filter((el) => el.dataset.task !== id && !el.closest(".donelist"))
     .find((el) => {
       const b = (el.querySelector(".taskline") || el).getBoundingClientRect();
       return y < b.top + b.height / 2;
@@ -150,12 +149,12 @@ function useTaskDrag(p, patch) {
       ? l.box.querySelector(`[data-task="${CSS.escape(drag.id)}"]`)
       : null;
     const r = el?.getBoundingClientRect();
-    if (!r || reduced() || r.bottom < 0 || r.top > innerHeight) return done();
+    if (!r || calm() || r.bottom < 0 || r.top > innerHeight) return done();
     l.ghost.classList.add("settling");
     animate(
       l.ghost,
       { transform: `translate3d(${r.left}px, ${r.top}px, 0)` },
-      snug,
+      snap,
     ).then(done, done);
   }, [drag]);
 
@@ -252,13 +251,13 @@ function useTaskDrag(p, patch) {
       const b = line.getBoundingClientRect();
       s.dx = s.px - b.left;
       s.dy = s.py - b.top;
-      // A copy of the card without its open details or hover tools.
+      // A copy of the card without its open details or unset hover tools.
       const g = line.cloneNode(true);
       g.removeAttribute("style");
       g.removeAttribute("data-task");
       g.classList.add("ghost");
       g.classList.remove("open");
-      for (const n of g.querySelectorAll(".details,.taskacts")) n.remove();
+      for (const n of g.querySelectorAll(".details,.rev")) n.remove();
       g.style.width = b.width + "px";
       g.style.transformOrigin = `${s.dx}px ${s.dy}px`;
       document.body.append(g);
@@ -354,7 +353,7 @@ const memberName = (m) =>
   typeof m === "string" ? m : m?.name || m?.email || m?.id || "";
 
 /** Drag a step by its grip; the list reorders live and saves on release. */
-function Steps({ t, change, children }) {
+function Steps({ t, change }) {
   const steps = t.steps || [];
   const [order, setOrder] = useState(null);
   const shown = order || steps;
@@ -441,7 +440,6 @@ function Steps({ t, change, children }) {
             }
           }}
         />
-        {children}
       </div>
     </div>
   );
@@ -530,13 +528,19 @@ function PeopleMenu({ anchor, members, chosen, toggle, clear, close }) {
     </button>
   );
   return createPortal(
-    <div
+    <motion.div
       ref={box}
       className="peoplemenu"
       role="menu"
       aria-label="Assign"
       tabIndex={-1}
-      style={pos || { left: 0, top: 0, visibility: "hidden" }}
+      style={{
+        ...(pos || { left: 0, top: 0, visibility: "hidden" }),
+        transformOrigin: pos && pos.top < anchor.getBoundingClientRect().top ? "bottom left" : "top left",
+      }}
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={snap}
       onKeyDown={key}
     >
       {search && (
@@ -575,20 +579,23 @@ function PeopleMenu({ anchor, members, chosen, toggle, clear, close }) {
             </>,
           );
         })}
-        {!shown.length && <div className="peoplenone">No match</div>}
+        {!shown.length && (
+          <div className="peoplenone">
+            {q ? "No match" : "Share the project to add people."}
+          </div>
+        )}
       </div>
-    </div>,
+    </motion.div>,
     document.body,
   );
 }
 
-/** Assignee trigger. `slot` is the tiny avatar on the row; otherwise it is the details button. */
-function Assign({ t, members, change, slot }) {
+/** Assignee trigger on the card: avatars when assigned, otherwise a person icon. */
+function Assign({ t, members, change, className = "" }) {
   const [open, setOpen] = useState(false);
   const btn = useRef(null);
   const ids = assignedIds(t);
   const people = ids.map((id) => findMember(members, id) || id);
-  if (!members.length && !ids.length) return null;
   const set = (list) => {
     const known = list.filter(Boolean);
     change({ assignees: known, assignee: known[0] || "" });
@@ -602,7 +609,7 @@ function Assign({ t, members, change, slot }) {
       <button
         ref={btn}
         type="button"
-        className={slot ? "assign" : "ghost assignbtn"}
+        className={"assign " + className}
         aria-haspopup="menu"
         aria-expanded={open}
         title={
@@ -613,7 +620,7 @@ function Assign({ t, members, change, slot }) {
         onClick={() => setOpen(!open)}
       >
         {people.length ? (
-          <Avatars members={people} max={slot ? 2 : 3} size={slot ? 18 : 16} />
+          <Avatars members={people} max={2} size={18} />
         ) : (
           <User />
         )}
@@ -662,7 +669,7 @@ function Prio({ t, change, className = "prio" }) {
   );
 }
 
-function Details({ t, change, remove, close, members }) {
+function Details({ t, change, close }) {
   return (
     <motion.div
       className="details"
@@ -670,15 +677,12 @@ function Details({ t, change, remove, close, members }) {
       animate={{
         height: "auto",
         opacity: 1,
-        transition: { height: snug, opacity: { duration: 0.2 } },
+        transition: { height: size, opacity: fade },
       }}
       exit={{
         height: 0,
         opacity: 0,
-        transition: {
-          height: { duration: 0.2, ease: [0.23, 1, 0.32, 1] },
-          opacity: { duration: 0.1 },
-        },
+        transition: { height: { ...size, visualDuration: 0.22 }, opacity: leave },
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -687,13 +691,7 @@ function Details({ t, change, remove, close, members }) {
         }
       }}
     >
-      <Steps t={t} change={change}>
-        <Prio t={t} change={change} className="ghost prio" />
-        <Assign {...{ t, members, change }} />
-        <button className="ghost" title={"Delete " + t.title} onClick={remove}>
-          <Trash2 />
-        </button>
-      </Steps>
+      <Steps t={t} change={change} />
     </motion.div>
   );
 }
@@ -707,7 +705,7 @@ function TaskTick({ t, change }) {
       aria-pressed={active ? "mixed" : done}
       title={(done ? "Reopen " : active ? "Complete " : "Start ") + t.title}
       whileTap={{ scale: 0.86 }}
-      transition={spring}
+      transition={snap}
       onClick={() => change(toggleTask(t))}
     >
       <AnimatePresence initial={false}>
@@ -717,8 +715,8 @@ function TaskTick({ t, change }) {
             className="tickmark"
             initial={{ scale: 0.4, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.1 } }}
-            transition={{ type: "spring", visualDuration: 0.25, bounce: 0.15 }}
+            exit={{ scale: 0.6, opacity: 0, transition: leave }}
+            transition={pop}
           >
             <Check />
           </motion.span>
@@ -728,11 +726,17 @@ function TaskTick({ t, change }) {
   );
 }
 
-/** The card title: opens the card when closed, renames when open. Double-click renames. */
+/**
+ * The card title: opens the card when closed, renames when open. Double-click renames.
+ * A span, not a button, so a long title wraps under the right-hand icons instead of
+ * keeping a narrow column beside them.
+ */
 function TaskTitle({ t, open, toggle, save }) {
   const [editing, edit] = useState(false);
   if (editing)
     return (
+      // flow-root: the field takes the width left beside the icons instead of dropping below them.
+      <span className="titleedit">
       <input
         className="inplace editing tasktitle"
         aria-label={t.title}
@@ -753,18 +757,27 @@ function TaskTitle({ t, open, toggle, save }) {
           }
         }}
       />
+      </span>
     );
+  const act = () => (open ? edit(true) : toggle());
   return (
-    <button
-      type="button"
+    <span
+      role="button"
+      tabIndex={0}
       className="inplace tasktitle"
       aria-expanded={open}
       title={open ? "Rename " + t.title : undefined}
-      onClick={() => (open ? edit(true) : toggle())}
+      onClick={act}
       onDoubleClick={() => edit(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          act();
+        }
+      }}
     >
       {t.title}
-    </button>
+    </span>
   );
 }
 
@@ -773,6 +786,7 @@ function Row({
   ref,
   t,
   p,
+  part,
   members,
   patch,
   open,
@@ -781,7 +795,6 @@ function Row({
   begin,
   watchers,
   fresh,
-  ids,
 }) {
   const present = useIsPresent();
   const moving = drag?.id === t.id;
@@ -798,17 +811,18 @@ function Row({
       data-task={present ? t.id : undefined}
       layout={moving ? false : "position"}
       layoutId={moving ? undefined : t.id}
-      initial={fresh ? { opacity: 0, scale: 0.96 } : false}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={fresh ? { opacity: 0, scale: 0.96, y: -4 } : false}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
       exit="gone"
-      custom={ids}
       variants={{
-        gone: (ids) =>
-          ids?.has(t.id)
+        // `shown`: ids drawn somewhere in this view. One of those is a move, and its new
+        // copy flies in with layoutId; anything else (deleted, tucked into Completed) fades down.
+        gone: (shown) =>
+          shown?.has(t.id)
             ? { opacity: 0, transition: { duration: 0 } }
-            : { opacity: 0, scale: 0.96, transition: { duration: 0.14 } },
+            : { opacity: 0, scale: 0.97, y: 6, transition: leave },
       }}
-      transition={spring}
+      transition={move}
       onPointerDown={(e) => begin(e, t)}
       onClick={(e) => {
         if (!e.currentTarget.contains(e.target) || e.target.closest(OWN))
@@ -817,7 +831,7 @@ function Row({
         setOpen(open ? "" : t.id);
       }}
     >
-      <Card {...{ t, p, members, patch, open, setOpen, watchers }} />
+      <Card {...{ t, p, part, members, patch, open, setOpen, watchers }} />
     </motion.div>
   );
 }
@@ -825,9 +839,13 @@ function Row({
 const sameWatchers = (a = [], b = []) =>
   a.length === b.length && a.every((w, i) => w === b[i]);
 
-/** What's inside a card. Skips re-rendering unless the task, project or open state changes. */
+/**
+ * What's inside a card: one line. The title wraps; everything else sits at the right of
+ * its first line in fixed slots, so setting a flag or hovering never changes the height.
+ * Skips re-rendering unless the task, project or open state changes.
+ */
 const Card = React.memo(
-  function Card({ t, p, members, patch, open, setOpen, watchers }) {
+  function Card({ t, p, part, members, patch, open, setOpen, watchers }) {
     const checked = t.steps?.filter((s) => s.done).length;
     const assigned = assignedIds(t).length > 0;
     const change = (obj, key) =>
@@ -839,17 +857,55 @@ const Card = React.memo(
       setOpen("");
       patch({ tasks: p.tasks.filter((a) => a.id !== t.id) });
     };
-    const meta =
-      t.priority > 0 ||
-      t.issue ||
-      t.steps?.length > 0 ||
-      watchers?.length > 0 ||
-      (assigned && !open);
     return (
       <>
         <div className="taskline">
           <TaskTick t={t} change={change} />
           <div className="tasktext">
+            <div className="taskside">
+              {part && (
+                <span className="taskpart" title={"Part: " + part}>
+                  {part}
+                </span>
+              )}
+              <IssueChip issue={t.issue} />
+              {t.steps?.length > 0 && (
+                <span
+                  className="meter"
+                  role="img"
+                  aria-label={checked + " of " + t.steps.length + " steps done"}
+                  title={checked + " of " + t.steps.length + " steps done"}
+                >
+                  <i style={{ width: (checked / t.steps.length) * 100 + "%" }} />
+                </span>
+              )}
+              {watchers?.length > 0 && (
+                <span
+                  className="watchers"
+                  title={watchers.map(memberName).join(", ") + " viewing"}
+                >
+                  <Avatars members={watchers} max={3} size={16} />
+                </span>
+              )}
+              <Prio
+                t={t}
+                change={change}
+                className={"prio" + (t.priority > 0 ? "" : " rev")}
+              />
+              <Assign
+                slot
+                className={assigned ? "" : "rev"}
+                {...{ t, members, change }}
+              />
+              <button
+                type="button"
+                className="del rev"
+                title={"Delete " + t.title}
+                onClick={remove}
+              >
+                <Trash2 />
+              </button>
+            </div>
             <TaskTitle
               t={t}
               open={open}
@@ -857,56 +913,14 @@ const Card = React.memo(
               save={(title) => change({ title })}
             />
           </div>
-          {!open && (
-            <div className="taskacts">
-              {!(t.priority > 0) && <Prio t={t} change={change} />}
-              {!assigned && <Assign slot {...{ t, members, change }} />}
-              <button
-                type="button"
-                className="del"
-                title={"Delete " + t.title}
-                onClick={remove}
-              >
-                <Trash2 />
-              </button>
-            </div>
-          )}
         </div>
-        {meta && (
-          <div className="taskmeta">
-            {t.priority > 0 && <Prio t={t} change={change} />}
-            <IssueChip issue={t.issue} />
-            {t.steps?.length > 0 && (
-              <span
-                className="meter"
-                role="img"
-                aria-label={checked + " of " + t.steps.length + " steps done"}
-                title={checked + " of " + t.steps.length + " steps done"}
-              >
-                <i style={{ width: (checked / t.steps.length) * 100 + "%" }} />
-              </span>
-            )}
-            <span className="metaspace" />
-            {watchers?.length > 0 && (
-              <span
-                className="watchers"
-                title={watchers.map(memberName).join(", ") + " viewing"}
-              >
-                <Avatars members={watchers} max={3} size={18} />
-              </span>
-            )}
-            {assigned && !open && <Assign slot {...{ t, members, change }} />}
-          </div>
-        )}
         <AnimatePresence initial={false}>
           {open && (
             <Details
               key="details"
               t={t}
-              members={members}
               change={change}
               close={() => setOpen("")}
-              remove={remove}
             />
           )}
         </AnimatePresence>
@@ -916,6 +930,7 @@ const Card = React.memo(
   (a, b) =>
     a.t === b.t &&
     a.p === b.p &&
+    a.part === b.part &&
     a.open === b.open &&
     a.patch === b.patch &&
     a.members === b.members &&
@@ -923,10 +938,103 @@ const Card = React.memo(
     sameWatchers(a.watchers, b.watchers),
 );
 
+/**
+ * A lane fits its own content and glides to a new height when cards come and go.
+ * Small changes (a card's details opening, which already animate) follow directly.
+ */
+function useFitHeight(outer, inner) {
+  useLayoutEffect(() => {
+    const o = outer.current,
+      i = inner.current;
+    let last = null,
+      run = null;
+    const ro = new ResizeObserver(() => {
+      const h = i.offsetHeight;
+      if (h === last) return;
+      const from = last;
+      last = h;
+      if (run) {
+        run.stop();
+        run = null;
+      } else if (from == null || calm() || Math.abs(h - from) < 24) return;
+      const start = o.style.height ? parseFloat(getComputedStyle(o).height) : from;
+      o.style.height = start + "px";
+      const a = (run = animate(o, { height: [start + "px", h + "px"] }, size));
+      a.then(() => {
+        if (run !== a) return;
+        run = null;
+        o.style.height = "";
+      });
+    });
+    ro.observe(i);
+    return () => {
+      ro.disconnect();
+      run?.stop();
+    };
+  }, []);
+}
+
+// A completed task stays where it was for a moment, so a misclick can be undone with
+// another click, then tucks into its part's Completed row. Shared by every Plan view.
+const LINGER = 3000;
+const lastStatus = new Map();
+const lingering = new Map(); // task id -> when it tucks away
+function noteStatuses(tasks) {
+  const now = Date.now();
+  for (const t of tasks) {
+    const s = statusOf(t),
+      was = lastStatus.get(t.id);
+    if (s === 2 && was != null && was !== 2) lingering.set(t.id, now + LINGER);
+    else if (s !== 2) lingering.delete(t.id);
+    lastStatus.set(t.id, s);
+  }
+}
+const lingers = (id) => (lingering.get(id) || 0) > Date.now();
+const tucked = (t) => statusOf(t) === 2 && !lingers(t.id);
+
+/** "Completed (n)": collapsed by default, opens to the finished cards. */
+function DoneRow({ count, expanded, toggle }) {
+  return (
+    <motion.button
+      type="button"
+      className="donerow"
+      aria-expanded={expanded}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={fade}
+      whileTap={{ scale: 0.98 }}
+      onClick={toggle}
+    >
+      <motion.span
+        className="donechev"
+        animate={{ rotate: expanded ? 90 : 0 }}
+        transition={snap}
+      >
+        <ChevronRight />
+      </motion.span>
+      <span>Completed</span>
+      <motion.span
+        key={count}
+        className="donecount"
+        initial={{ scale: 1.35, opacity: 0.4 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={pop}
+      >
+        {count}
+      </motion.span>
+    </motion.button>
+  );
+}
+
 function Section({
   name,
   status,
   rows,
+  all = rows,
+  done,
+  expanded,
+  toggleDone,
+  partOf,
   fallback,
   p,
   patch,
@@ -939,11 +1047,14 @@ function Section({
   adding,
   add,
   peers,
-  ids,
+  shown,
   fresh,
 }) {
   const byStatus = status != null;
-  const stats = progress(rows);
+  const stats = progress(all);
+  const lane = useRef(null);
+  const body = useRef(null);
+  useFitHeight(lane, body);
   const members = p.members || NONE;
   const slot = drag?.target?.section === name ? drag.target : null;
   function drop(e) {
@@ -954,16 +1065,18 @@ function Section({
   }
   return (
     <section
+      ref={lane}
       className="section"
       data-section={name}
       data-status={status}
       onDragOver={byStatus ? undefined : (e) => e.preventDefault()}
       onDrop={byStatus ? undefined : drop}
     >
+      <div className="lanein" ref={body}>
       {byStatus ? (
         <header>
           <span className="sectionname">{name}</span>
-          <span className="statuscount">{rows.length}</span>
+          <span className="statuscount">{all.length}</span>
         </header>
       ) : (
         <header
@@ -997,7 +1110,7 @@ function Section({
         </header>
       )}
       <div className="cards">
-        <AnimatePresence initial={false} mode="popLayout" custom={ids}>
+        <AnimatePresence initial={false} mode="popLayout" custom={shown}>
           {rows.flatMap((t) => [
             slot?.before === t.id && (
               <div
@@ -1010,13 +1123,13 @@ function Section({
               key={t.id}
               t={t}
               p={p}
+              part={partOf?.(t)}
               members={members}
               patch={patch}
               open={open === t.id}
               setOpen={setOpen}
               drag={drag}
               begin={begin}
-              ids={ids}
               fresh={fresh(t.id)}
               watchers={peers?.filter((x) => x.taskId === t.id)}
             />,
@@ -1077,11 +1190,51 @@ function Section({
           }}
         />
       ) : (
-        <button className="addbutton" onClick={() => add({ name, seed: "" })}>
+        <motion.button
+          className="addbutton"
+          whileTap={tap}
+          transition={snap}
+          onClick={() => add({ name, seed: "" })}
+        >
           <Plus />
           Add task
-        </button>
+        </motion.button>
       )}
+      {done?.length > 0 && (
+        <DoneRow count={done.length} expanded={expanded} toggle={toggleDone} />
+      )}
+      <AnimatePresence initial={false}>
+        {expanded && done?.length > 0 && (
+          <motion.div
+            key="done"
+            className="donelist"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1, transition: { height: size, opacity: fade } }}
+            exit={{ height: 0, opacity: 0, transition: { height: size, opacity: leave } }}
+          >
+            <div className="cards">
+              <AnimatePresence initial={false} mode="popLayout" custom={shown}>
+                {done.map((t) => (
+                  <Row
+                    key={t.id}
+                    t={t}
+                    p={p}
+                    members={members}
+                    patch={patch}
+                    open={open === t.id}
+                    setOpen={setOpen}
+                    drag={drag}
+                    begin={begin}
+                    fresh={fresh(t.id)}
+                    watchers={peers?.filter((x) => x.taskId === t.id)}
+                  />
+                ))}
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      </div>
     </section>
   );
 }
@@ -1243,11 +1396,13 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   // Parts and Status can both be on screen; only one answers quick add and type-anywhere.
   const primary = primaryPlan == null || primaryPlan === view;
   const [open, setOpen] = useState("");
+  const reducedMotion = useReduced();
   const root = useTaskDrops(p, patch, say, setOpen);
   useEffect(() => {
     if (primary) setViewing?.(open);
   }, [open, primary]);
-  // An open card closes when you press anywhere else, so no details linger.
+  // An open card closes when you click anywhere else, so no details linger. On the click,
+  // not the press: closing shifts the layout, and a tap must still land where it was aimed.
   useLayoutEffect(() => {
     if (!open) return;
     const away = (e) => {
@@ -1258,8 +1413,8 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
         return;
       setOpen("");
     };
-    window.addEventListener("pointerdown", away, true);
-    return () => window.removeEventListener("pointerdown", away, true);
+    window.addEventListener("click", away, true);
+    return () => window.removeEventListener("click", away, true);
   }, [open]);
   const [adding, add] = useState(null); // { name, seed }
   const [last, remember] = useState({});
@@ -1267,13 +1422,56 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   const fallback = sections.includes(last[p.id]) ? last[p.id] : sections[0];
   const groups = byStatus ? tasksByStatus(p.tasks) : null;
   const { drag, begin } = useTaskDrag(p, patch);
-  // Ids on screen last render: a new id animates in, a known one is a move.
-  const ids = new Set(p.tasks.map((t) => t.id));
+  noteStatuses(p.tasks);
+  // Parts: finished cards tuck into each part's Completed row; which rows are open is local.
+  const [opened, setOpened] = useState(() => new Set());
+  const [, wake] = useState(0);
+  const lanes = (byStatus ? STATUSES : sections).map((name, i) => {
+    if (byStatus) return { name, rows: groups[i] };
+    const all = p.tasks.filter((t) => sectionOf(t) === name);
+    const key = p.id + "\n" + name;
+    return {
+      name,
+      all,
+      rows: all.filter((t) => !tucked(t)),
+      done: all.filter(tucked),
+      expanded: opened.has(key),
+      toggleDone: () =>
+        setOpened((o) => {
+          const n = new Set(o);
+          n.has(key) ? n.delete(key) : n.add(key);
+          return n;
+        }),
+    };
+  });
+  // Wake when the next lingering card is due to tuck away. An open card waits until it closes.
+  useEffect(() => {
+    if (byStatus) return;
+    const now = Date.now();
+    const due = p.tasks
+      .map((t) => lingering.get(t.id))
+      .filter((at) => at > now);
+    if (!due.length) return;
+    const timer = setTimeout(() => {
+      const at = Date.now();
+      for (const [id, until] of lingering)
+        if (until <= at)
+          id === open ? lingering.set(id, at + 1200) : lingering.delete(id);
+      wake((n) => n + 1);
+    }, Math.min(...due) - now + 20);
+    return () => clearTimeout(timer);
+  });
+  // Cards drawn last render: a new one animates in, a known one is a move.
+  const shown = new Set(
+    lanes.flatMap((l) => [...l.rows, ...(l.expanded ? l.done : [])]).map((t) => t.id),
+  );
   const seen = useRef(null);
   const fresh = (id) => seen.current != null && !seen.current.has(id);
   useEffect(() => {
-    seen.current = ids;
+    seen.current = shown;
   });
+  // Status cards name their part, when there is more than one.
+  const partOf = byStatus && sections.length > 1 ? sectionOf : undefined;
   const keep = (name) => remember((m) => ({ ...m, [p.id]: name }));
   const live = useRef();
   live.current = { fallback: byStatus ? STATUSES[0] : fallback };
@@ -1318,26 +1516,24 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   }, [add, primary]);
 
   return (
-    <MotionConfig reducedMotion="user" transition={spring}>
-      <LayoutGroup id={view}>
+    <MotionConfig reducedMotion={reducedMotion} transition={move}>
+      {/* Its own group: card moves never make the Dock re-measure its tabs. */}
+      <LayoutGroup id={view} inherit="id">
       <motion.div
         ref={root}
         layoutScroll
         className={"sections" + (byStatus ? " bystatus" : "")}
       >
-        {(byStatus ? STATUSES : sections).map((name, i) => (
+        {lanes.map((lane, i) => (
           <Section
-            key={(byStatus ? "status:" : "part:") + name}
+            key={(byStatus ? "status:" : "part:") + lane.name}
             status={byStatus ? i : undefined}
-            rows={
-              byStatus
-                ? groups[i]
-                : p.tasks.filter((t) => sectionOf(t) === name)
-            }
+            {...lane}
+            partOf={partOf}
             fallback={fallback}
-            {...{ name, p, patch, say, open, setOpen, drag, begin, peers }}
-            {...{ ids, fresh }}
-            adding={adding?.name === name ? adding : null}
+            {...{ p, patch, say, open, setOpen, drag, begin, peers }}
+            {...{ shown, fresh }}
+            adding={adding?.name === lane.name ? adding : null}
             add={add}
             remember={keep}
           />

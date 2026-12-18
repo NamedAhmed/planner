@@ -62,9 +62,29 @@ button[aria-pressed="true"] {
   color: var(--text);
   background: var(--hover);
 }
-:is(button, input, textarea, [role="separator"]):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* Press feedback: a small give under the finger. Wide rows and tabs stay still. */
+button:not(:disabled):active {
+  scale: 0.96;
+}
+button {
+  transition:
+    background 0.17s,
+    color 0.17s,
+    scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+:is(.slottabs, .peoplelist, [role="menu"], .sections .donerow, .sections .addbutton) button:active,
+:is([role="menuitem"], [role="menuitemcheckbox"], .tick, .sections .donerow, .sections .addbutton):active {
+  scale: none;
+}
+/* Focus: one quiet treatment everywhere. Keyboard focus tints the control; fields show
+   only their caret. No outlines, no rings, so nothing ever draws a box around a box. */
+:focus,
+:focus-visible {
+  outline: none;
+}
+:where(button, a, summary, [role="button"], [role="separator"], [role="tab"]):focus-visible {
+  color: var(--text);
+  background-color: var(--focus-tint, color-mix(in srgb, var(--text) 12%, transparent));
 }
 .lucide {
   width: 17px;
@@ -221,7 +241,6 @@ p {
 }
 .newproject:focus {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .archived {
   display: flex;
@@ -349,7 +368,6 @@ p {
   border-radius: calc(8px * var(--rs, 1));
   padding: 3px 6px;
   background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .section .bar {
   margin-left: auto;
@@ -572,7 +590,6 @@ p {
 .newsection:focus {
   padding-inline: 10px;
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .starter {
   grid-column: 1 / -1;
@@ -636,7 +653,7 @@ p {
   font-size: calc(15px * var(--fs, 1));
 }
 .field:focus {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
 }
 .sheet textarea.field {
   resize: vertical;
@@ -959,7 +976,7 @@ p {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .welcome .newproject:focus {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
 }
 .welcome .archived {
   margin-top: 14px;

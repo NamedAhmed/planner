@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { LayoutGroup, MotionConfig } from "motion/react";
+import { useReduced } from "../motion.js";
 import Slot from "./Slot.jsx";
 import PopOut from "./PopOut.jsx";
 import { panels, layoutOf } from "./registry.js";
@@ -61,6 +62,7 @@ function hit(layout, x, y, id) {
  */
 export default function Dock({ p, patch, say, narrow, head, split, quick, peers, setViewing }) {
   const layout = layoutOf(p);
+  const reducedMotion = useReduced();
   const dock = useRef();
   const anchor = useRef();
   const [live, setLive] = useState(null);
@@ -228,7 +230,7 @@ export default function Dock({ p, patch, say, narrow, head, split, quick, peers,
     );
   }
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={reducedMotion}>
       <LayoutGroup id={"dock-" + p.id}>
         {body}
         <i ref={anchor} hidden />

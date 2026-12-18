@@ -119,6 +119,9 @@ async function run(width) {
       }, ["Find 3 refs", want], { timeout: 2000 }).catch(() => {});
       assert.equal(await saved("Find 3 refs"), want, view + " click to " + want);
       assert.equal(await tick.getAttribute("aria-pressed"), pressed);
+      // Just finished: still in place, so the next click can undo it.
+      if (want === 2 && view === "Parts")
+        assert.equal(await section("Research").locator(".donerow").count(), 0);
     }
   }
 
@@ -132,12 +135,30 @@ async function run(width) {
   await title("1 of 1 steps done").waitFor();
   await click(title("Reopen step Make a moodboard"));
   await title("0 of 1 steps done").waitFor();
-  await click(l(".details").getByTitle("No priority (click to change)"));
-  await l(".details").getByTitle("Low priority (click to change)").waitFor();
+  await click(card("Find 3 refs").getByTitle("No priority (click to change)"));
+  await card("Find 3 refs").getByTitle("Low priority (click to change)").waitFor();
   await click(l(".ring"));
   await l(".details").waitFor({ state: "detached" });
-  // Closed card: the flag stays because it is set; the open card had it in its tools.
-  assert.equal(await card("Find 3 refs").locator(".taskmeta .prio").count(), 1);
+  // Closed card: the set flag stays on the right of the title row.
+  assert.equal(await card("Find 3 refs").locator(".taskside .prio:not(.rev)").count(), 1);
+
+  // A closed card is one line; setting a flag never changes its height.
+  if (!phone) {
+    const one = card("Player movement");
+    const before = (await one.boundingBox()).height;
+    assert.ok(before < 44, "closed card is one line: " + before);
+    await one.hover();
+    await click(one.getByTitle("No priority (click to change)"));
+    await one.getByTitle("Low priority (click to change)").waitFor();
+    await page.mouse.move(2, 2);
+    assert.equal((await one.boundingBox()).height, before, "flag keeps the height");
+    assert.ok(await one.locator(".taskside .prio:not(.rev)").isVisible());
+    await one.hover();
+    for (const level of ["Low", "Medium", "High"])
+      await click(one.getByTitle(level + " priority (click to change)"));
+    await one.getByTitle("No priority (click to change)").waitFor();
+    await page.mouse.move(2, 2);
+  }
 
   // Rename in place: open the card, then click its title.
   await click(card("Player movement").locator(".tasktitle"));
@@ -145,6 +166,8 @@ async function run(width) {
   await page.getByLabel("Player movement").fill("Player movement prototype");
   await page.getByLabel("Player movement").press("Enter");
   await text("Player movement prototype").waitFor();
+  // Let the open card finish growing before aiming at a tab below it, as a person would.
+  await page.waitForTimeout(400);
 
   // A doc bullet -> task; the bullet becomes a live chip so it can't be added twice.
   await click(l('button[data-drop="doc"]'));
@@ -216,13 +239,24 @@ async function run(width) {
     await indicator.waitFor({ state: "detached" });
     await l(".task.ghost").waitFor({ state: "detached" });
   }
-  await dragTask(section("Art").locator(".tasktitle"));
+  // Completed: a finished card stays a moment, then tucks into its part's
+  // "Completed" row, which opens to show it and closes again.
+  const done = section("Art").locator(".donerow");
+  await done.waitFor({ timeout: 6000 });
+  assert.equal(await done.textContent(), "Completed1");
+  assert.equal(await section("Art").getByText("Title screen").count(), 0);
+  await click(done);
+  await section("Art").locator(".donelist").getByText("Title screen").waitFor();
+  assert.equal(await done.getAttribute("aria-expanded"), "true");
+  await click(done);
+  await section("Art").locator(".donelist").waitFor({ state: "detached" });
+
+  await dragTask(section("Art").locator(".addbutton"));
   assert.deepEqual(await section("Art").locator(".tasktitle").allTextContents(), [
     "Find 3 refs",
-    "Title screen",
   ]);
   assert.equal(await section("Research").locator("[data-task]").count(), 0);
-  assert.equal(await l("[data-section] [data-task]").count(), 4);
+  assert.equal(await l("[data-section] [data-task]").count(), 3);
   await pct("25%");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("ControlOrMeta+z");
@@ -233,6 +267,8 @@ async function run(width) {
   const left = l(".slot").filter({ has: diagram });
   const taskId = await section("Research").locator("[data-task]").getAttribute("data-task");
   await diagram.scrollIntoViewIfNeeded();
+  // The undone card's lane glides back open; grab it once it has.
+  await page.waitForTimeout(400);
   await dragTask(diagram, true);
   await left.locator(`[data-node="${taskId}"]`).getByText("Find 3 refs").waitFor();
   assert.equal(await diagram.getAttribute("aria-pressed"), "true");
