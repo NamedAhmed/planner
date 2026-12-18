@@ -19,48 +19,10 @@
   align-items: start;
   gap: 16px;
 }
-.bystatus .section header {
-  gap: 8px;
-  padding: 0 4px 10px;
-}
-.bystatus .sectionname {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
 .statuscount {
   color: var(--faint);
   font-size: calc(12px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
-}
-.bystatus .task {
-  margin-bottom: 6px;
-  padding: 6px 4px 6px 6px;
-  border-radius: 10px;
-  background: var(--panel);
-}
-.bystatus .task .tasktitle {
-  font-size: 14px;
-}
-.bystatus .task.complete .tasktitle {
-  color: var(--faint);
-}
-.bystatus .taskline {
-  align-items: flex-start;
-}
-.bystatus .taskline > .tick {
-  margin-top: 2px;
-}
-.bystatus .taskline > .assign,
-.bystatus .taskline > .chev,
-.bystatus .taskline > .prio {
-  margin-top: 0;
-}
-.bystatus .details {
-  margin-left: 26px;
-}
-.bystatus .addbutton {
-  padding-left: 6px;
 }
 @media (max-width: 800px) {
   .sections.bystatus {
@@ -88,26 +50,6 @@
 .tasktext .tasktitle {
   width: 100%;
 }
-.tasktext:has(.partlabel) .tasktitle {
-  padding-bottom: 1px;
-}
-.partlabel {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 3px 2px;
-  color: var(--faint);
-  font-size: calc(11px * var(--fs, 1));
-  overflow-wrap: anywhere;
-  user-select: none;
-}
-.partlabel i {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
 .task .tick {
   border-color: var(--faint);
 }
@@ -131,22 +73,13 @@
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+.step:focus-within .grip {
+  opacity: 1;
+}
 .taskline .tick {
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
-.task:focus-within .chev,
-.step:focus-within .grip {
-  opacity: 1;
-}
-@media (hover: hover) and (pointer: fine) {
-  .task:not(:hover, :focus-within, :has(.details)) .assign:has(> .lucide),
-  .details:not(:hover, :focus-within) .stepactions .ghost,
-  .task:not(:hover, :focus-within) .chev[aria-expanded="false"] {
-    opacity: 0;
-  }
-}
-
 .sections {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 20px;
@@ -358,16 +291,9 @@
 }
 
 @media (hover: none) {
-  .task .chev,
   .details .step .grip,
   .details .step .ghost {
     opacity: 1;
-  }
-  .task .taskline {
-    min-height: 44px;
-  }
-  .taskline .chev {
-    padding: 8px 5px;
   }
   .details .step,
   .details .stepactions {
@@ -480,9 +406,6 @@
     animation: none;
   }
 }
-.bystatus .task .planner-avatars > span {
-  box-shadow: 0 0 0 2px var(--panel) !important;
-}
 
 /* ---------- Row details: colour and shape, no labels ---------- */
 .chiplet {
@@ -575,159 +498,6 @@
 .issuechip[data-state="closed"] .lucide {
   color: var(--done);
 }
-.partlabel {
-  align-self: flex-start;
-  display: block;
-  margin: 1px 0 0;
-  padding: 0 3px;
-  color: var(--faint);
-  font-size: calc(11.5px * var(--fs, 1));
-  overflow-wrap: anywhere;
-}
-.partlabel i {
-  display: none;
-}
-.tasktext:has(.partlabel) .tasktitle {
-  padding-bottom: 0;
-}
-.taskline > .watchers,
-.taskline > .assign {
-  height: 22px;
-}
-
-/* ---------- Task rows: flat, hairline between, soft fill on hover ---------- */
-.task {
-  position: relative;
-  border-radius: calc(8px * var(--rs, 1));
-  margin: 0 -6px;
-  padding: 0 6px;
-}
-.taskline {
-  gap: 8px;
-  min-height: calc(42px * var(--fs, 1));
-}
-.taskline > .tasktext {
-  padding-block: 2px;
-}
-.task + .task::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 8px;
-  right: 8px;
-  height: 1px;
-  background: var(--line);
-  pointer-events: none;
-}
-@media (hover: hover) {
-  .task:hover::before,
-  .task:hover + .task::before {
-    opacity: 0;
-  }
-}
-.task:is(:hover, :focus-within),
-.task:has(> .details) {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-.task.ghost {
-  padding: 0 8px;
-  border-radius: calc(8px * var(--rs, 1));
-  background: var(--raised);
-  box-shadow: 0 6px 18px var(--shadow);
-}
-.task.ghost::before,
-.task.lifted::before {
-  display: none;
-}
-.task.lifted + .task::before {
-  opacity: 0;
-}
-.bystatus .task {
-  margin: 0 -6px;
-  padding: 0 6px;
-  border-radius: calc(8px * var(--rs, 1));
-  background: none;
-}
-.bystatus .task:is(:hover, :focus-within),
-.bystatus .task:has(> .details) {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-.bystatus .task.ghost {
-  background: var(--raised);
-}
-.bystatus .taskline {
-  align-items: center;
-}
-.bystatus .taskline > .tick {
-  margin-top: 0;
-}
-.bystatus .task .planner-avatars > span {
-  box-shadow: 0 0 0 2px var(--bg) !important;
-}
-.bystatus .addbutton {
-  padding-left: 6px;
-}
-
-/* ---------- Parts: spacing separates parts, hairlines separate tasks ---------- */
-.sections:not(.bystatus) {
-  row-gap: calc(26px * var(--fs, 1));
-  column-gap: clamp(22px, 2.6vw, 40px);
-  padding: 2px 2px 24px;
-}
-.sections > .section {
-  border-top: 0;
-  border-radius: 0;
-  padding: 0;
-}
-.sections:not(.bystatus) .section > header {
-  gap: 10px;
-  min-height: calc(30px * var(--fs, 1));
-  margin-bottom: 2px;
-}
-.sections:not(.bystatus) .sectionname {
-  flex: 0 1 auto;
-  font-size: calc(14.5px * var(--fs, 1));
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.sections:not(.bystatus) .section > header .bar {
-  margin-left: auto;
-  width: clamp(36px, 4vw, 56px);
-  height: 3px;
-  border-radius: 99px;
-}
-.sections:not(.bystatus) .section > header .pct {
-  min-width: 30px;
-  font-size: calc(12px * var(--fs, 1));
-  color: var(--faint);
-}
-.sections:not(.bystatus) .section > header .ghost {
-  padding: 3px;
-  margin-right: -3px;
-}
-.sections:not(.bystatus) .section > header .ghost .lucide {
-  width: 14px;
-  height: 14px;
-}
-.sectionadd {
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-}
-.sectionadd .newsection {
-  width: 100%;
-  font-size: calc(14.5px * var(--fs, 1));
-  font-weight: 600;
-  color: var(--text);
-}
-.sectionadd .newsection::placeholder {
-  color: var(--faint);
-  font-weight: 500;
-}
-.sectionadd:focus-within {
-  border: 0;
-}
 
 /* ---------- Status circle: 36px hit area, half fill without clipping ---------- */
 .taskline .tick {
@@ -751,4 +521,379 @@
 .task .tick.done,
 .task .tick.done:hover {
   background: var(--done, var(--accent));
+}
+
+
+/* ---------- Round 7: each part or status is a lane, each task a card ---------- */
+:root {
+  /* Lanes darken or lighten the panel a touch; cards sit one step further. Light schemes get white cards. */
+  --lane: light-dark(
+    color-mix(in srgb, var(--text) 6%, transparent),
+    color-mix(in srgb, var(--text) 4%, transparent)
+  );
+  --task-card: light-dark(var(--panel), color-mix(in srgb, var(--text) 7%, transparent));
+  --task-card-hover: light-dark(
+    color-mix(in srgb, var(--text) 3%, var(--panel)),
+    color-mix(in srgb, var(--text) 10%, transparent)
+  );
+  --lane-pad: 8px;
+  --card-gap: 6px;
+  --card-r: calc(8px * var(--rs, 1));
+}
+.sections,
+.sections:not(.bystatus) {
+  gap: 12px;
+  padding: 2px 2px 24px;
+}
+.sections.bystatus {
+  gap: 12px;
+}
+.sections > .section {
+  display: flex;
+  flex-direction: column;
+  padding: var(--lane-pad);
+  border: 0;
+  border-radius: calc(12px * var(--rs, 1));
+  background: var(--lane);
+}
+.sections .section > header {
+  gap: 8px;
+  min-height: 30px;
+  margin: 0 0 6px;
+  padding: 0 4px 0 8px;
+}
+.sections:not(.bystatus) .sectionname {
+  flex: 0 1 auto;
+  font-size: calc(14px * var(--fs, 1));
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bystatus .sectionname {
+  font-size: calc(13px * var(--fs, 1));
+  font-weight: 600;
+  color: var(--muted);
+}
+.sections:not(.bystatus) .section > header .bar {
+  margin-left: auto;
+  width: clamp(32px, 4vw, 52px);
+  height: 3px;
+  border-radius: 99px;
+}
+.sections .section > header .pct {
+  min-width: 30px;
+  font-size: calc(12px * var(--fs, 1));
+  color: var(--faint);
+}
+.sections .section > header .ghost {
+  padding: 3px;
+  margin-right: -3px;
+}
+.sections .section > header .ghost .lucide {
+  width: 14px;
+  height: 14px;
+}
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+}
+.cards:empty {
+  display: none;
+}
+
+/* The card */
+.sections .task {
+  position: relative;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: var(--card-r);
+  background: var(--task-card);
+  box-shadow: 0 1px 2px light-dark(var(--shadow), transparent);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sections .task:hover {
+    background: var(--task-card-hover);
+  }
+}
+.sections .task.open {
+  cursor: default;
+}
+.task .taskline {
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+}
+.task .taskline > .tick {
+  margin-top: 9px;
+}
+.task .tasktext {
+  padding: 0;
+}
+.task .tasktitle {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  font-size: calc(14px * var(--fs, 1));
+  line-height: 1.35;
+  cursor: inherit;
+}
+.task.open .tasktitle:not(.editing) {
+  cursor: text;
+}
+.task .tasktitle.editing {
+  margin: 4px -6px;
+  padding: 4px 6px;
+}
+.task.complete .tasktitle {
+  color: var(--faint);
+}
+
+/* One quiet row under the title, only when there is something to show. */
+.taskmeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  margin: -2px 0 0 28px;
+  padding-bottom: 8px;
+  box-sizing: content-box;
+}
+.taskmeta .metaspace {
+  flex: 1;
+}
+.taskmeta .prio,
+.taskmeta .assign {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 18px;
+  height: 20px;
+  padding: 0;
+  margin: 0 -2px;
+  border-radius: calc(5px * var(--rs, 1));
+  background: none;
+}
+.taskmeta .prio .lucide {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.taskmeta .issuechip {
+  height: 20px;
+  padding: 0 4px;
+  margin: 0 -4px;
+  gap: 3px;
+  font-size: calc(12px * var(--fs, 1));
+}
+.taskmeta .meter {
+  width: 28px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--track);
+  overflow: hidden;
+}
+.taskmeta .meter i {
+  display: block;
+  height: 100%;
+  background: var(--done, var(--accent));
+  transition: width 0.32s ease;
+}
+.taskmeta .watchers {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+}
+.taskmeta .planner-avatars > span {
+  box-shadow: none !important;
+}
+.taskmeta .prio[data-level="1"],
+.details .prio[data-level="1"] { color: var(--muted); }
+.taskmeta .prio[data-level="2"],
+.details .prio[data-level="2"] { color: var(--warning, var(--accent)); }
+.taskmeta .prio[data-level="3"],
+.details .prio[data-level="3"] { color: var(--danger, var(--accent)); }
+.details .prio:not([data-level="0"]) .lucide {
+  fill: currentColor;
+}
+
+/* Card tools: shown on hover, on keyboard focus, or with Ctrl held (reveal.css). */
+.taskacts {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: calc(7px * var(--rs, 1));
+  background: var(--raised);
+  box-shadow: 0 2px 6px var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.taskline .taskacts > button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: calc(5px * var(--rs, 1));
+  color: var(--faint);
+  background: none;
+}
+.taskline .taskacts > button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.taskline .taskacts > .del:hover {
+  color: var(--danger, var(--accent));
+}
+.taskacts .lucide {
+  width: 14px;
+  height: 14px;
+}
+.task:has(:focus-visible) .taskacts,
+.taskacts:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .task:hover .taskacts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: none) {
+  /* Touch: the open card carries flag, people and delete, at finger size. */
+  .taskacts {
+    display: none;
+  }
+  .details .stepactions :is(.ghost, .assignbtn) {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* Open card: steps and tools under the title. */
+.sections .details {
+  margin: 0 0 0 8px;
+  padding: 0 0 6px 20px;
+  gap: 2px;
+  border-radius: 0;
+  background: none;
+  overflow: hidden;
+  cursor: default;
+}
+.stepactions .prio .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+/* Adding a task: a card-shaped field in the lane. */
+.sections .addtask {
+  margin-top: var(--card-gap);
+  padding: 8px 10px;
+  border-radius: var(--card-r);
+  background: var(--task-card);
+  box-shadow: none;
+  font-size: calc(14px * var(--fs, 1));
+}
+.sections .addtask:focus-visible {
+  outline: none;
+}
+.sections .addbutton {
+  width: 100%;
+  margin-top: var(--card-gap);
+  padding: 7px 8px;
+  gap: 8px;
+  border-radius: var(--card-r);
+  opacity: 1;
+}
+.sections .cards:empty + .addbutton,
+.sections .cards:empty + .addtask {
+  margin-top: 0;
+}
+.sections .addbutton:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+/* "+ Section" lines up with the lane headers. */
+.sections .sectionadd {
+  min-height: 46px;
+  padding: 0 calc(var(--lane-pad) + 8px);
+}
+
+/* Drag: the card lifts, a recess shows where it lands, then it settles. */
+.sections .dropslot {
+  margin: 0;
+  border: 0;
+  border-radius: var(--card-r);
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+/* Out of the flow but still rendered, so a touch drag keeps its pointer. */
+.sections .task.lifted {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: auto;
+  visibility: hidden;
+}
+.sections .task.landing {
+  visibility: hidden;
+}
+.task.ghost {
+  padding: 0 8px;
+  border-radius: var(--card-r);
+  background: var(--raised);
+  box-shadow:
+    0 10px 22px -8px var(--shadow),
+    0 2px 6px var(--shadow);
+  cursor: grabbing;
+  scale: 1.02;
+  transition:
+    scale 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style {
+  .task.ghost {
+    scale: 1;
+    box-shadow: 0 0 0 transparent;
+  }
+}
+.task.ghost.settling {
+  scale: 1;
+  box-shadow: 0 0 0 transparent;
+}
+.task.ghost .tasktitle {
+  display: block;
+  padding: 8px 0;
+  font-size: calc(14px * var(--fs, 1));
+  line-height: 1.35;
+}
+
+/* Completion: the circle fills smoothly; motion pops the check. */
+.task .tick {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.tick .tickmark {
+  display: grid;
+  place-items: center;
+}
+.tick .tickmark .lucide {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task.ghost,
+  .taskacts,
+  .sections .task {
+    transition: none;
+  }
 }

@@ -69,9 +69,9 @@ async function run(width) {
   await page.keyboard.press("Enter");
   await l(".addtask").fill("Research: Find 3 refs\nDemos: Player movement");
   await l(".addtask").press("Enter");
-  assert.equal(await section("Art").locator(".task").count(), 1);
-  assert.equal(await section("Research").locator(".task").count(), 1);
-  assert.equal(await section("Demos").locator(".task").count(), 1);
+  assert.equal(await section("Art").locator("[data-task]").count(), 1);
+  assert.equal(await section("Research").locator("[data-task]").count(), 1);
+  assert.equal(await section("Demos").locator("[data-task]").count(), 1);
   await text("Title screen").waitFor();
 
   // Close the add box, then click the circle: empty -> half -> full -> empty.
@@ -122,8 +122,9 @@ async function run(width) {
     }
   }
 
-  // Inline details instead of a modal: step, the chevron collapses.
-  await click(title("Details for Find 3 refs"));
+  // Clicking a card opens its details in place; clicking elsewhere closes them.
+  const card = (name) => l("[data-task]").filter({ hasText: name });
+  await click(card("Find 3 refs").locator(".tasktitle"));
   await page.getByLabel("Add a step").fill("Make a moodboard");
   await page.getByLabel("Add a step").press("Enter");
   await text("Make a moodboard").waitFor();
@@ -131,12 +132,15 @@ async function run(width) {
   await title("1 of 1 steps done").waitFor();
   await click(title("Reopen step Make a moodboard"));
   await title("0 of 1 steps done").waitFor();
-  await click(title("No priority (click to change)"));
-  await title("Low priority (click to change)").waitFor();
-  await click(title("Details for Find 3 refs"));
-  assert.equal(await l(".details").count(), 0);
+  await click(l(".details").getByTitle("No priority (click to change)"));
+  await l(".details").getByTitle("Low priority (click to change)").waitFor();
+  await click(l(".ring"));
+  await l(".details").waitFor({ state: "detached" });
+  // Closed card: the flag stays because it is set; the open card had it in its tools.
+  assert.equal(await card("Find 3 refs").locator(".taskmeta .prio").count(), 1);
 
-  // Rename in place.
+  // Rename in place: open the card, then click its title.
+  await click(card("Player movement").locator(".tasktitle"));
   await click(title("Rename Player movement"));
   await page.getByLabel("Player movement").fill("Player movement prototype");
   await page.getByLabel("Player movement").press("Enter");
@@ -148,12 +152,12 @@ async function run(width) {
   await notes.fill("Ideas\n- Demos: Enemy behaviour");
   await click(title("Make task: Demos: Enemy behaviour"));
   assert.equal(await notes.inputValue(), "Ideas\n✓ Enemy behaviour");
-  assert.equal(await section("Demos").locator(".task").count(), 2);
+  assert.equal(await section("Demos").locator("[data-task]").count(), 2);
   assert.equal(await title("Make task: Demos: Enemy behaviour").count(), 0);
   await pct("25%");
 
   // Delete from the details row, then Cmd-Z brings it back.
-  await click(title("Details for Enemy behaviour"));
+  await click(card("Enemy behaviour").locator(".tasktitle"));
   await click(title("Delete Enemy behaviour"));
   await pct("33%");
   await page.evaluate(() => document.activeElement?.blur());
@@ -172,6 +176,13 @@ async function run(width) {
       tx = dest.x + 20,
       ty = dest.y + (panel ? dest.height / 2 : 2);
     const at = (i, n) => [gx + ((tx - gx) * i) / n, gy + ((ty - gy) * i) / n];
+    // Lifting a card closes its gap, so aim again once the layout settles, as a person would.
+    const reaim = async () => {
+      if (panel) return at(1, 1);
+      await page.waitForTimeout(400);
+      const d = await target.first().boundingBox();
+      return [d.x + 20, d.y + 2];
+    };
     if (phone) {
       const cdp = await page.context().newCDPSession(page);
       const touch = (type, y) =>
@@ -184,7 +195,9 @@ async function run(width) {
       for (let i = 1; i <= 6; i++) await touch("touchMove", at(i, 6));
       await indicator.waitFor();
       assert.equal(await l(".task.ghost").count(), 1);
-      await touch("touchEnd", at(6, 6));
+      const end = await reaim();
+      await touch("touchMove", end);
+      await touch("touchEnd", end);
       await cdp.detach();
     } else {
       await page.mouse.move(gx, gy);
@@ -194,22 +207,23 @@ async function run(width) {
         await page.mouse.move(...at(i, 8), { steps: 2 });
       await indicator.waitFor();
       assert.equal(await l(".task.ghost").count(), 1);
+      await page.mouse.move(...(await reaim()), { steps: 2 });
       await page.mouse.up();
     }
     await indicator.waitFor({ state: "detached" });
-    assert.equal(await l(".task.ghost").count(), 0);
+    await l(".task.ghost").waitFor({ state: "detached" });
   }
   await dragTask(section("Art").locator(".tasktitle"));
   assert.deepEqual(await section("Art").locator(".tasktitle").allTextContents(), [
     "Find 3 refs",
     "Title screen",
   ]);
-  assert.equal(await section("Research").locator(".task").count(), 0);
-  assert.equal(await l("[data-section] .task").count(), 4);
+  assert.equal(await section("Research").locator("[data-task]").count(), 0);
+  assert.equal(await l("[data-section] [data-task]").count(), 4);
   await pct("25%");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("ControlOrMeta+z");
-  assert.equal(await section("Research").locator(".task").count(), 1);
+  assert.equal(await section("Research").locator("[data-task]").count(), 1);
 
   // A hidden panel receives the task through its tab and becomes active.
   await click(title("Tools"));
@@ -223,7 +237,7 @@ async function run(width) {
   await dragTask(diagram, true);
   await left.locator(`[data-node="${taskId}"]`).getByText("Find 3 refs").waitFor();
   assert.equal(await diagram.getAttribute("aria-pressed"), "true");
-  assert.equal(await section("Research").locator(".task").count(), 1);
+  assert.equal(await section("Research").locator("[data-task]").count(), 1);
   await click(l('button[data-drop="sketch"]'));
 
   // Tools opens the same settings as the desktop rail.

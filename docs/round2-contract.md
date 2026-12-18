@@ -58,3 +58,11 @@ Ahmed: "we're cooking". Now polish to world-class, still decluttered.
 - Drag a tab (or the grip at the start of a tab row) to reorder it or move it to another group. "+" after the last tab adds a panel; right-click a tab to move or close it. The top group keeps one tab; one bottom group may empty (the other spans the row); Parts or Status always stays somewhere.
 - Panel chrome never shows or hides on hover. Every card (top and bottom) uses `--card-fill`, `--card-line`, one radius; no per-panel tints.
 - Task row details: steps are a 32px bar (count in the tooltip), priority is a coloured flag with no text, issue chip is icon + #number.
+
+## Round 7: tasks as cards
+- Every part (Parts) and status (Status) is a lane: `--lane` fill, 8px padding, header inside. Every task is a card (`--task-card`, `--card-r`, 6px gap). No hairlines between tasks. Light schemes get panel-coloured cards with a 1px shadow (`light-dark()`), dark schemes a 7% text tint. Tokens live at the top of the Round 7 block in `src/tasks.css`.
+- Click anywhere on a card to open its details (steps, flag, people, delete); click elsewhere or press Escape to close. When open, clicking the title renames it; double-click renames directly. No chevron. Buttons inside a card (circle, flag, people, delete, issue link) only do their own job.
+- Card layout: circle and title on top; one meta row below only when there is data (set priority flag, issue #, step bar, watchers, assignee avatars). No priority text, no part label in Status.
+- Unset controls (flag, assign, delete) sit in a small tool pill at the card's top right, shown on hover, keyboard focus, or while Ctrl is held. Touch devices hide the pill; the open card has the same tools at 36px.
+- Ctrl reveal is global: `src/reveal.js` sets `html.ctrl-held` after a 120ms hold; `src/reveal.css` lists every hover-only control in the app. Add new hover-only controls there.
+- Motion uses `motion` (motion.dev) only, with one spring (`visualDuration 0.3, bounce 0.1`). Cards use `layout="position"` + `layoutId` inside a per-view `LayoutGroup`; new cards scale and fade in, deleted ones fade out (`AnimatePresence mode="popLayout"`); details animate height; the circle pops its check. The drag ghost lifts (scale 1.02 + shadow) and settles onto the card's new spot. `MotionConfig reducedMotion="user"`.

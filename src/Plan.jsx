@@ -1,8 +1,15 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AnimatePresence,
+  LayoutGroup,
+  MotionConfig,
+  motion,
+  useIsPresent,
+} from "motion/react";
+import { animate } from "motion";
+import {
   Check,
-  ChevronDown,
   Flag,
   GripVertical,
   Plus,
@@ -33,6 +40,13 @@ import {
 
 const typing = (el) =>
   el?.closest?.("input,textarea,select,[contenteditable=true]");
+
+// One spring for everything that moves: quick, barely any overshoot, interruptible.
+const spring = { type: "spring", visualDuration: 0.3, bounce: 0.1 };
+const snug = { type: "spring", visualDuration: 0.25, bounce: 0 };
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Controls inside a card do their own thing; everything else on the card opens it.
+const OWN = "button:not(.tasktitle),a,input,textarea,select,label,.details,.peoplemenu";
 
 export function Ring({ tasks }) {
   const { completed, doing, percent } = progress(tasks);
@@ -100,7 +114,7 @@ function locate(box, x, y, id) {
   const next = [...best.querySelectorAll("[data-task]")]
     .filter((el) => el.dataset.task !== id)
     .find((el) => {
-      const b = el.querySelector(".taskline").getBoundingClientRect();
+      const b = (el.querySelector(".taskline") || el).getBoundingClientRect();
       return y < b.top + b.height / 2;
     });
   return {
@@ -120,16 +134,34 @@ function useTaskDrag(p, patch) {
   live.current = { p, patch };
   const [drag, setDrag] = useState(null);
   const run = useRef(null);
+  const landing = useRef(null);
   useEffect(() => () => run.current?.(true), []);
+
+  // After the drop commits, the floating copy settles onto the card's new spot.
+  useLayoutEffect(() => {
+    const l = landing.current;
+    if (!drag?.landing || !l) return;
+    landing.current = null;
+    const done = () => {
+      l.ghost.remove();
+      setDrag((d) => (d?.landing && d.id === drag.id ? null : d));
+    };
+    const el = l.box.isConnected
+      ? l.box.querySelector(`[data-task="${CSS.escape(drag.id)}"]`)
+      : null;
+    const r = el?.getBoundingClientRect();
+    if (!r || reduced() || r.bottom < 0 || r.top > innerHeight) return done();
+    l.ghost.classList.add("settling");
+    animate(
+      l.ghost,
+      { transform: `translate3d(${r.left}px, ${r.top}px, 0)` },
+      snug,
+    ).then(done, done);
+  }, [drag]);
 
   function begin(e, { id, title }) {
     if (run.current || (e.pointerType === "mouse" && e.button !== 0)) return;
-    if (
-      e.target.closest(
-        ".tick,.chev,.prio,.assign,.watchers,input,textarea,select",
-      )
-    )
-      return;
+    if (!e.currentTarget.contains(e.target) || e.target.closest(OWN)) return;
     const touch = e.pointerType === "touch";
     const line = e.currentTarget;
     const box = line.closest(".sections");
@@ -148,17 +180,22 @@ function useTaskDrag(p, patch) {
       for (const [n, f, o] of events) window.removeEventListener(n, f, o);
       run.current = null;
       if (!s.ghost) return;
-      s.ghost.remove();
       document.body.classList.remove("reordering");
-      setDrag(null);
       const to = s.target;
       if (s.outside) {
+        s.ghost.remove();
+        setDrag(null);
         if (!cancel) emit("drop");
         emit("dragend");
-      } else if (!cancel && to) {
-        const destination = to.status == null ? to.section : Number(to.status);
-        const obj = reorderTask(live.current.p, id, destination, to.before);
-        if (obj) live.current.patch(obj);
+      } else {
+        if (!cancel && to) {
+          const destination =
+            to.status == null ? to.section : Number(to.status);
+          const obj = reorderTask(live.current.p, id, destination, to.before);
+          if (obj) live.current.patch(obj);
+        }
+        landing.current = { ghost: s.ghost, box };
+        setDrag({ id, landing: true });
       }
       // Only suppress the release click, including a delayed touch click.
       const eat = (ev) => {
@@ -185,6 +222,12 @@ function useTaskDrag(p, patch) {
       }
     };
     const scroll = () => {
+      // A card lifted near an edge shouldn't scroll until the pointer really heads there.
+      if (!s.free && Math.hypot(s.px - s.x, s.py - s.y) < 40) {
+        s.raf = requestAnimationFrame(scroll);
+        return;
+      }
+      s.free = true;
       const own = box.scrollHeight > box.clientHeight + 1;
       const r = own
         ? box.getBoundingClientRect()
@@ -209,16 +252,21 @@ function useTaskDrag(p, patch) {
       const b = line.getBoundingClientRect();
       s.dx = s.px - b.left;
       s.dy = s.py - b.top;
-      const g = document.createElement("div");
-      g.className = "task ghost";
+      // A copy of the card without its open details or hover tools.
+      const g = line.cloneNode(true);
+      g.removeAttribute("style");
+      g.removeAttribute("data-task");
+      g.classList.add("ghost");
+      g.classList.remove("open");
+      for (const n of g.querySelectorAll(".details,.taskacts")) n.remove();
       g.style.width = b.width + "px";
-      g.append(line.cloneNode(true));
+      g.style.transformOrigin = `${s.dx}px ${s.dy}px`;
       document.body.append(g);
       s.ghost = g;
       document.body.classList.add("reordering");
       getSelection()?.removeAllRanges();
       navigator.vibrate?.(8);
-      setDrag({ id, h: b.height, target: null });
+      setDrag({ id, h: g.offsetHeight, target: null });
       place();
       s.raf = requestAnimationFrame(scroll);
     };
@@ -575,7 +623,10 @@ function Assign({ t, members, change, slot }) {
           anchor={btn.current}
           members={members}
           chosen={chosen}
-          clear={() => set([])}
+          clear={() => {
+            set([]);
+            setOpen(false);
+          }}
           toggle={(id) =>
             set(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id])
           }
@@ -589,10 +640,46 @@ function Assign({ t, members, change, slot }) {
   );
 }
 
+const PRIORITY_NAMES = ["", "Low", "Medium", "High"];
+const NONE = [];
+
+/** Priority flag. Coloured when set; cycles none, low, medium, high. */
+function Prio({ t, change, className = "prio" }) {
+  const level = t.priority || 0;
+  return (
+    <button
+      type="button"
+      className={className}
+      data-level={level}
+      title={
+        (level ? PRIORITY_NAMES[level] + " priority" : "No priority") +
+        " (click to change)"
+      }
+      onClick={() => change({ priority: (level + 1) % 4 })}
+    >
+      <Flag />
+    </button>
+  );
+}
+
 function Details({ t, change, remove, close, members }) {
   return (
-    <div
+    <motion.div
       className="details"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{
+        height: "auto",
+        opacity: 1,
+        transition: { height: snug, opacity: { duration: 0.2 } },
+      }}
+      exit={{
+        height: 0,
+        opacity: 0,
+        transition: {
+          height: { duration: 0.2, ease: [0.23, 1, 0.32, 1] },
+          opacity: { duration: 0.1 },
+        },
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -601,33 +688,89 @@ function Details({ t, change, remove, close, members }) {
       }}
     >
       <Steps t={t} change={change}>
+        <Prio t={t} change={change} className="ghost prio" />
         <Assign {...{ t, members, change }} />
         <button className="ghost" title={"Delete " + t.title} onClick={remove}>
           <Trash2 />
         </button>
       </Steps>
-    </div>
+    </motion.div>
   );
 }
-
-const PRIORITY_NAMES = ["", "Low", "Medium", "High"];
 
 function TaskTick({ t, change }) {
   const done = t.status === 2;
   const active = t.status === 1;
   return (
-    <button
+    <motion.button
       className={"tick" + (done ? " done" : active ? " active" : "")}
       aria-pressed={active ? "mixed" : done}
       title={(done ? "Reopen " : active ? "Complete " : "Start ") + t.title}
+      whileTap={{ scale: 0.86 }}
+      transition={spring}
       onClick={() => change(toggleTask(t))}
     >
-      {done && <Check />}
+      <AnimatePresence initial={false}>
+        {done && (
+          <motion.span
+            key="mark"
+            className="tickmark"
+            initial={{ scale: 0.4, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.1 } }}
+            transition={{ type: "spring", visualDuration: 0.25, bounce: 0.15 }}
+          >
+            <Check />
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </motion.button>
+  );
+}
+
+/** The card title: opens the card when closed, renames when open. Double-click renames. */
+function TaskTitle({ t, open, toggle, save }) {
+  const [editing, edit] = useState(false);
+  if (editing)
+    return (
+      <input
+        className="inplace editing tasktitle"
+        aria-label={t.title}
+        defaultValue={t.title}
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          edit(false);
+          if (v && v !== t.title) save(v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.target.blur();
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            e.target.value = t.title;
+            e.target.blur();
+          }
+        }}
+      />
+    );
+  return (
+    <button
+      type="button"
+      className="inplace tasktitle"
+      aria-expanded={open}
+      title={open ? "Rename " + t.title : undefined}
+      onClick={() => (open ? edit(true) : toggle())}
+      onDoubleClick={() => edit(true)}
+    >
+      {t.title}
     </button>
   );
 }
 
+/** The card shell: motion, drag and click-to-open. Cheap to re-render while dragging. */
 function Row({
+  ref,
   t,
   p,
   members,
@@ -637,97 +780,148 @@ function Row({
   drag,
   begin,
   watchers,
-  say,
-  byStatus,
+  fresh,
+  ids,
 }) {
-  const checked = t.steps?.filter((s) => s.done).length;
-  const change = (obj, key) =>
-    patch(
-      { tasks: p.tasks.map((a) => (a.id === t.id ? { ...a, ...obj } : a)) },
-      key && key + t.id,
-    );
+  const present = useIsPresent();
+  const moving = drag?.id === t.id;
   return (
-    <div
+    <motion.div
+      ref={ref}
       className={
         "task" +
         (t.status === 2 ? " complete" : "") +
-        (drag?.id === t.id && drag.target ? " lifted" : "")
+        (open ? " open" : "") +
+        (moving && drag.target ? " lifted" : "") +
+        (moving && drag.landing ? " landing" : "")
       }
-      data-task={t.id}
+      data-task={present ? t.id : undefined}
+      layout={moving ? false : "position"}
+      layoutId={moving ? undefined : t.id}
+      initial={fresh ? { opacity: 0, scale: 0.96 } : false}
+      animate={{ opacity: 1, scale: 1 }}
+      exit="gone"
+      custom={ids}
+      variants={{
+        gone: (ids) =>
+          ids?.has(t.id)
+            ? { opacity: 0, transition: { duration: 0 } }
+            : { opacity: 0, scale: 0.96, transition: { duration: 0.14 } },
+      }}
+      transition={spring}
+      onPointerDown={(e) => begin(e, t)}
+      onClick={(e) => {
+        if (!e.currentTarget.contains(e.target) || e.target.closest(OWN))
+          return;
+        if (e.target.closest(".tasktitle")) return;
+        setOpen(open ? "" : t.id);
+      }}
     >
-      <div className="taskline" onPointerDown={(e) => begin(e, t)}>
-        <TaskTick t={t} change={change} />
-        <div className="tasktext">
-          <InPlace
-            className="tasktitle"
-            label={t.title}
-            value={t.title}
-            save={(title) => change({ title })}
-          />
-          {byStatus && (
-            <span className="partlabel">
-              <i />
-              {sectionOf(t) || "No part"}
-            </span>
-          )}
-        </div>
-        <IssueChip issue={t.issue} />
-        {t.steps?.length > 0 && (
-          <span
-            className="meter"
-            role="img"
-            aria-label={checked + " of " + t.steps.length + " steps done"}
-            title={checked + " of " + t.steps.length + " steps done"}
-          >
-            <i style={{ width: (checked / t.steps.length) * 100 + "%" }} />
-          </span>
-        )}
-        {(open || t.priority > 0) && (
-          <button
-            className="prio"
-            data-level={t.priority || 0}
-            title={
-              (t.priority > 0 ? PRIORITY_NAMES[t.priority] + " priority" : "No priority") +
-              " (click to change)"
-            }
-            onClick={() => change({ priority: ((t.priority || 0) + 1) % 4 })}
-          >
-            <Flag />
-          </button>
-        )}
-        {watchers?.length > 0 && (
-          <span
-            className="watchers"
-            title={watchers.map(memberName).join(", ") + " viewing"}
-          >
-            <Avatars members={watchers} max={3} size={18} />
-          </span>
-        )}
-        <Assign slot {...{ t, members, change }} />
-        <button
-          className="chev"
-          title={"Details for " + t.title}
-          aria-expanded={open}
-          onClick={() => setOpen(open ? "" : t.id)}
-        >
-          <ChevronDown />
-        </button>
-      </div>
-      {open && (
-        <Details
-          t={t}
-          members={members}
-          change={change}
-          close={() => setOpen("")}
-          remove={() => {
-            setOpen("");
-            patch({ tasks: p.tasks.filter((a) => a.id !== t.id) });
-          }}
-        />
-      )}
-    </div>
+      <Card {...{ t, p, members, patch, open, setOpen, watchers }} />
+    </motion.div>
   );
 }
+
+const sameWatchers = (a = [], b = []) =>
+  a.length === b.length && a.every((w, i) => w === b[i]);
+
+/** What's inside a card. Skips re-rendering unless the task, project or open state changes. */
+const Card = React.memo(
+  function Card({ t, p, members, patch, open, setOpen, watchers }) {
+    const checked = t.steps?.filter((s) => s.done).length;
+    const assigned = assignedIds(t).length > 0;
+    const change = (obj, key) =>
+      patch(
+        { tasks: p.tasks.map((a) => (a.id === t.id ? { ...a, ...obj } : a)) },
+        key && key + t.id,
+      );
+    const remove = () => {
+      setOpen("");
+      patch({ tasks: p.tasks.filter((a) => a.id !== t.id) });
+    };
+    const meta =
+      t.priority > 0 ||
+      t.issue ||
+      t.steps?.length > 0 ||
+      watchers?.length > 0 ||
+      (assigned && !open);
+    return (
+      <>
+        <div className="taskline">
+          <TaskTick t={t} change={change} />
+          <div className="tasktext">
+            <TaskTitle
+              t={t}
+              open={open}
+              toggle={() => setOpen(open ? "" : t.id)}
+              save={(title) => change({ title })}
+            />
+          </div>
+          {!open && (
+            <div className="taskacts">
+              {!(t.priority > 0) && <Prio t={t} change={change} />}
+              {!assigned && <Assign slot {...{ t, members, change }} />}
+              <button
+                type="button"
+                className="del"
+                title={"Delete " + t.title}
+                onClick={remove}
+              >
+                <Trash2 />
+              </button>
+            </div>
+          )}
+        </div>
+        {meta && (
+          <div className="taskmeta">
+            {t.priority > 0 && <Prio t={t} change={change} />}
+            <IssueChip issue={t.issue} />
+            {t.steps?.length > 0 && (
+              <span
+                className="meter"
+                role="img"
+                aria-label={checked + " of " + t.steps.length + " steps done"}
+                title={checked + " of " + t.steps.length + " steps done"}
+              >
+                <i style={{ width: (checked / t.steps.length) * 100 + "%" }} />
+              </span>
+            )}
+            <span className="metaspace" />
+            {watchers?.length > 0 && (
+              <span
+                className="watchers"
+                title={watchers.map(memberName).join(", ") + " viewing"}
+              >
+                <Avatars members={watchers} max={3} size={18} />
+              </span>
+            )}
+            {assigned && !open && <Assign slot {...{ t, members, change }} />}
+          </div>
+        )}
+        <AnimatePresence initial={false}>
+          {open && (
+            <Details
+              key="details"
+              t={t}
+              members={members}
+              change={change}
+              close={() => setOpen("")}
+              remove={remove}
+            />
+          )}
+        </AnimatePresence>
+      </>
+    );
+  },
+  (a, b) =>
+    a.t === b.t &&
+    a.p === b.p &&
+    a.open === b.open &&
+    a.patch === b.patch &&
+    a.members === b.members &&
+    a.setOpen === b.setOpen &&
+    sameWatchers(a.watchers, b.watchers),
+);
 
 function Section({
   name,
@@ -745,10 +939,12 @@ function Section({
   adding,
   add,
   peers,
+  ids,
+  fresh,
 }) {
   const byStatus = status != null;
   const stats = progress(rows);
-  const members = p.members || [];
+  const members = p.members || NONE;
   const slot = drag?.target?.section === name ? drag.target : null;
   function drop(e) {
     e.preventDefault();
@@ -800,29 +996,36 @@ function Section({
           )}
         </header>
       )}
-      {rows.map((t) => (
-        <React.Fragment key={t.id}>
-          {slot?.before === t.id && (
-            <div className="dropslot" style={{ height: drag.h }} />
+      <div className="cards">
+        <AnimatePresence initial={false} mode="popLayout" custom={ids}>
+          {rows.flatMap((t) => [
+            slot?.before === t.id && (
+              <div
+                key="slot"
+                className="dropslot"
+                style={{ height: drag.h }}
+              />
+            ),
+            <Row
+              key={t.id}
+              t={t}
+              p={p}
+              members={members}
+              patch={patch}
+              open={open === t.id}
+              setOpen={setOpen}
+              drag={drag}
+              begin={begin}
+              ids={ids}
+              fresh={fresh(t.id)}
+              watchers={peers?.filter((x) => x.taskId === t.id)}
+            />,
+          ])}
+          {slot && !slot.before && (
+            <div key="slot" className="dropslot" style={{ height: drag.h }} />
           )}
-          <Row
-            t={t}
-            byStatus={byStatus}
-            p={p}
-            members={members}
-            patch={patch}
-            open={open === t.id}
-            setOpen={setOpen}
-            drag={drag}
-            begin={begin}
-            say={say}
-            watchers={peers?.filter((x) => x.taskId === t.id)}
-          />
-        </React.Fragment>
-      ))}
-      {slot && !slot.before && (
-        <div className="dropslot" style={{ height: drag.h }} />
-      )}
+        </AnimatePresence>
+      </div>
       {adding ? (
         <textarea
           className="addtask"
@@ -1044,12 +1247,33 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   useEffect(() => {
     if (primary) setViewing?.(open);
   }, [open, primary]);
+  // An open card closes when you press anywhere else, so no details linger.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const away = (e) => {
+      const card = root.current?.querySelector(
+        `[data-task="${CSS.escape(open)}"]`,
+      );
+      if (card?.contains(e.target) || e.target.closest?.(".peoplemenu"))
+        return;
+      setOpen("");
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [open]);
   const [adding, add] = useState(null); // { name, seed }
   const [last, remember] = useState({});
   const sections = sectionsOf(p);
   const fallback = sections.includes(last[p.id]) ? last[p.id] : sections[0];
   const groups = byStatus ? tasksByStatus(p.tasks) : null;
   const { drag, begin } = useTaskDrag(p, patch);
+  // Ids on screen last render: a new id animates in, a known one is a move.
+  const ids = new Set(p.tasks.map((t) => t.id));
+  const seen = useRef(null);
+  const fresh = (id) => seen.current != null && !seen.current.has(id);
+  useEffect(() => {
+    seen.current = ids;
+  });
   const keep = (name) => remember((m) => ({ ...m, [p.id]: name }));
   const live = useRef();
   live.current = { fallback: byStatus ? STATUSES[0] : fallback };
@@ -1094,8 +1318,13 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   }, [add, primary]);
 
   return (
-    <>
-      <div ref={root} className={"sections" + (byStatus ? " bystatus" : "")}>
+    <MotionConfig reducedMotion="user" transition={spring}>
+      <LayoutGroup id={view}>
+      <motion.div
+        ref={root}
+        layoutScroll
+        className={"sections" + (byStatus ? " bystatus" : "")}
+      >
         {(byStatus ? STATUSES : sections).map((name, i) => (
           <Section
             key={(byStatus ? "status:" : "part:") + name}
@@ -1107,6 +1336,7 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
             }
             fallback={fallback}
             {...{ name, p, patch, say, open, setOpen, drag, begin, peers }}
+            {...{ ids, fresh }}
             adding={adding?.name === name ? adding : null}
             add={add}
             remember={keep}
@@ -1124,7 +1354,8 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
             <SectionInput {...{ p, patch, say }} placeholder="Section names" />
           </div>
         )}
-      </div>
-    </>
+      </motion.div>
+      </LayoutGroup>
+    </MotionConfig>
   );
 }

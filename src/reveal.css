@@ -1,0 +1,23 @@
+/* Ctrl held (src/reveal.js): show the controls that otherwise appear on hover. */
+:root.ctrl-held :is(
+  .task .taskacts,
+  .details .stepactions .ghost,
+  .step .grip,
+  .step .ghost,
+  .node .quiet,
+  .attachments > div button:last-child,
+  .issues .issuerow .addwrap > button,
+  .issues .issuerow > button.added,
+  .factions,
+  .projecthome .projectentry > button + button
+) {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+:root.ctrl-held .diagram .nodehandle::before {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+:root.ctrl-held .diagram .node .nodehandle {
+  pointer-events: auto;
+}

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./app.css";
+import "./reveal.js";
 import { DEFAULT_FEATURES, load, newProject, normalize, storageKey } from "./model";
 import { ConvexProviderWithAuth, useConvexAuth, useQuery } from "convex/react";
 import { GoogleButton, signOut, useSupabaseAuth } from "./auth";
