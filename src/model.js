@@ -80,6 +80,7 @@ export function newProject(name, opts = {}) {
     note: "",
     icon: opts.icon,
     tint: opts.tint,
+    theme: opts.theme,
     bg: opts.bg,
     panels: opts.panels,
     enabled: opts.enabled,

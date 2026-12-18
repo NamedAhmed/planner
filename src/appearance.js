@@ -116,11 +116,12 @@ export function clean(raw) {
 const keyFor = (userId) => "planner-appearance" + (userId ? ":" + userId : "");
 const oldKeyFor = (userId) => "planner-theme" + (userId ? ":" + userId : "");
 
-export function loadAppearance(userId) {
+export function loadAppearance(userId, fallback) {
   try {
     const stored = localStorage.getItem(keyFor(userId));
     if (stored) return clean(JSON.parse(stored));
   } catch { /* fall through to the old key */ }
+  if (fallback) return fallback;
   let old = null;
   try { old = localStorage.getItem(oldKeyFor(userId)); } catch { /* no storage */ }
   const theme = clean({ theme: old }).theme;

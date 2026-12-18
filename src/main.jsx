@@ -9,7 +9,7 @@ import { GoogleButton, signOut, useSupabaseAuth } from "./auth";
 import { LogOut } from "lucide-react";
 import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
-import { Home, ThemeContext, WelcomeDraft } from "./Shell";
+import { Home, NewProjectDialog, ThemeContext, WelcomeDraft } from "./Shell";
 import { applyAppearance, change, loadAppearance, saveAppearance } from "./appearance";
 import { stampChanges } from "./sync/merge";
 import { useProjectSync } from "./sync/useProjectSync";
@@ -25,9 +25,12 @@ const readShared = (sharedKey) => {
 const clearJoinUrl = () => history.replaceState(null, "", location.pathname);
 import Studio from "./Studio";
 
-function ThemedApp(props) {
-  const userId = props.user?.id;
-  const [appearance, setAppearance] = useState(() => loadAppearance(userId));
+function AppearanceScope({ user, project, children }) {
+  const userId = user?.id;
+  const scope = project ? (userId || "local") + ":project:" + project.id : userId;
+  const [appearance, setAppearance] = useState(() => project
+    ? loadAppearance(scope, change(loadAppearance(userId), { theme: project.theme }))
+    : loadAppearance(userId));
   const [system, setSystem] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
   useLayoutEffect(() => {
     const query = matchMedia("(prefers-color-scheme: light)");
@@ -39,7 +42,7 @@ function ThemedApp(props) {
   function update(patch) {
     setAppearance((current) => {
       const next = change(current, patch);
-      saveAppearance(userId, next);
+      saveAppearance(scope, next);
       return next;
     });
   }
@@ -48,7 +51,7 @@ function ThemedApp(props) {
   }), [appearance]);
   return (
     <ThemeContext.Provider value={value}>
-      <App {...props} />
+      {children}
     </ThemeContext.Provider>
   );
 }
@@ -264,20 +267,28 @@ function App({ user, account, directory }) {
       set(arr => arr.filter(a => a.id !== id));
     },
   };
+  const scoped = !home && p?.theme ? p : null;
+  const setup = !home && !joinDialog && p?.linked === "todo" && !p.setupComplete;
   return (
-    <WelcomeDraft.Provider value={[draft, setDraft]}>
-      {home && !joinDialog ? <Home {...props} /> : (
-        <>
-          {!p && account && <div className="welcomeaccount">{account}</div>}
-          <Studio {...props} />
-        </>
-      )}
-      {msg && (
-        <div className="toast" role="status">
-          {msg}
-        </div>
-      )}
-    </WelcomeDraft.Provider>
+    <AppearanceScope key={scoped?.id || "default"} user={user} project={scoped}>
+      <WelcomeDraft.Provider value={[draft, setDraft]}>
+        {setup ? (
+          <NewProjectDialog key={p.id} existing={p} close={props.goHome}
+            create={({ name, icon, tint, theme, bg, members }) =>
+              update(p.id, { name, icon, tint, theme, bg, members, setupComplete: true })} />
+        ) : home && !joinDialog ? <Home {...props} /> : (
+          <>
+            {!p && account && <div className="welcomeaccount">{account}</div>}
+            <Studio {...props} />
+          </>
+        )}
+        {msg && (
+          <div className="toast" role="status">
+            {msg}
+          </div>
+        )}
+      </WelcomeDraft.Provider>
+    </AppearanceScope>
   );
 }
 
@@ -318,7 +329,7 @@ function Connected() {
       <span>{signedIn.name}</span><LogOut />
     </button>
   ) : isAuthenticated ? null : <GoogleButton />;
-  return <ThemedApp key={signedIn?.id || "local"} {...{ user: signedIn, directory, account }} />;
+  return <App key={signedIn?.id || "local"} {...{ user: signedIn, directory, account }} />;
 }
 
 document.body.style.removeProperty("background");
@@ -327,5 +338,5 @@ createRoot(document.getElementById("root")).render(
     <ConvexProviderWithAuth client={convex} useAuth={useSupabaseAuth}>
       <Connected />
     </ConvexProviderWithAuth>
-  ) : <ThemedApp />,
+  ) : <App />,
 );

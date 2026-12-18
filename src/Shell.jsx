@@ -99,12 +99,14 @@ export const WelcomeDraft = React.createContext(null);
 export const ThemeContext = React.createContext(null);
 export { themes };
 
-function ThemePicker() {
-  const { choice, select } = React.useContext(ThemeContext);
+function ThemePicker({ value, onChange } = {}) {
+  const personal = React.useContext(ThemeContext);
+  const choice = value ?? personal.choice;
+  const select = onChange ?? personal.select;
   return (
-    <div className="themechoices" role="group" aria-label="Personal theme">
+    <div className="themechoices" role="group" aria-label={onChange ? "Project theme" : "Personal theme"}>
       {Object.entries(themes).map(([id, name]) => (
-        <button key={id} aria-pressed={id === choice} onClick={() => select(id)}
+        <button type="button" key={id} aria-pressed={id === choice} onClick={() => select(id)}
           title={id === "system" ? "Follow system appearance" : name}>
           <i data-theme={id} aria-hidden="true">
             <b data-theme={id === "system" ? "ember" : undefined} />
@@ -484,12 +486,14 @@ export function PasteDialog({ paste, close }) {
   );
 }
 
-export function NewProjectDialog({ create, add, say, close }) {
+export function NewProjectDialog({ create, add, say, close, existing }) {
+  const { choice } = React.useContext(ThemeContext);
   const [initialName] = React.useContext(WelcomeDraft);
   const [importing, toggleImport] = useState(false);
   const [draft, set] = useState(() => ({
-    name: initialName.trim(), icon: "Folder", tint: colors[0], bg: "#000000",
-    panels: ["sketch", "doc"], members: [],
+    name: existing?.name ?? initialName.trim(), icon: existing?.icon || "Folder",
+    tint: existing?.tint || colors[0], bg: existing?.bg || "#000000", theme: choice,
+    panels: ["sketch", "doc"], members: existing?.members || [],
   }));
   const [pending, changePending] = useState("");
   if (importing) return <ImportDialog {...{ add, say, close }} />;
@@ -499,13 +503,15 @@ export function NewProjectDialog({ create, add, say, close }) {
         e.preventDefault();
         if (!draft.name) return;
         create({ ...draft, members: withEmails(draft.members, pending) });
-        close();
+        if (!existing) close();
       }}>
-        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} {...{ pending, changePending }} />
+        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} {...{ pending, changePending }}>
+          <ThemePicker value={draft.theme} onChange={theme => set(d => ({ ...d, theme }))} />
+        </ProjectFields>
         <div className="switchline">
-          <button type="button" onClick={() => toggleImport(true)}><Upload />Import</button>
+          {!existing && <button type="button" onClick={() => toggleImport(true)}><Upload />Import</button>}
           <div className="spacer" />
-          <button className="primary" disabled={!draft.name}>Create project</button>
+          <button className="primary" disabled={!draft.name}>{existing ? "Start planning" : "Create project"}</button>
         </div>
       </form>
     </Dialog>

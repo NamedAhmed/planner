@@ -347,6 +347,7 @@ async function run(width) {
   await sheet.locator("[name=name]").fill("Physics talk");
   await click(title("Choose icon"));
   await click(title("Rocket"));
+  await click(sheet.getByText("Customize", { exact: true }));
   await click(title("Background #0b0810"));
   // Panels are always there: settings has no panel switches.
   assert.equal(await sheet.getByRole("switch", { name: "Doc" }).count(), 0);
@@ -704,6 +705,7 @@ async function features() {
   assert.equal(await page.evaluate(() => document.documentElement.dataset.glass), "off");
   await dialog.getByRole("button", { name: "Paper" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "paper");
+  await dialog.getByText("Customize", { exact: true }).click();
   // Glass and status presets drive CSS vars live; a preset replaces both status colours.
   const vars = () => page.evaluate(() => {
     const r = document.documentElement, cs = getComputedStyle(r);

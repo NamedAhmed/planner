@@ -1,6 +1,6 @@
 # To-do app link
 
-A project in the To-do app can live in Planner. Its tasks stay in Planner; the To-do app shows them live and can tick or add them.
+A project in the To-do app can live in Planner. To-do shows live progress and an Open in Planner link beside the title. Add and edit tasks in Planner.
 
 ## How it works
 
@@ -8,7 +8,7 @@ A project in the To-do app can live in Planner. Its tasks stay in Planner; the T
 - A Planner project is a to-do task with `kind: 'project'` and `planner: <Planner project id>`. The To-do app calls `link:create` with its own id, so retries are safe.
 - The To-do app talks to Planner's Convex with the same Supabase access token (both apps use one Supabase project). Code: `src/planner.js` in the To-do repo.
 - `convex/link.ts`: `create`, `tasks` (live, compact), `setStatus`, `addTask`. Only the owner or an invited email gets in. Anonymous calls are refused. Writes go through `mergeProjects`, the same merge as `projects.save`, so open Planner tabs keep their edits. Pure logic lives in `src/sync/link.js` and is tested in `tests/link.test.mjs`.
-- `?p=<id>` opens your own or shared project straight away. A new linked project opens on "What are the parts?".
+- `?p=<id>` opens your own or shared project straight away. The first open of a linked project shows New project. Start planning saves its name, icon, accent and theme on the existing project. Later visits skip setup.
 - Move to Planner copies an existing to-do project's steps. It only links after Planner has the copy. Steps in the To-do app are never deleted; Unlink from Planner shows them again.
 
 ## Env vars (To-do app)

@@ -94,6 +94,29 @@
 .person input, .person > span { font-size: calc(14px * var(--fs, 1)); }
 .person small, .sharemenu small, .sheet .resetlook { color: var(--faint); font-size: calc(12px * var(--fs, 1)); }
 .newform { gap: 18px; }
+.customize > summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 6px 0;
+}
+.customize > summary::-webkit-details-marker { display: none; }
+.customize > summary::after {
+  content: "";
+  display: inline-block;
+  margin: 0 0 3px 10px;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.customize[open] > summary::after { transform: rotate(225deg); margin-bottom: 0; }
+.customize[open] > summary, .customize > summary:hover { color: var(--text); }
+.customize > h3 { margin-top: 16px; }
+.newform .themechoices { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.newform .themechoices i { height: 36px; }
 .sharebox { position: relative; }
 .planhead .gear, .planhead .sharebox { flex: none; align-self: flex-start; }
 .planhead .title h1 button {

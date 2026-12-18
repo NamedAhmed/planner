@@ -149,7 +149,7 @@ export function BackgroundSwatches({ p, patch }) {
   return <Swatches label="Background" list={backgrounds} value={p.bg} onChange={bg => patch({ bg })} />;
 }
 
-export function ProjectFields({ p, patch, pending, changePending }) {
+export function ProjectFields({ p, patch, pending, changePending, children }) {
   const [name, type] = useState(p.name);
   return (
     <div className="projectfields" style={{ "--tint": p.tint || colors[0] }}>
@@ -165,12 +165,16 @@ export function ProjectFields({ p, patch, pending, changePending }) {
       </div>
       <div>
         <Swatches label="Accent" list={colors} value={p.tint} onChange={tint => patch({ tint })} />
-        {!p.id && <BackgroundSwatches p={p} patch={patch} />}
       </div>
-      <div>
-        <h3>People</h3>
-        <People {...{ p, patch, pending, changePending }} />
-      </div>
+      {children ? <>
+        <div><h3>Theme</h3>{children}</div>
+        <details className="customize">
+          <summary>Customize</summary>
+          <BackgroundSwatches p={p} patch={patch} />
+          <h3>People</h3>
+          <People {...{ p, patch, pending, changePending }} />
+        </details>
+      </> : <div><h3>People</h3><People {...{ p, patch, pending, changePending }} /></div>}
     </div>
   );
 }
