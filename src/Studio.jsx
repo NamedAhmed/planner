@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Ellipsis, Layers, Plus, SlidersHorizontal } from "lucide-react";
+import { Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { Ring } from "./Plan";
 import Dock from "./panels/Dock";
 import useNarrow from "./panels/useNarrow";
@@ -13,7 +13,8 @@ import {
   Rail,
   SettingsDialog,
   Share,
-  ToolsDialog,
+  ProjectMenu,
+  AccountButton,
   ShortcutsDialog,
   JoinDialog,
   canvasBackdrop,
@@ -63,7 +64,7 @@ function Split({ vertical = false, value, set, reset, label }) {
   );
 }
 
-function Header({ p, update, tools, sync, share, user, self, rename, manage }) {
+function Header({ p, update, sync, share, user, self, rename, manage, menu }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
@@ -90,33 +91,27 @@ function Header({ p, update, tools, sync, share, user, self, rename, manage }) {
             }}
           />
         ) : (
-          <h1>
-            <button title="Rename project" onClick={() => name(true)}>
-              {p.name}
-            </button>
-          </h1>
+          <ProjectMenu p={p} update={update} sync={sync} startRename={() => name(true)} {...menu} />
         )}
       </div>
       <div className="spacer" />
       {sync && share && <Share key={p.id} {...{ p, update, sync, share, user, self, rename, manage }} />}
-      <button className="gear" title="More" aria-label="More" onClick={tools}>
-        <Ellipsis />
-      </button>
     </div>
   );
 }
 
-function First({ create, projects, update, select, setup }) {
+function First({ create, projects, update, select, setup, user, self, rename }) {
   const archived = projects.filter((a) => a.archived);
   return (
     <main className="first">
+      <div className="welcomeaccount"><AccountButton {...{ user, self, rename }} /></div>
       <section className="glass welcome">
         <h1>What are you making?</h1>
         <p>Name it, then split it into parts.</p>
         <NewProject create={create} autoFocus />
         <button className="setup" onClick={setup}>
           <SlidersHorizontal />
-          Set up with options
+          Icon, colour and parts
         </button>
         {archived.length > 0 && (
           <div className="archived">
@@ -163,11 +158,13 @@ export default function Studio(props) {
   useEffect(() => {
     if (!peers) return;
     if (!met.current || met.current.id !== p?.id) {
-      met.current = { id: p?.id, seen: new Set(peers.map(x => x.id)) };
+      met.current = { id: p?.id, at: Date.now(), seen: new Set(peers.map(x => x.id)) };
       return;
     }
     const fresh = peers.filter(x => !met.current.seen.has(x.id));
     for (const x of fresh) met.current.seen.add(x.id);
+    // People already here when you opened the project didn't just join.
+    if (Date.now() - met.current.at < 6000) return;
     if (fresh.length === 1) say(fresh[0].name + " joined");
     else if (fresh.length > 1) say(fresh.length + " people joined");
   }, [peers, p?.id]);
@@ -225,8 +222,9 @@ export default function Studio(props) {
           quick={quick}
           peers={props.sync?.peers}
           setViewing={props.sync?.setViewing}
-          head={<Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share}
-            user={props.user} self={props.self} rename={props.rename} manage={() => show("Settings/People")} />}
+          head={<Header p={p} update={update} sync={props.sync} share={props.share}
+            user={props.user} self={props.self} rename={props.rename} manage={() => show("Settings/People")}
+            menu={{ add: props.add, remove: props.remove, say, show }} />}
           split={
             <Split
               vertical
@@ -262,16 +260,6 @@ export default function Studio(props) {
           {...dialog}
           tab={modal.split("/")[1]}
           resetLayout={() => setLayout({ top: 52 })}
-        />
-      )}
-      {modal === "Tools" && (
-        <ToolsDialog
-          {...dialog}
-          share={props.share}
-          newTask={() => {
-            scrollTo({ top: 0, behavior: "smooth" });
-            quick.current?.focus();
-          }}
         />
       )}
       {modal === "Paste tasks" && <PasteDialog {...dialog} paste={paste} />}

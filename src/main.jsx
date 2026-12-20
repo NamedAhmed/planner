@@ -5,8 +5,7 @@ import "./app.css";
 import "./reveal.js";
 import { DEFAULT_FEATURES, load, newProject, normalize, storageKey } from "./model";
 import { ConvexProviderWithAuth, useConvexAuth, useQuery } from "convex/react";
-import { GoogleButton, signOut, useSupabaseAuth } from "./auth";
-import { LogOut } from "lucide-react";
+import { useSupabaseAuth } from "./auth";
 import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
 import { Home, NewProjectDialog, ThemeContext, WelcomeDraft } from "./Shell";
@@ -58,7 +57,7 @@ function AppearanceScope({ user, project, children }) {
   );
 }
 
-function App({ user, account, directory }) {
+function App({ user, directory }) {
   const suffix = user ? ":" + user.id : "";
   const key = storageKey + suffix;
   const sharedKey = "planner-shared" + suffix;
@@ -347,7 +346,7 @@ function App({ user, account, directory }) {
   const joinDialog = join && !listedJoin && !(user && !directory) && projects.every(a => a.id !== join)
     ? { name: user?.name || getGuest().name, accept, decline, project: joinPreview, signedIn: !!user } : null;
   const props = {
-    p, projects, patch, say, select, add, sync, share, update, open, directory: directory || [], account,
+    p, projects, patch, say, select, add, sync, share, update, open, directory: directory || [],
     user, self, rename,
     goHome: () => showHome(true),
     join: joinDialog,
@@ -375,7 +374,6 @@ function App({ user, account, directory }) {
             }} />
         ) : home && !joinDialog ? <Home {...props} /> : (
           <>
-            {!p && account && <div className="welcomeaccount">{account}</div>}
             <Studio {...props} />
           </>
         )}
@@ -425,12 +423,7 @@ function Connected() {
   }, [user?.id]);
   const signedIn = user && ready === user.id ? user : null;
   const directory = useQuery(api.directory.mine, signedIn ? {} : "skip");
-  const account = signedIn ? (
-    <button title={"Sign out of " + signedIn.email} onClick={() => signOut()}>
-      <span>{signedIn.name}</span><LogOut />
-    </button>
-  ) : isAuthenticated ? null : <GoogleButton />;
-  return <App key={signedIn?.id || "local"} {...{ user: signedIn, directory, account }} />;
+  return <App key={signedIn?.id || "local"} {...{ user: signedIn, directory }} />;
 }
 
 document.body.style.removeProperty("background");

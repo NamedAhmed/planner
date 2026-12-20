@@ -72,7 +72,7 @@ try {
       assert.equal(await g.getAttribute("aria-expanded"), "true");
       await g.click();
       const [p] = await Promise.all([c.waitForEvent("page"), link.click()]);
-      const d = p.getByRole("dialog", { name: "New project" });
+      const d = p.getByRole("dialog", { name: /^Set up/ });
       await d.waitFor();
       const name = d.getByLabel("Project name");
       assert.equal(await name.inputValue(), "Kitchen remodel");
@@ -80,9 +80,6 @@ try {
       await d.getByTitle("Rocket", { exact: true }).click();
       await name.fill("Kitchen update");
       await d.getByTitle("Accent #f8be7e").click();
-      await d.getByText("Customize", { exact: true }).click();
-      await d.getByLabel("Invite by email").waitFor();
-      await d.getByText("Customize", { exact: true }).click();
       await d.getByRole("button", { name: "Paper", exact: true }).click();
       for (const page of [t, p]) {
         assert.ok(

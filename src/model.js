@@ -75,7 +75,7 @@ export function newProject(name, opts = {}) {
     id: uid(),
     name,
     tasks: [],
-    sections: [],
+    sections: opts.sections || [],
     lines: [],
     note: "",
     icon: opts.icon,

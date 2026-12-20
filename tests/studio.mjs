@@ -42,16 +42,16 @@ async function run(width) {
   assert.equal(await l(".quick").count(), 0);
   // Opening and dismissing options preserves the welcome draft.
   await l("[name=project]").fill("2D game");
-  await click(text("Set up with options"));
+  await click(text("Icon, colour and parts"));
   assert.equal(await l(".sheet [name=name]").inputValue(), "2D game");
   await page.keyboard.press("Escape");
   assert.equal(await l(".sheet").count(), 0);
 
   assert.equal(await l("[name=project]").inputValue(), "2D game");
-  await click(text("Set up with options"));
-  await click(text("Create project"));
+  await click(text("Icon, colour and parts"));
+  await click(l(".sheet").getByRole("button", { name: "Create" }));
   await text("What are the parts?").waitFor();
-  assert.equal(await title("Rename project").textContent(), "2D game");
+  assert.equal(await l(".projectmenu h1 button span").textContent(), "2D game");
   assert.equal(await l("[data-section]").count(), 0);
   assert.equal(await l(".starter button").count(), 0);
   assert.equal(await l('[type="date"]').count(), 0);
@@ -275,17 +275,15 @@ async function run(width) {
   assert.equal(await section("Research").locator("[data-task]").count(), 1);
   await click(l('button[data-drop="sketch"]'));
 
-  // More opens the same settings as the desktop rail.
-  await click(title("More"));
-  await text("Paste tasks").waitFor();
-  await click(text("Project settings"));
-  await page.getByRole("tab", { name: "Data" }).click();
-  await text("Export project file").waitFor();
+  // The title opens the project menu; it reaches the same settings as the desktop rail.
+  await click(title("Project menu"));
+  await text("Export file").waitFor();
+  await click(page.getByRole("menuitem", { name: "Settings" }));
+  await page.getByRole("dialog", { name: "Project settings" }).getByText("Accent").waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await l(".sheet").count(), 0);
   if (!phone) {
     await click(title("Project settings"));
-    await page.getByRole("tab", { name: "Project", selected: true }).waitFor();
     await text("Accent").waitFor();
     await page.keyboard.press("Escape");
   }
@@ -347,24 +345,22 @@ async function run(width) {
   await sheet.locator("[name=name]").fill("Physics talk");
   await click(title("Choose icon"));
   await click(title("Rocket"));
-  await click(sheet.getByText("Customize", { exact: true }));
-  await click(title("Plum"));
+  await sheet.getByPlaceholder("Research, Build, Present").fill("");
   // Panels are always there: settings has no panel switches.
   assert.equal(await sheet.getByRole("switch", { name: "Doc" }).count(), 0);
   // Email invites need an account when sync is on; signed out, the link is the way in.
   assert.equal(await sheet.getByLabel("Invite by email").count(), 0);
-  await click(text("Create project"));
+  await click(sheet.getByRole("button", { name: "Create" }));
   await text("What are the parts?").waitFor();
   assert.equal(await l(".ring").count(), 1);
   const activePanels = () => l(".dock .slot .switcher span").allTextContents();
   assert.deepEqual(await activePanels(), phone ? ["Whiteboard"] : ["Whiteboard", "Doc"]);
-  assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
 
-  await click(title("More"));
-  await click(text("Project settings"));
-  await sheet.getByRole("tab", { name: "Project", selected: true }).waitFor();
+  await click(title("Project menu"));
+  await click(page.getByRole("menuitem", { name: "Settings" }));
+  await click(title("Plum"));
+  assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
   assert.doesNotMatch(await sheet.innerText(), /\bslots?\b/i);
-  await sheet.getByRole("tab", { name: "People" }).click();
   await sheet.getByText("Sign in to invite people by email.").waitFor();
   await page.keyboard.press("Escape");
   await click(l('.dock button[data-tab="doc"]'));
@@ -694,9 +690,9 @@ async function features() {
   } else console.log("repo panel not in the panel list; issue flow skipped");
 
   // Themes switch the root attribute; the rail icons stay readable on Paper.
-  await title("Project settings").click();
-  await page.getByRole("tab", { name: "Look" }).click();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await l(".rail .accountbutton").click();
+  await page.getByRole("button", { name: "Theme and text" }).click();
+  const dialog = page.getByRole("dialog", { name: "Theme and text" });
   await dialog.getByRole("button", { name: "Liquid" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
   // Liquid is the to-do list's clear glass on a neutral near-black, not blue.
@@ -748,7 +744,6 @@ async function features() {
 
   // Project backdrop applies to the canvas only.
   await title("Project settings").click();
-  await page.getByRole("tab", { name: "Look" }).click();
   await page.getByRole("button", { name: "Dots", exact: true }).click();
   assert.equal(await l(".stage").getAttribute("data-backdrop"), "dots");
   await page.getByRole("button", { name: "None", exact: true }).click();

@@ -6,6 +6,10 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  ChevronDown,
+  LogOut,
+  Pencil,
+  UserRound,
   CloudOff,
   ClipboardList,
   Copy,
@@ -24,13 +28,14 @@ import {
   X,
 } from "lucide-react";
 import { syncEnabled } from "./sync/client";
+import { authEnabled, GoogleButton, signOut } from "./auth";
 import { newProject, progress, sectionsOf, uid } from "./model";
 import { exportProject, importProject } from "./transfer";
 import { ProjectIcon } from "./icons";
 import { Avatar, Avatars } from "./Avatar";
 import "./shell.css";
 
-import { BackgroundSwatches, ProjectFields, People, colors, withEmails } from "./editors";
+import { BackgroundSwatches, ProjectFields, People, colors } from "./editors";
 
 export { colors };
 
@@ -123,22 +128,6 @@ function ThemePicker({ value, onChange } = {}) {
   );
 }
 
-function AppearanceButton({ rail }) {
-  const [open, toggle] = useState(false);
-  return (
-    <>
-      <button title="Appearance" aria-label="Appearance" onClick={() => toggle(true)}>
-        <Palette />{rail && <span>Theme</span>}
-      </button>
-      {open && createPortal(
-        <Dialog label="Appearance" close={() => toggle(false)} className="settings">
-          <AppearancePanel picker={<ThemePicker />} />
-        </Dialog>, document.body
-      )}
-    </>
-  );
-}
-
 // Only local raster data is allowed here. Imported projects can't load remote URLs.
 export function canvasBackdrop(value) {
   if (value === "dots" || value === "grid") return { "data-backdrop": value };
@@ -187,8 +176,6 @@ function Look({ p, patch }) {
   }
   return (
     <div className="look">
-      <h3>Theme</h3>
-      <AppearancePanel picker={<ThemePicker />} />
       <h3>Background</h3>
       <BackgroundSwatches p={p} patch={patch} />
       <div className="backdrops" role="group" aria-label="Backdrop">
@@ -235,7 +222,7 @@ export function NewProject({ create, placeholder = "Project name", autoFocus }) 
 }
 
 /** The icon rail: project switching on top, settings at the bottom. */
-export function Rail({ p, projects, select, show, goHome }) {
+export function Rail({ p, projects, select, show, goHome, user, self, rename }) {
   return (
     <div className="railspace">
       <aside className="rail glass">
@@ -250,6 +237,7 @@ export function Rail({ p, projects, select, show, goHome }) {
           <button title="New project" onClick={() => show("New project")}><Plus /><span>New project</span></button>
         </nav>
         <div className="railbottom">
+          <AccountButton rail {...{ user, self, rename }} />
           <button title="Project settings" aria-label="Project settings" onClick={() => show("Settings")}><Settings2 /><span>Settings</span></button>
         </div>
       </aside>
@@ -333,138 +321,202 @@ export function ProjectsDialog({ p, projects, update, select, show, close, goHom
   );
 }
 
-export function SettingsDialog({ p, update, add, remove, say, show, close, resetLayout, user, sync, tab: initial = "Project" }) {
-  const online = sync && !["off", "local"].includes(sync.status);
-  const [tab, choose] = useState(initial);
+/** Closes a popover on a click or focus outside, and on Escape. */
+function usePopover(open, close, root, button, panel) {
+  useEffect(() => {
+    if (!open) return;
+    const outside = e => {
+      if (!root.current?.contains(e.target) && !panel?.current?.contains(e.target)) close();
+    };
+    function escape(e) {
+      if (e.key !== "Escape") return;
+      close();
+      button?.current?.focus();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+}
+
+function copyOf(p, template) {
+  return template
+    ? { ...newProject(p.name + " template", p), sections: sectionsOf(p) }
+    : { ...structuredClone(p), id: uid(), name: p.name + " copy" };
+}
+
+/** Archive and delete, with one confirm step. Shared by the menu and Settings. */
+function DangerActions({ p, update, remove, say, online, done }) {
   const [confirm, ask] = useState("");
-  const set = obj => update(p.id, obj);
-  function duplicate(template) {
-    add(
-      template
-        ? {
-            ...newProject(p.name + " template", p),
-            sections: sectionsOf(p),
-          }
-        : { ...structuredClone(p), id: uid(), name: p.name + " copy" },
-    );
-    close();
-  }
-  const tabs = ["Project", "People", "Look", "Data"];
-  return (
-    <Dialog label="Settings" close={close} className="settings">
-      <div className="segments" role="tablist" aria-label="Settings sections">
-        {tabs.map((g) => (
-          <button
-            key={g}
-            role="tab"
-            data-tab={g}
-            aria-selected={tab === g}
-            tabIndex={tab === g ? 0 : -1}
-            onClick={() => choose(g)}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-              const next = tabs[(tabs.indexOf(g) + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-              choose(next);
-              e.currentTarget.parentElement.querySelector(`[data-tab="${next}"]`)?.focus();
-            }}
-          >
-            {g}
-          </button>
-        ))}
+  if (confirm) return (
+    <div className="confirmline" role="group" aria-label="Confirm">
+      <span>{confirm === "delete"
+        ? online ? "Remove from this device? Others keep it." : "Delete “" + p.name + "” for good?"
+        : "Archive “" + p.name + "”?"}</span>
+      <div className="confirmbuttons">
+        <button onClick={() => ask("")}>Cancel</button>
+        <button className="danger" data-focus autoFocus onClick={() => {
+          if (confirm === "delete") remove(p.id);
+          else update(p.id, { archived: true });
+          say(confirm === "delete" ? (online ? "Removed from this device" : "Project deleted") : "Archived");
+          done?.();
+        }}>{confirm === "delete" ? (online ? "Remove" : "Delete") : "Archive"}</button>
       </div>
-      {tab === "Project" && <ProjectFields p={p} patch={set} people={false} />}
-      {tab === "People" && <People p={p} patch={set} canInvite={!syncEnabled || !!user} />}
-      {tab === "Look" && (
-        <>
+    </div>
+  );
+  return (
+    <>
+      <button role="menuitem" onClick={() => ask("archive")}><Archive />Archive</button>
+      <button role="menuitem" className="danger" onClick={() => ask("delete")}><Trash2 />{online ? "Remove from this device" : "Delete project"}</button>
+    </>
+  );
+}
+
+/** Everything about the open project, one click from its title. */
+export function ProjectMenu({ p, update, add, remove, say, show, sync, startRename }) {
+  const [open, toggle] = useState(false);
+  const [place, setPlace] = useState(null);
+  const root = useRef(null);
+  const button = useRef(null);
+  const panel = useRef(null);
+  const close = () => toggle(false);
+  usePopover(open, close, root, button, panel);
+  const online = sync && !["off", "local"].includes(sync.status);
+  const go = fn => () => { close(); fn(); };
+  return (
+    <div className="projectmenu" ref={root}>
+      <h1>
+        <button ref={button} aria-haspopup="menu" aria-expanded={open} title="Project menu"
+          onClick={() => {
+            // Panels clip their overflow, so the menu opens on the page itself.
+            const r = button.current.getBoundingClientRect();
+            setPlace({ left: Math.max(8, Math.min(r.left, innerWidth - 248)), top: r.bottom + 6 });
+            toggle(o => !o);
+          }} onDoubleClick={go(startRename)}>
+          <span>{p.name}</span><ChevronDown aria-hidden="true" />
+        </button>
+      </h1>
+      {open && createPortal(
+        <div role="menu" aria-label="Project" className="menu glass" ref={panel} style={place}>
+          <button role="menuitem" onClick={go(startRename)}><Pencil />Rename</button>
+          <button role="menuitem" onClick={go(() => show("Settings"))}><Settings2 />Settings</button>
+          <button role="menuitem" onClick={go(() => show("Paste tasks"))}><ClipboardList />Paste tasks</button>
+          <button role="menuitem" className="finepointer" onClick={go(() => show("Shortcuts"))}><Keyboard />Keyboard shortcuts</button>
+          <hr />
+          <button role="menuitem" onClick={go(() => { add(copyOf(p, false)); say("Duplicated"); })}><Copy />Duplicate</button>
+          <button role="menuitem" onClick={go(() => { add(copyOf(p, true)); say("New project with the same parts"); })}><FilePlus2 />New project from these parts</button>
+          <button role="menuitem" onClick={go(() => exportProject(p))}><Download />Export file</button>
+          <hr />
+          <DangerActions {...{ p, update, remove, say, online }} done={close} />
+        </div>, document.body
+      )}
+    </div>
+  );
+}
+
+const wrap = (node, portal) => portal ? createPortal(node, document.body) : node;
+
+/** You: a guest with a name, or a Google account. */
+export function AccountButton({ user, self, rename, rail }) {
+  const [open, toggle] = useState(false);
+  const root = useRef(null);
+  const button = useRef(null);
+  const panel = useRef(null);
+  const [place, setPlace] = useState(null);
+  const [look, showLook] = useState(false);
+  usePopover(open, () => toggle(false), root, button, panel);
+  const auth = syncEnabled && authEnabled;
+  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  return (
+    <div className={"account" + (rail ? " inrail" : "")} ref={root}>
+      <button ref={button} className="accountbutton" aria-haspopup="dialog" aria-expanded={open}
+        title={user ? user.name + " · " + user.email : auth ? "Sign in" : "You"} aria-label={user ? "Account" : auth ? "Sign in" : "You"}
+        onClick={() => {
+          // The rail clips its overflow, so its menu opens beside it, outside the rail.
+          if (rail) {
+            const r = button.current.getBoundingClientRect();
+            setPlace({ position: "fixed", left: r.right + 10, bottom: Math.max(8, innerHeight - r.bottom), top: "auto", right: "auto" });
+          }
+          toggle(o => !o);
+        }}>
+        {user ? <Avatar member={self} size={22} /> : <UserRound />}
+        {rail && <span>{user ? user.name : auth ? "Sign in" : "You"}</span>}
+      </button>
+      {open && wrap(
+        <section role="dialog" aria-label="Account" className="accountmenu glass" ref={panel} style={place || undefined}>
+          {user ? (
+            <>
+              <div className="person">
+                <Avatar member={self} size={32} />
+                <span><b>{user.name}</b><small>{user.email}</small></span>
+              </div>
+              <small>Your projects sync to every device you sign in on.</small>
+              <hr />
+              <button className="rowbutton" onClick={() => { toggle(false); showLook(true); }}><Palette />Theme and text</button>
+              <button className="rowbutton" onClick={() => { toggle(false); signOut(); }}><LogOut />Sign out</button>
+            </>
+          ) : (
+            <>
+              {auth && <>
+                <h3>Sign in</h3>
+                <small>Keep projects on every device and invite people by email. What you made as a guest comes with you.</small>
+                <GoogleButton width={264} />
+                {local && <small className="devnote">Google only accepts sign-ins from addresses listed on its client. Add this one there to test here.</small>}
+                <hr />
+              </>}
+              <label className="guestname">
+                <span>Name as a guest</span>
+                <input className="field" placeholder="Your name" maxLength={40} defaultValue={self?.name || ""}
+                  onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                  onBlur={e => { if (e.target.value.trim() !== (self?.name || "")) rename(e.target.value); }} />
+              </label>
+              <button className="rowbutton" onClick={() => { toggle(false); showLook(true); }}><Palette />Theme and text</button>
+            </>
+          )}
+        </section>
+      , rail)}
+      {look && createPortal(
+        <Dialog label="Theme and text" close={() => showLook(false)} className="settings">
+          <AppearancePanel picker={<ThemePicker />} />
+        </Dialog>, document.body
+      )}
+    </div>
+  );
+}
+
+export function SettingsDialog({ p, update, remove, say, close, resetLayout, user, sync, tab }) {
+  const online = sync && !["off", "local"].includes(sync.status);
+  const set = obj => update(p.id, obj);
+  const body = useRef(null);
+  useEffect(() => {
+    if (tab) body.current?.querySelector(`[data-section="${tab}"]`)?.scrollIntoView({ block: "start" });
+  }, [tab]);
+  return (
+    <Dialog label="Project settings" close={close} className="settings">
+      <div className="settingsbody" ref={body}>
+        <section data-section="Project" aria-label="Project">
+          <ProjectFields p={p} patch={set} people={false} />
+        </section>
+        <section data-section="People" aria-labelledby="settings-people">
+          <h3 id="settings-people">People</h3>
+          <People p={p} patch={set} canInvite={!syncEnabled || !!user} />
+        </section>
+        <section data-section="Look" aria-labelledby="settings-look">
           <Look p={p} patch={set} />
-          <button className="resetlook" onClick={() => {
+          <button className="linkbutton" onClick={() => {
             set({ tint: colors[0], bg: "#000000", backdrop: null });
             resetLayout();
             say("Look and layout reset");
           }}>Reset look and layout</button>
-        </>
-      )}
-      {tab === "Data" && (
-        <>
-          <div className="optionslist">
-            <button onClick={() => exportProject(p)}>
-              <Download />
-              Export project file
-            </button>
-            <button onClick={() => show("Import project")}>
-              <Upload />
-              Import a project
-            </button>
-            <button onClick={() => duplicate(false)}>
-              <Copy />
-              Duplicate project
-            </button>
-            <button onClick={() => duplicate(true)}>
-              <FilePlus2 />
-              New project with these parts
-            </button>
-          </div>
-          {confirm ? (
-            <div className="switchline">
-              <span>
-                {confirm === "delete"
-                  ? online ? "Remove from this device? Others keep it." : "Delete “" + p.name + "”?"
-                  : "Archive “" + p.name + "”?"}
-              </span>
-              <div className="spacer" />
-              <button onClick={() => ask("")}>Cancel</button>
-              <button
-                className="danger"
-                onClick={() => {
-                  if (confirm === "delete") remove(p.id);
-                  else update(p.id, { archived: true });
-                  say(confirm === "delete" ? (online ? "Removed from this device" : "Project deleted") : "Archived");
-                  close();
-                }}
-              >
-                {confirm === "delete" ? "Delete" : "Archive"}
-              </button>
-            </div>
-          ) : (
-            <div className="optionslist">
-              <button onClick={() => ask("archive")}>
-                <Archive />
-                Archive project
-              </button>
-              <button className="danger" onClick={() => ask("delete")}>
-                <Trash2 />
-                {online ? "Remove from this device" : "Delete project"}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </Dialog>
-  );
-}
-export function ToolsDialog({ show, close, newTask, goHome }) {
-  return (
-    <Dialog label="More" close={close}>
-      <div className="optionslist">
-        <button
-          onClick={() => {
-            close();
-            newTask();
-          }}
-        >
-          <Plus />
-          New task
-        </button>
-        <button onClick={() => show("Paste tasks")}>
-          <ClipboardList />
-          Paste tasks
-        </button>
-        <button onClick={goHome}><House />All projects</button>
-        <button onClick={() => show("Shortcuts")}><Keyboard />Keyboard shortcuts</button>
-        <button onClick={() => show("Settings")}>
-          <Settings2 />
-          Project settings
-        </button>
+        </section>
+        <section data-section="Data" className="dangerzone optionslist" aria-label="Archive or delete">
+          <DangerActions {...{ p, update, remove, say, online }} done={close} />
+        </section>
       </div>
     </Dialog>
   );
@@ -520,34 +572,45 @@ export function PasteDialog({ paste, close }) {
   );
 }
 
-export function NewProjectDialog({ create, add, say, close, existing, user }) {
+export function NewProjectDialog({ create, add, say, close, existing }) {
   const { choice, select } = React.useContext(ThemeContext);
   const [initialName] = React.useContext(WelcomeDraft);
   const [importing, toggleImport] = useState(false);
   const [draft, set] = useState(() => ({
     name: existing?.name ?? initialName.trim(), icon: existing?.icon || "Folder",
-    tint: existing?.tint || colors[0], bg: existing?.bg || "#000000", theme: choice,
+    tint: existing?.tint || colors[0], bg: existing?.bg || "#000000", theme: existing?.theme || choice,
     panels: ["sketch", "doc"], members: existing?.members || [],
   }));
-  const [pending, changePending] = useState("");
+  const [parts, type] = useState("");
   if (importing) return <ImportDialog {...{ add, say, close }} />;
+  const sections = [...new Set(parts.split(/[,\n]/).map(x => x.trim()).filter(Boolean))].slice(0, 12);
   return (
-    <Dialog label="New project" close={close}>
+    <Dialog label={existing ? "Set up “" + existing.name + "”" : "New project"} close={close}>
       <form className="stackform newform" onSubmit={e => {
         e.preventDefault();
         if (!draft.name) return;
-        if (existing?.theme && choice !== draft.theme) select(draft.theme);
-        create({ ...draft, members: withEmails(draft.members, pending) });
+        if (existing && choice !== draft.theme) select(draft.theme);
+        create(existing ? draft : { ...draft, theme: undefined, sections });
         if (!existing) close();
       }}>
-        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} {...{ pending, changePending }}
-          canInvite={!syncEnabled || !!user}>
-          <ThemePicker value={draft.theme} onChange={theme => set(d => ({ ...d, theme }))} />
-        </ProjectFields>
+        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} people={false} />
+        {existing && (
+          <div className="partsfield">
+            <span>Theme</span>
+            <ThemePicker value={draft.theme} onChange={theme => set(d => ({ ...d, theme }))} />
+          </div>
+        )}
+        {!existing && (
+          <label className="partsfield">
+            <span>Parts <small>optional</small></span>
+            <input className="field" placeholder="Research, Build, Present" value={parts} maxLength={240}
+              onChange={e => type(e.target.value)} />
+          </label>
+        )}
         <div className="switchline">
-          {!existing && <button type="button" onClick={() => toggleImport(true)}><Upload />Import</button>}
+          {!existing && <button type="button" className="linkbutton" onClick={() => toggleImport(true)}>Import a file instead</button>}
           <div className="spacer" />
-          <button className="primary" disabled={!draft.name}>{existing ? "Start planning" : "Create project"}</button>
+          <button className="primary" disabled={!draft.name}>{existing ? "Start planning" : "Create"}</button>
         </div>
       </form>
     </Dialog>
@@ -625,7 +688,7 @@ export function JoinDialog({ name: initial, accept, decline, project, signedIn }
 }
 
 export function Home(props) {
-  const { projects, open, directory, account, update, p } = props;
+  const { projects, open, directory, update, p, user, self, rename } = props;
   const [modal, show] = useState("");
   const [search, filter] = useState("");
   // A resumed home tab can still be running an old bundle after a deployment.
@@ -697,8 +760,7 @@ export function Home(props) {
       <header>
         <h1>Projects</h1>
         <div className="spacer" />
-        <AppearanceButton />
-        {account}
+        <AccountButton {...{ user, self, rename }} />
         <button title="New project" aria-label="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
       </header>
       {(all.length > 6 || search) && <input type="search" className="field" placeholder="Find a project"
