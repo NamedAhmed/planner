@@ -1,3 +1,4 @@
+import { Confirm } from "./panels/Confirm.jsx";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -1052,6 +1053,7 @@ function Section({
 }) {
   const byStatus = status != null;
   const stats = progress(all);
+  const [asking, ask] = useState(false);
   const lane = useRef(null);
   const body = useRef(null);
   useFitHeight(lane, body);
@@ -1088,21 +1090,35 @@ function Section({
         >
           <InPlace
             className="sectionname"
-            label={"section " + name}
+            label={"part " + name}
             value={name}
             save={(v) => {
               if (sectionsOf(p).includes(v))
-                return say("That section already exists.");
+                return say("That part already exists.");
               patch(moveSection(p, name, v));
             }}
           />
           <Bar stats={stats} />
           <span className="pct">{stats.percent}%</span>
-          {!stats.total && (
+          {asking ? (
+            <Confirm
+              label={"Delete " + all.length + (all.length === 1 ? " task?" : " tasks?")}
+              cancel={() => ask(false)}
+              confirm={() => {
+                ask(false);
+                const ids = new Set(all.map((t) => t.id));
+                patch({
+                  sections: sectionsOf(p).filter((x) => x !== name),
+                  tasks: p.tasks.filter((t) => !ids.has(t.id)),
+                });
+              }}
+            />
+          ) : (
             <button
-              className="ghost"
-              title={"Remove section " + name}
-              onClick={() => patch(moveSection(p, name, ""))}
+              className="ghost lanex"
+              title={"Remove part " + name}
+              aria-label={"Remove part " + name}
+              onClick={() => (all.length ? ask(true) : patch(moveSection(p, name, "")))}
             >
               <X />
             </button>
@@ -1239,11 +1255,11 @@ function Section({
   );
 }
 
-function SectionInput({ p, patch, say, placeholder = "+ Section" }) {
+function SectionInput({ p, patch, say, placeholder = "Add a part" }) {
   return (
     <input
       className="newsection"
-      aria-label="New section"
+      aria-label="New part"
       placeholder={placeholder}
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;
@@ -1254,7 +1270,7 @@ function SectionInput({ p, patch, say, placeholder = "+ Section" }) {
         if (!names.length) return;
         const current = sectionsOf(p);
         const fresh = names.filter((n) => !current.includes(n));
-        if (!fresh.length) return say("That section already exists.");
+        if (!fresh.length) return say("That part already exists.");
         patch({ sections: [...current, ...fresh] });
         e.target.value = "";
       }}
@@ -1480,8 +1496,11 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   useEffect(() => {
     if (!quick || !primary) return;
     quick.current = {
+      // With no parts yet, start there instead of doing nothing.
       focus: () =>
-        live.current.fallback && add({ name: live.current.fallback, seed: "" }),
+        live.current.fallback
+          ? add({ name: live.current.fallback, seed: "" })
+          : document.querySelector(".newsection")?.focus(),
     };
     return () => {
       quick.current = null;
@@ -1546,8 +1565,8 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
         {!byStatus && !sections.length && (
           <div className="starter">
             <h2>What are the parts?</h2>
-            <p>Type section names, separated by commas.</p>
-            <SectionInput {...{ p, patch, say }} placeholder="Section names" />
+            <p>Separate them with commas. You can add more later.</p>
+            <SectionInput {...{ p, patch, say }} placeholder="Research, Build, Present" />
           </div>
         )}
       </motion.div>

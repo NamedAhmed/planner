@@ -14,6 +14,7 @@ import {
   SettingsDialog,
   Share,
   ToolsDialog,
+  ShortcutsDialog,
   JoinDialog,
   canvasBackdrop,
   colors as accents,
@@ -62,7 +63,7 @@ function Split({ vertical = false, value, set, reset, label }) {
   );
 }
 
-function Header({ p, update, tools, sync, share }) {
+function Header({ p, update, tools, sync, share, user, self, rename, manage }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
@@ -97,8 +98,8 @@ function Header({ p, update, tools, sync, share }) {
         )}
       </div>
       <div className="spacer" />
-      {sync && share && <Share key={p.id} {...{ p, update, sync, share }} />}
-      <button className="gear" title="Tools" onClick={tools}>
+      {sync && share && <Share key={p.id} {...{ p, update, sync, share, user, self, rename, manage }} />}
+      <button className="gear" title="More" aria-label="More" onClick={tools}>
         <Ellipsis />
       </button>
     </div>
@@ -210,7 +211,8 @@ export default function Studio(props) {
           quick={quick}
           peers={props.sync?.peers}
           setViewing={props.sync?.setViewing}
-          head={<Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share} />}
+          head={<Header p={p} update={update} tools={() => show("Tools")} sync={props.sync} share={props.share}
+            user={props.user} self={props.self} rename={props.rename} manage={() => show("Settings/People")} />}
           split={
             <Split
               vertical
@@ -223,13 +225,14 @@ export default function Studio(props) {
         />
       </div>
       <nav className="phonebar glass">
-        <button onClick={() => show("Projects")}>
+        <button onClick={props.goHome}>
           <Layers />
           Projects
         </button>
         <button
           className="plus"
-          title="Quick add"
+          title="Add a task"
+          aria-label="Add a task"
           onClick={() => {
             scrollTo({ top: 0, behavior: "smooth" });
             quick.current?.focus();
@@ -240,9 +243,10 @@ export default function Studio(props) {
       </nav>
       {props.join && <JoinDialog {...props.join} />}
       {modal === "Projects" && <ProjectsDialog {...dialog} />}
-      {modal === "Settings" && (
+      {modal.startsWith("Settings") && (
         <SettingsDialog
           {...dialog}
+          tab={modal.split("/")[1]}
           resetLayout={() => setLayout({ top: 52 })}
         />
       )}
@@ -257,6 +261,7 @@ export default function Studio(props) {
         />
       )}
       {modal === "Paste tasks" && <PasteDialog {...dialog} paste={paste} />}
+      {modal === "Shortcuts" && <ShortcutsDialog {...dialog} />}
       {modal === "New project" && <NewProjectDialog {...dialog} />}
       {modal === "Import project" && <ImportDialog {...dialog} />}
     </main>

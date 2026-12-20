@@ -52,3 +52,21 @@ export function guestMember(name) {
   const g = getGuest();
   return { id: g.id, name: String(name || g.name).trim() || "Guest", color: g.color };
 }
+
+// A private token proves this browser created the project, so signing in later
+// can claim it. Never stored in the shared doc.
+const CLAIMS = "planner-claims";
+function claims() {
+  try { return JSON.parse(localStorage[CLAIMS] || "{}"); } catch { return {}; }
+}
+export function claimFor(id) {
+  return claims()[id];
+}
+export function makeClaim(id) {
+  const all = claims();
+  if (!all[id]) {
+    all[id] = crypto.randomUUID();
+    try { localStorage[CLAIMS] = JSON.stringify(all); } catch { /* storage full */ }
+  }
+  return all[id];
+}

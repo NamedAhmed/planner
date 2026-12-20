@@ -12,6 +12,7 @@ import {
   Download,
   FilePlus2,
   House,
+  Keyboard,
   Link2,
   Layers,
   Palette,
@@ -26,6 +27,7 @@ import { syncEnabled } from "./sync/client";
 import { newProject, progress, sectionsOf, uid } from "./model";
 import { exportProject, importProject } from "./transfer";
 import { ProjectIcon } from "./icons";
+import { Avatar, Avatars } from "./Avatar";
 import "./shell.css";
 
 import { BackgroundSwatches, ProjectFields, People, colors, withEmails } from "./editors";
@@ -185,9 +187,9 @@ function Look({ p, patch }) {
   }
   return (
     <div className="look">
-      <h3>Appearance</h3>
+      <h3>Theme</h3>
       <AppearancePanel picker={<ThemePicker />} />
-      <h3>Project canvas</h3>
+      <h3>Background</h3>
       <BackgroundSwatches p={p} patch={patch} />
       <div className="backdrops" role="group" aria-label="Backdrop">
         {["none", "dots", "grid", "image"].map(id => (
@@ -248,8 +250,7 @@ export function Rail({ p, projects, select, show, goHome }) {
           <button title="New project" onClick={() => show("New project")}><Plus /><span>New project</span></button>
         </nav>
         <div className="railbottom">
-          <AppearanceButton rail />
-          <button title="Project settings" onClick={() => show("Settings")}><Settings2 /><span>Settings</span></button>
+          <button title="Project settings" aria-label="Project settings" onClick={() => show("Settings")}><Settings2 /><span>Settings</span></button>
         </div>
       </aside>
     </div>
@@ -332,8 +333,9 @@ export function ProjectsDialog({ p, projects, update, select, show, close, goHom
   );
 }
 
-export function SettingsDialog({ p, update, add, remove, say, show, close, resetLayout }) {
-  const [tab, choose] = useState("Project");
+export function SettingsDialog({ p, update, add, remove, say, show, close, resetLayout, user, sync, tab: initial = "Project" }) {
+  const online = sync && !["off", "local"].includes(sync.status);
+  const [tab, choose] = useState(initial);
   const [confirm, ask] = useState("");
   const set = obj => update(p.id, obj);
   function duplicate(template) {
@@ -347,31 +349,41 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
     );
     close();
   }
-  const tabs = ["Project", "Look", "Data"];
+  const tabs = ["Project", "People", "Look", "Data"];
   return (
     <Dialog label="Settings" close={close} className="settings">
-      <div className="segments" role="tablist">
+      <div className="segments" role="tablist" aria-label="Settings sections">
         {tabs.map((g) => (
           <button
             key={g}
             role="tab"
+            data-tab={g}
             aria-selected={tab === g}
+            tabIndex={tab === g ? 0 : -1}
             onClick={() => choose(g)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+              const next = tabs[(tabs.indexOf(g) + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+              choose(next);
+              e.currentTarget.parentElement.querySelector(`[data-tab="${next}"]`)?.focus();
+            }}
           >
             {g}
           </button>
         ))}
       </div>
-      {tab === "Project" && (
+      {tab === "Project" && <ProjectFields p={p} patch={set} people={false} />}
+      {tab === "People" && <People p={p} patch={set} canInvite={!syncEnabled || !!user} />}
+      {tab === "Look" && (
         <>
-          <ProjectFields p={p} patch={set} />
+          <Look p={p} patch={set} />
           <button className="resetlook" onClick={() => {
             set({ tint: colors[0], bg: "#000000", backdrop: null });
             resetLayout();
+            say("Look and layout reset");
           }}>Reset look and layout</button>
         </>
       )}
-      {tab === "Look" && <Look p={p} patch={set} />}
       {tab === "Data" && (
         <>
           <div className="optionslist">
@@ -389,13 +401,15 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
             </button>
             <button onClick={() => duplicate(true)}>
               <FilePlus2 />
-              Reuse sections
+              New project with these parts
             </button>
           </div>
           {confirm ? (
             <div className="switchline">
               <span>
-                {confirm === "delete" ? "Delete" : "Archive"} “{p.name}”?
+                {confirm === "delete"
+                  ? online ? "Remove from this device? Others keep it." : "Delete “" + p.name + "”?"
+                  : "Archive “" + p.name + "”?"}
               </span>
               <div className="spacer" />
               <button onClick={() => ask("")}>Cancel</button>
@@ -404,7 +418,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
                 onClick={() => {
                   if (confirm === "delete") remove(p.id);
                   else update(p.id, { archived: true });
-                  say(confirm === "delete" ? "Project deleted" : "Archived");
+                  say(confirm === "delete" ? (online ? "Removed from this device" : "Project deleted") : "Archived");
                   close();
                 }}
               >
@@ -419,7 +433,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
               </button>
               <button className="danger" onClick={() => ask("delete")}>
                 <Trash2 />
-                Delete project
+                {online ? "Remove from this device" : "Delete project"}
               </button>
             </div>
           )}
@@ -430,7 +444,7 @@ export function SettingsDialog({ p, update, add, remove, say, show, close, reset
 }
 export function ToolsDialog({ show, close, newTask, goHome }) {
   return (
-    <Dialog label="Tools" close={close}>
+    <Dialog label="More" close={close}>
       <div className="optionslist">
         <button
           onClick={() => {
@@ -445,16 +459,35 @@ export function ToolsDialog({ show, close, newTask, goHome }) {
           <ClipboardList />
           Paste tasks
         </button>
-        <button onClick={() => show("Projects")}>
-          <Layers />
-          Projects
-        </button>
-        <button onClick={goHome}><House />Home</button>
+        <button onClick={goHome}><House />All projects</button>
+        <button onClick={() => show("Shortcuts")}><Keyboard />Keyboard shortcuts</button>
         <button onClick={() => show("Settings")}>
           <Settings2 />
           Project settings
         </button>
       </div>
+    </Dialog>
+  );
+}
+
+const SHORTCUTS = [
+  ["Any letter", "Start a task in the last part you used"],
+  ["Enter", "Save the task and start another"],
+  ["Ctrl Z / Ctrl Shift Z", "Undo or redo your own task changes"],
+  ["Hold Ctrl", "Show hidden task controls"],
+  ["Part: title", "Add a task straight to a part"],
+  ["V H N T A P E", "Whiteboard: select, pan, note, text, arrow, draw, erase"],
+  ["/", "Doc: insert a block"],
+  ["[[", "Doc: link a task"],
+];
+export function ShortcutsDialog({ close }) {
+  return (
+    <Dialog label="Keyboard shortcuts" close={close}>
+      <dl className="shortcuts">
+        {SHORTCUTS.map(([keys, what]) => (
+          <React.Fragment key={keys}><dt><kbd>{keys}</kbd></dt><dd>{what}</dd></React.Fragment>
+        ))}
+      </dl>
     </Dialog>
   );
 }
@@ -487,7 +520,7 @@ export function PasteDialog({ paste, close }) {
   );
 }
 
-export function NewProjectDialog({ create, add, say, close, existing }) {
+export function NewProjectDialog({ create, add, say, close, existing, user }) {
   const { choice, select } = React.useContext(ThemeContext);
   const [initialName] = React.useContext(WelcomeDraft);
   const [importing, toggleImport] = useState(false);
@@ -507,7 +540,8 @@ export function NewProjectDialog({ create, add, say, close, existing }) {
         create({ ...draft, members: withEmails(draft.members, pending) });
         if (!existing) close();
       }}>
-        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} {...{ pending, changePending }}>
+        <ProjectFields p={draft} patch={obj => set(d => ({ ...d, ...obj }))} {...{ pending, changePending }}
+          canInvite={!syncEnabled || !!user}>
           <ThemePicker value={draft.theme} onChange={theme => set(d => ({ ...d, theme }))} />
         </ProjectFields>
         <div className="switchline">
@@ -524,7 +558,7 @@ export function ImportDialog({ add, say, close }) {
   const [error, report] = useState("");
   return (
     <Dialog label="Import project" close={close}>
-      <p>Open a Planner JSON file as a separate project.</p>
+      <p>Choose a Planner project file (.json). It opens as a new project.</p>
       <input
         type="file"
         accept=".json,application/json"
@@ -551,30 +585,39 @@ export function ImportDialog({ add, say, close }) {
 }
 
 /** Opening a share link: ask for a name, nothing else. */
-export function JoinDialog({ name: initial, accept, decline }) {
+export function JoinDialog({ name: initial, accept, decline, project, signedIn }) {
   const [name, type] = useState(initial || "");
-  const ok = name.trim().length > 0;
+  const [busy, wait] = useState(false);
+  const ok = name.trim().length > 0 && !busy && !project?.missing;
   return (
-    <Dialog label="Join project" close={decline}>
+    <Dialog label={project?.name ? "Join “" + project.name + "”" : "Join project"} close={decline}>
       <form
         className="joinform"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (ok) accept(name.trim());
+          if (!ok) return;
+          wait(true);
+          await accept(name.trim());
         }}
       >
-        <p>Someone shared a project with you. What should they call you?</p>
-        <input
-          className="field"
-          aria-label="Your name"
-          placeholder="Your name"
-          maxLength={40}
-          data-focus
-          value={name}
-          onChange={(e) => type(e.target.value)}
-        />
+        {project?.missing ? (
+          <p>This link doesn’t open a project. Ask for a new link.</p>
+        ) : (
+          <p>{signedIn ? "You’ll join with your account name." : "Pick the name others will see."}</p>
+        )}
+        {!project?.missing && (
+          <input
+            className="field"
+            aria-label="Your name"
+            placeholder="Your name"
+            maxLength={40}
+            data-focus
+            value={name}
+            onChange={(e) => type(e.target.value)}
+          />
+        )}
         <button className="primary" disabled={!ok}>
-          Open project
+          {busy ? "Opening…" : "Open project"}
         </button>
       </form>
     </Dialog>
@@ -632,9 +675,11 @@ export function Home(props) {
             }}>
               <ProjectIcon name={a.icon} style={{ color: a.tint || colors[0] }} />
               <span>{a.name}</span>
-              {a.archived && <ArchiveRestore />}
+              {a.members?.length > 0 && <Avatars members={a.members} max={3} size={20} />}
+              {a.tasks && <small className="homepct">{progress(a.tasks).percent}%</small>}
+              {a.archived && <ArchiveRestore aria-label="Restore" />}
             </button>
-            {!a.archived && <button title={"Settings for " + a.name} onClick={async () => {
+            {!a.archived && <button title={"Settings for " + a.name} aria-label={"Settings for " + a.name} onClick={async () => {
               if (await open(a.id, true)) show("Settings");
             }}><Settings2 /></button>}
           </div>
@@ -654,13 +699,13 @@ export function Home(props) {
         <div className="spacer" />
         <AppearanceButton />
         {account}
-        <button title="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
+        <button title="New project" aria-label="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
       </header>
       {(all.length > 6 || search) && <input type="search" className="field" placeholder="Find a project"
         aria-label="Find a project" value={search} onChange={e => filter(e.target.value)} />}
       {groups.map((section, i) => <React.Fragment key={i}>{section}</React.Fragment>)}
-      {!groups.some(Boolean) && (search ? <p>No matching projects.</p> :
-        <button onClick={() => show("New project")}><Plus />New project</button>)}
+      {!groups.some(Boolean) && (search ? <p className="homeempty">No projects match “{search.trim()}”.</p> :
+        <button className="homenew" onClick={() => show("New project")}><Plus />New project</button>)}
       {modal === "New project" && <NewProjectDialog {...dialog} />}
       {modal === "Import project" && <ImportDialog {...dialog} />}
       {modal === "Settings" && p && <SettingsDialog {...dialog} resetLayout={() => localStorage.removeItem("planner-layout")} />}
@@ -668,14 +713,15 @@ export function Home(props) {
   );
 }
 
-export function Share({ p, update, sync, share }) {
-  const [copied, mark] = useState(false);
+export function Share({ p, update, sync, share, user, self, rename, manage }) {
   const [open, toggle] = useState(false);
+  const [url, setUrl] = useState("");
+  const [copied, mark] = useState(false);
   const root = useRef(null);
   const button = useRef(null);
+  const link = useRef(null);
   useEffect(() => {
     if (!open) return;
-    root.current.querySelector("input")?.focus();
     const outside = e => {
       if (!root.current.contains(e.target)) toggle(false);
     };
@@ -693,43 +739,106 @@ export function Share({ p, update, sync, share }) {
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => mark(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function reveal() {
+    const next = !open;
+    toggle(next);
+    // Publishing on open means the link works the moment it is copied.
+    if (next && syncEnabled) {
+      const made = await share();
+      if (made) setUrl(made);
+    }
+  }
+  async function copy() {
+    const made = url || await share();
+    if (!made) return;
+    setUrl(made);
+    try {
+      await navigator.clipboard.writeText(made);
+      mark(true);
+    } catch {
+      link.current?.select();
+    }
+  }
   const live = sync.status === "live";
   const stalled = sync.status === "offline" || sync.status === "error";
-  const detail = sync.status === "error" ? "Couldn’t sync. Your changes are on this device."
-    : sync.status === "offline" ? "Offline. Changes will sync when you reconnect."
-    : live ? "Live" : "Connecting";
+  const detail = sync.status === "error" ? "Couldn’t sync. Your changes are saved on this device."
+    : sync.status === "offline" ? "Offline. Changes sync when you reconnect."
+    : live ? "Live" : syncEnabled ? "Connecting…" : "";
+  const here = live ? sync.peers : [];
+  const online = new Set(here.map(x => x.id));
+  const members = p.members || [];
+  const isMe = m => m.id === self?.id || (!!self?.email && m.email === self.email);
+  const people = [...members.filter(isMe), ...members.filter(m => !isMe(m))];
+  // Guests who are looking at the project but haven't been added yet.
+  const visitors = here.filter(x => !members.some(m => m.id === x.id));
   return (
     <div className="sharebox" ref={root}>
-      <button className="gear" title="Share" aria-label="Share" aria-expanded={open} ref={button}
-        aria-haspopup="dialog" onClick={() => {
-          toggle(!open);
-          if (!copied && syncEnabled) {
-            share();
-            mark(true);
-          }
-        }}>
-        {stalled ? <CloudOff aria-label={detail} /> : <Share2 />}
-        {live && sync.peers.length > 0 && <i />}
+      {here.length > 0 && (
+        <button className="herenow" title={here.map(x => x.name).join(", ") + " here now"}
+          aria-label={here.length + (here.length === 1 ? " person" : " people") + " here now"} onClick={reveal}>
+          <Avatars members={here} max={3} size={24} />
+        </button>
+      )}
+      <button className="gear" title={stalled ? detail : "Share"} aria-label="Share" aria-expanded={open} ref={button}
+        aria-haspopup="dialog" onClick={reveal}>
+        {stalled ? <CloudOff /> : <Share2 />}
       </button>
       {open && (
         <section role="dialog" aria-label="Share project" className="sharemenu glass">
           <header>
-            <h3>People</h3>
+            <h3>Share</h3>
             <div className="spacer" />
-            {syncEnabled && <button title="Copy link" onClick={share}><Link2 /></button>}
-            <button title="Close" onClick={() => { toggle(false); button.current.focus(); }}><X /></button>
+            <button title="Close" aria-label="Close" onClick={() => { toggle(false); button.current.focus(); }}><X /></button>
           </header>
-          <People p={p} patch={obj => update(p.id, obj)} compact />
-          <small>{syncEnabled ? "Anyone with the link can edit." : "Saved on this device. Link sharing is off."}</small>
-          {syncEnabled && (
-            <div className="presence">
-              <small role="status" className={live ? "live" : ""}>
-                {detail}
-              </small>
-              {live && sync.peers.map(peer => <span key={peer.id} title={peer.name} style={{ color: peer.color }}>
-                {peer.name.slice(0, 1).toUpperCase()}
-              </span>)}
+          {syncEnabled ? (
+            <>
+              <div className="sharelink">
+                <input ref={link} className="field" readOnly aria-label="Project link"
+                  value={url || "Creating link…"} onFocus={e => e.target.select()} />
+                <button className="primary" disabled={!url} onClick={copy}>
+                  {copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <small>Anyone with the link can edit.</small>
+            </>
+          ) : <small>Saved on this device. Link sharing is off.</small>}
+          {!user && rename && !self?.name && (
+            <input className="field selfname" aria-label="Your name" placeholder="Your name"
+              maxLength={40} defaultValue={self?.name || ""}
+              onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              onBlur={e => { if (e.target.value.trim() !== (self?.name || "")) rename(e.target.value); }} />
+          )}
+          {(people.length > 0 || visitors.length > 0) && (
+            <div className="sharepeople" aria-label="People">
+              {people.map(m => (
+                <div className="person" key={m.id}>
+                  <Avatar member={m} size={24} />
+                  <span>{m.name || m.email}{isMe(m) && <small> (you)</small>}</span>
+                  {(isMe(m) ? live : online.has(m.id)) && <i className="herenowdot" title="Here now" />}
+                </div>
+              ))}
+              {visitors.map(x => (
+                <div className="person" key={x.id}>
+                  <Avatar member={x} size={24} />
+                  <span>{x.name}</span>
+                  <i className="herenowdot" title="Here now" />
+                </div>
+              ))}
             </div>
+          )}
+          {syncEnabled && (user
+            ? <People p={p} patch={obj => update(p.id, obj)} inviteOnly />
+            : <small>Sign in to invite people by email.</small>)}
+          {manage && members.length > 0 && (
+            <button className="linkbutton" onClick={() => { toggle(false); manage(); }}>Manage people</button>
+          )}
+          {detail && (
+            <small role="status" className={"syncline" + (live ? " live" : stalled ? " stalled" : "")}>{detail}</small>
           )}
         </section>
       )}

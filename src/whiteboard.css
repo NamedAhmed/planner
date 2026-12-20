@@ -74,8 +74,6 @@
   max-height: calc(100% - 62px);
   border-radius: calc(12px * var(--rs, 1));
   padding: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--faint) transparent;
 }
 .wb .wb-more { left: auto; right: 6px; top: 6px; bottom: auto; transform: none; }
 .wb .wb-list {
@@ -117,7 +115,6 @@
   font-size: calc(16px * var(--fs, 1));
   line-height: 1.35;
   caret-color: var(--accent);
-  scrollbar-color: var(--faint) transparent;
 }
 .wb .drawingview svg [data-status] { cursor: pointer; }
 @container (max-width: 420px) {

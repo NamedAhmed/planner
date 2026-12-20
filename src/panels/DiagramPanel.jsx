@@ -35,7 +35,7 @@ export default function DiagramPanel({ p, patch, say }) {
   const hidden = p.diagramHidden || [];
   const g = useMemo(() => layout(p.tasks, p.nodePositions, sectionsOf(p), p.diagramAssets, p.diagramHidden),
     [p.tasks, p.sections, p.nodePositions, p.diagramAssets, p.diagramHidden]);
-  const auto = useMemo(() => fitView(g.points, size, 0.5, 1), [g, size]);
+  const auto = useMemo(() => fitView(g.points, size, 0.5, 1, 36), [g, size]);
   const v = view || (size.w ? auto : { x: 0, y: 0, k: 1 });
   const offCount = hidden.filter((id) => p.tasks.some((t) => t.id === id)).length;
   live.current = { v, g, size, p, patch };
@@ -233,7 +233,7 @@ export default function DiagramPanel({ p, patch, say }) {
   }
   function arrangeAll() {
     const positions = arrange(p.tasks, sectionsOf(p), p.diagramAssets, hidden);
-    const target = fitView(Object.values(positions), size, 0.5, 1);
+    const target = fitView(Object.values(positions), size, 0.5, 1, 36);
     patch({ nodePositions: positions, diagramFocus: "" });
     cancelAnimationFrame(anim.current);
     if (stillMotion()) { setTween(null); return setView(null); }
@@ -283,13 +283,13 @@ export default function DiagramPanel({ p, patch, say }) {
         {offCount > 0 && <button title={"Show " + offCount + " removed " + (offCount === 1 ? "task" : "tasks")}
           onClick={() => patch({ diagramHidden: [] })}><Eye />{offCount}</button>}
         {!!g.points.length && <>
-          <button title="Arrange by part" onClick={arrangeAll}><LayoutGrid /></button>
-          <button title="Fit diagram" onClick={() => setView(null)}><Maximize /></button>
+          <button title="Arrange by part" aria-label="Arrange by part" onClick={arrangeAll}><LayoutGrid /></button>
+          <button title="Fit diagram" aria-label="Fit diagram" onClick={() => setView(null)}><Maximize /></button>
           <button title="Actual size" className="zoomread"
             onClick={() => setView({ ...v, k: 1, x: size.w / 2 - (size.w / 2 - v.x) / v.k, y: size.h / 2 - (size.h / 2 - v.y) / v.k })}>
             {Math.round(v.k * 100)}%</button>
         </>}
-        <button className="addflow" title="New task" onClick={() => startDraft(centre())}><Plus />Task</button>
+        <button className="addflow" title="New task" aria-label="New task" onClick={() => startDraft(centre())}><Plus />Task</button>
       </div>
       <div ref={viewport} className={"graphscroll" + (link ? " linking" : "")} tabIndex={-1}
         onPointerDown={begin} onPointerMove={move} onPointerUp={(e) => finish(e)} onPointerCancel={(e) => finish(e, true)}

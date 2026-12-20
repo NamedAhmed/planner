@@ -13,8 +13,6 @@
   flex: 1;
   min-width: 0;
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--thumb) transparent;
   overscroll-behavior: contain;
 }
 .docbody { min-height: 100%; display: flex; flex-direction: column; }
@@ -24,7 +22,7 @@
   flex: 1;
   position: relative;
   min-height: 100%;
-  padding: 2px 4px 40vh 2px;
+  padding: 2px 4px 64px 2px;
   outline: none;
   font-size: var(--doc-fs);
   line-height: 1.65;
@@ -111,7 +109,7 @@
   margin: 0; padding: 0.7em 0.85em; border-radius: calc(8px * var(--rs, 1));
   background: var(--subtle); color: var(--text);
   font: 0.86em/1.6 var(--mono, ui-monospace, monospace);
-  overflow-x: auto; scrollbar-width: thin; tab-size: 2;
+  overflow-x: auto; tab-size: 2;
 }
 .docwrap .docedit pre code { font: inherit; background: none; padding: 0; }
 
@@ -177,7 +175,7 @@
 }
 .docmenu {
   width: 260px; max-width: calc(100% - 8px); max-height: 280px; overflow: auto; padding: 4px;
-  scrollbar-width: thin; scrollbar-color: var(--thumb) transparent;
+ 
 }
 .docmenu.above { transform: translateY(-100%); }
 .docmenu button {

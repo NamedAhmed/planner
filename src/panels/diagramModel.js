@@ -145,13 +145,14 @@ export function placeNodes(points, positions = {}, updates = {}) {
 export const movedPositions = (points, positions, id, pos) => placeNodes(points, positions, { [id]: pos });
 
 /** Camera {x,y,k} that shows every point inside a viewport of the given size. */
-export function fitView(points, size, min = 0.1, max = 1) {
+export function fitView(points, size, min = 0.1, max = 1, top = 0) {
   if (!points.length) return { x: 0, y: 0, k: 1 };
   const x0 = Math.min(...points.map((a) => a.x)), y0 = Math.min(...points.map((a) => a.y));
   const x1 = Math.max(...points.map((a) => a.x + nodeWidth)), y1 = Math.max(...points.map((a) => a.y + nodeHeight));
   const pad = 32;
-  const k = Math.min(max, Math.max(min, Math.min((size.w - pad * 2) / (x1 - x0), (size.h - pad * 2) / (y1 - y0))));
-  return { k, x: (size.w - (x1 - x0) * k) / 2 - x0 * k, y: (size.h - (y1 - y0) * k) / 2 - y0 * k };
+  // `top` keeps the first row clear of the floating toolbar.
+  const k = Math.min(max, Math.max(min, Math.min((size.w - pad * 2) / (x1 - x0), (size.h - top - pad * 2) / (y1 - y0))));
+  return { k, x: (size.w - (x1 - x0) * k) / 2 - x0 * k, y: top + (size.h - top - (y1 - y0) * k) / 2 - y0 * k };
 }
 
 /** Auto-arrange: lanes by part, written out as explicit positions. */

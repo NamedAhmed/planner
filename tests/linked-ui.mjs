@@ -81,7 +81,7 @@ try {
       await name.fill("Kitchen update");
       await d.getByTitle("Accent #f8be7e").click();
       await d.getByText("Customize", { exact: true }).click();
-      await d.getByLabel("Add by email").waitFor();
+      await d.getByLabel("Invite by email").waitFor();
       await d.getByText("Customize", { exact: true }).click();
       await d.getByRole("button", { name: "Paper", exact: true }).click();
       for (const page of [t, p]) {

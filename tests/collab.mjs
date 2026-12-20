@@ -20,8 +20,8 @@ try {
   await A.locator("[name=project]").fill("Collab test");
   await A.locator("[name=project]").press("Enter");
   await A.getByText("What are the parts?").waitFor();
-  await A.locator('[aria-label="New section"]').fill("Work");
-  await A.locator('[aria-label="New section"]').press("Enter");
+  await A.locator('[aria-label="New part"]').fill("Work");
+  await A.locator('[aria-label="New part"]').press("Enter");
   await A.evaluate(() => document.activeElement?.blur());
   await A.keyboard.type("Work: From Alice");
   await A.keyboard.press("Enter");
@@ -32,10 +32,11 @@ try {
   await B.goto(base);
   await B.getByText("What are you making?").waitFor();
   await A.getByTitle("Share", { exact: true }).click();
-  await A.getByText("Link copied").waitFor();
+  const shareMenu = page => page.getByRole("dialog", { name: "Share project" });
+  await shareMenu(A).getByRole("button", { name: "Copy" }).click();
+  await shareMenu(A).getByText("Copied").waitFor();
   const url = await A.evaluate(() => navigator.clipboard.readText());
   assert.match(url, /\?p=[0-9a-f-]{36}$/);
-  const shareMenu = page => page.getByRole("dialog", { name: "Share project" });
   await B.goto(url);
   await B.getByLabel("Your name").fill("Bob");
   await B.getByRole("button", { name: "Open project" }).click();

@@ -15,7 +15,7 @@ import { canon, receiveProject, stampChanges } from "./sync/merge";
 import { clampStamps, pruneDeleted } from "./sync/stamps";
 import { applyChange } from "./sync/changes";
 import { useProjectSync } from "./sync/useProjectSync";
-import { fetchProject, getGuest, guestMember, parseJoinId, setGuestName } from "./sync/join";
+import { fetchProject, claimFor, getGuest, guestMember, makeClaim, parseJoinId, setGuestName } from "./sync/join";
 
 const readShared = (sharedKey) => {
   try {
@@ -85,7 +85,10 @@ function App({ user, account, directory }) {
     localStorage[inviteKey] = JSON.stringify([...invites.current]);
   }, [directory, inviteKey]);
   const [currentId, select] = useState(() => localStorage[currentKey]);
-  const [msg, say] = useState("");
+  const [toast, setToast] = useState(null);
+  // say(text, { label, run }) shows a short message, optionally with one action such as Undo.
+  const say = React.useCallback((text, action) =>
+    setToast(text ? { text, action, at: Date.now() } : null), []);
   const history = useRef(new Map()); // project id -> { past, future, key, at }
   const selected =
     projects.find((a) => a.id === currentId && !a.archived) ||
@@ -106,6 +109,24 @@ function App({ user, account, directory }) {
       localStorage[sharedKey] = JSON.stringify([...next]);
       return next;
     });
+  const [guestName, setGuestNameState] = useState(() => getGuest().name);
+  // Who "you" are in a shared project: the account when signed in, otherwise this browser.
+  const self = React.useMemo(() => user
+    ? { id: user.id, name: user.name, email: user.email, ...(user.image ? { image: user.image } : {}) }
+    : { ...guestMember(guestName), name: guestName.trim() }, [user, guestName]);
+  function rename(name) {
+    setGuestName(name);
+    setGuestNameState(name.trim());
+    const now = current.current;
+    if (!user && now?.members.some(m => m.id === self.id))
+      update(now.id, { members: now.members.map(m => m.id === self.id ? { ...m, name: name.trim() || "Guest" } : m) });
+  }
+  /** Add yourself to the people list so others can assign you tasks. */
+  function joinAsMember(project) {
+    if (!project || project.members.some(m => m.id === self.id || (self.email && m.email === self.email))) return;
+    const color = self.color || guestMember().color;
+    update(project.id, { members: [...project.members, { ...self, name: self.name || "Guest", color }] });
+  }
   const sync = useProjectSync(
     p,
     (remote, serverTime) => set(arr => {
@@ -116,7 +137,7 @@ function App({ user, account, directory }) {
       const merged = normalize(pruneDeleted(receiveProject(current, remote), serverTime));
       return canon(merged) === canon(local) ? arr : arr.map(a => a === local ? merged : a);
     }),
-    { active: !!p && (!!user || shared.has(p.id)) },
+    { active: !!p && (!!user || shared.has(p.id)), self: { id: self.id, name: self.name } },
   );
 
   function update(id, obj) {
@@ -136,14 +157,15 @@ function App({ user, account, directory }) {
   }
   async function share() {
     if (!p) return;
+    joinAsMember(p);
     const url = await sync.share();
-    if (current.current?.id !== p.id) return;
-    if (!url) return say("Couldn’t share this project. Try again.");
+    if (current.current?.id !== p.id) return null;
+    if (!url) {
+      say("Couldn’t share this project. Try again.");
+      return null;
+    }
     markShared(p.id);
-    if (!navigator.clipboard) return say(url);
-    navigator.clipboard.writeText(url)
-      .then(() => say("Link copied"))
-      .catch(() => say(url));
+    return url;
   }
   async function open(id, settings = false) {
     if (!projects.some(a => a.id === id)) {
@@ -179,7 +201,10 @@ function App({ user, account, directory }) {
     open(id);
   }, [listedJoin]);
   async function accept(name) {
-    if (!user) setGuestName(name);
+    if (!user) {
+      setGuestName(name);
+      setGuestNameState(name.trim());
+    }
     const row = await fetchProject(join);
     setJoin(null);
     clearJoinUrl();
@@ -189,9 +214,19 @@ function App({ user, account, directory }) {
     const next = doc.members.some(m => m.id === member.id || (user && m.email === user.email))
       ? doc
       : normalize(stampChanges(doc, { ...doc, members: [...doc.members, member] }));
-    add(next);
+    add(next, true);
     markShared(next.id);
   }
+  // Show which project the link opens before asking for a name.
+  const [joinPreview, setJoinPreview] = useState(null);
+  useEffect(() => {
+    if (!join) return;
+    let live = true;
+    fetchProject(join).then(row => {
+      if (live) setJoinPreview(row ? { name: row.data.name || "Untitled", missing: false } : { missing: true });
+    });
+    return () => { live = false; };
+  }, [join]);
   function decline() {
     setJoin(null);
     clearJoinUrl();
@@ -220,6 +255,14 @@ function App({ user, account, directory }) {
       h.key = key;
       h.at = Date.now();
       history.current.set(now.id, h);
+      // Deleting is one click, so make it one click to take back.
+      const gone = obj.tasks ? now.tasks.filter(t => !obj.tasks.some(x => x.id === t.id)) : [];
+      const lost = obj.sections ? now.sections.filter(x => !obj.sections.includes(x)) : [];
+      const clip = text => text.length > 40 ? text.slice(0, 39) + "…" : text;
+      const undoIt = { label: "Undo", run: () => undo() };
+      if (gone.length === 1) say("Deleted “" + clip(gone[0].title) + "”", undoIt);
+      else if (gone.length > 1) say(gone.length + " tasks deleted", undoIt);
+      else if (lost.length === 1 && obj.sections.length < now.sections.length) say("Removed part “" + clip(String(lost[0])) + "”", undoIt);
     }
     update(now.id, obj);
   }
@@ -237,9 +280,10 @@ function App({ user, account, directory }) {
       tasks: applyChange(now.tasks, before.tasks, after.tasks),
       sections: applyChange(now.sections, before.sections, after.sections),
     });
-    say(redo ? "Redone" : "Undone");
+    say(redo ? "Redone" : "Undone", { label: redo ? "Undo" : "Redo", run: () => undo(!redo) });
   }
-  function add(project) {
+  function add(project, joined = false) {
+    if (!joined) makeClaim(project.id);
     setDraft("");
     set((arr) => [...arr, project]);
     select(project.id);
@@ -258,10 +302,10 @@ function App({ user, account, directory }) {
     else if (p) localStorage[currentKey] = p.id;
   }, [p?.id, home]);
   useEffect(() => {
-    if (!msg) return;
-    const timer = setTimeout(() => say(""), 3000);
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.action ? 6000 : 3000);
     return () => clearTimeout(timer);
-  }, [msg]);
+  }, [toast]);
   useEffect(() => {
     function sync(e) {
       if (e.key !== key || !e.newValue) return;
@@ -301,9 +345,10 @@ function App({ user, account, directory }) {
   }, []);
 
   const joinDialog = join && !listedJoin && !(user && !directory) && projects.every(a => a.id !== join)
-    ? { name: user?.name || getGuest().name, accept, decline } : null;
+    ? { name: user?.name || getGuest().name, accept, decline, project: joinPreview, signedIn: !!user } : null;
   const props = {
     p, projects, patch, say, select, add, sync, share, update, open, directory: directory || [], account,
+    user, self, rename,
     goHome: () => showHome(true),
     join: joinDialog,
     create(opts) {
@@ -322,7 +367,7 @@ function App({ user, account, directory }) {
     <AppearanceScope key={scoped?.id || "default"} user={user} project={scoped}>
       <WelcomeDraft.Provider value={[draft, setDraft]}>
         {setup ? (
-          <NewProjectDialog key={p.id} existing={p}
+          <NewProjectDialog key={p.id} existing={p} user={user}
             close={() => { setSetupId(null); props.goHome(); }}
             create={({ name, icon, tint, theme, bg, members }) => {
               setSetupId(null);
@@ -334,9 +379,12 @@ function App({ user, account, directory }) {
             <Studio {...props} />
           </>
         )}
-        {msg && (
-          <div className="toast" role="status">
-            {msg}
+        {toast && (
+          <div className="toast" role="status" key={toast.at}>
+            <span>{toast.text}</span>
+            {toast.action && (
+              <button onClick={() => { setToast(null); toast.action.run(); }}>{toast.action.label}</button>
+            )}
           </div>
         )}
       </WelcomeDraft.Provider>
@@ -371,7 +419,8 @@ function Connected() {
     const projects = adoptGuestProjects(user);
     setReady(user.id);
     for (const project of projects) {
-      convex.mutation(api.projects.save, { id: project.id, doc: project }).catch(() => {});
+      const claim = claimFor(project.id);
+      convex.mutation(api.projects.save, { id: project.id, doc: project, ...(claim ? { claim } : {}) }).catch(() => {});
     }
   }, [user?.id]);
   const signedIn = user && ready === user.id ? user : null;

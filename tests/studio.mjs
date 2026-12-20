@@ -57,8 +57,8 @@ async function run(width) {
   assert.equal(await l('[type="date"]').count(), 0);
   await pct("0%");
   assert.equal(await l(".ring small").count(), 0);
-  await l('[aria-label="New section"]').fill("Research, Demos, Art");
-  await l('[aria-label="New section"]').press("Enter");
+  await l('[aria-label="New part"]').fill("Research, Demos, Art");
+  await l('[aria-label="New part"]').press("Enter");
   assert.equal(await l("[data-section]").count(), 3);
   await pct("0%");
 
@@ -275,8 +275,8 @@ async function run(width) {
   assert.equal(await section("Research").locator("[data-task]").count(), 1);
   await click(l('button[data-drop="sketch"]'));
 
-  // Tools opens the same settings as the desktop rail.
-  await click(title("Tools"));
+  // More opens the same settings as the desktop rail.
+  await click(title("More"));
   await text("Paste tasks").waitFor();
   await click(text("Project settings"));
   await page.getByRole("tab", { name: "Data" }).click();
@@ -335,8 +335,8 @@ async function run(width) {
   // The rail (the Projects dialog on phones) switches projects.
   if (phone) {
     await click(text("Projects"));
-    await l(".sheet").getByText("25%").waitFor();
-    await click(l(".sheet").getByText("New project"));
+    await l(".projecthome").getByText("25%").waitFor();
+    await click(title("New project"));
   } else {
     assert.equal(await l(".rail nav button[title]").count(), 2);
     await click(title("New project"));
@@ -348,10 +348,11 @@ async function run(width) {
   await click(title("Choose icon"));
   await click(title("Rocket"));
   await click(sheet.getByText("Customize", { exact: true }));
-  await click(title("Background #0b0810"));
+  await click(title("Plum"));
   // Panels are always there: settings has no panel switches.
   assert.equal(await sheet.getByRole("switch", { name: "Doc" }).count(), 0);
-  await sheet.getByLabel("Add by email").fill("maya@example.com, sam@example.com");
+  // Email invites need an account when sync is on; signed out, the link is the way in.
+  assert.equal(await sheet.getByLabel("Invite by email").count(), 0);
   await click(text("Create project"));
   await text("What are the parts?").waitFor();
   assert.equal(await l(".ring").count(), 1);
@@ -359,20 +360,19 @@ async function run(width) {
   assert.deepEqual(await activePanels(), phone ? ["Whiteboard"] : ["Whiteboard", "Doc"]);
   assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
 
-  await click(title("Tools"));
+  await click(title("More"));
   await click(text("Project settings"));
   await sheet.getByRole("tab", { name: "Project", selected: true }).waitFor();
   assert.doesNotMatch(await sheet.innerText(), /\bslots?\b/i);
-  await sheet.getByLabel("Add by email").fill("ana@example.com");
-  await sheet.getByLabel("Add by email").press("Enter");
-  assert.equal(await sheet.locator(".person").count(), 3);
+  await sheet.getByRole("tab", { name: "People" }).click();
+  await sheet.getByText("Sign in to invite people by email.").waitFor();
   await page.keyboard.press("Escape");
   await click(l('.dock button[data-tab="doc"]'));
   assert.ok((await activePanels()).includes("Doc"));
   await click(title("Share"));
   const share = page.getByRole("dialog", { name: "Share project" });
-  await share.getByText("ana@example.com").waitFor();
-  await share.getByLabel("Add by email").waitFor();
+  await share.getByText("Sign in to invite people by email.").waitFor();
+  await share.getByRole("button", { name: "Copy" }).waitFor();
   await page.keyboard.press("Escape");
   await share.waitFor({ state: "hidden" });
   await pct("0%");
@@ -443,8 +443,8 @@ async function features() {
   await l("[name=project]").fill("Feature check");
   await l("[name=project]").press("Enter");
   await text("What are the parts?").waitFor();
-  await l('[aria-label="New section"]').fill("Work");
-  await l('[aria-label="New section"]').press("Enter");
+  await l('[aria-label="New part"]').fill("Work");
+  await l('[aria-label="New part"]').press("Enter");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.type("Work: Alpha");
   await page.keyboard.press("Enter");
@@ -694,8 +694,9 @@ async function features() {
   } else console.log("repo panel not in the panel list; issue flow skipped");
 
   // Themes switch the root attribute; the rail icons stay readable on Paper.
-  await title("Appearance").click();
-  const dialog = page.getByRole("dialog", { name: "Appearance" });
+  await title("Project settings").click();
+  await page.getByRole("tab", { name: "Look" }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("button", { name: "Liquid" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
   // Liquid is the to-do list's clear glass on a neutral near-black, not blue.
@@ -731,7 +732,7 @@ async function features() {
   await dialog.getByRole("button", { name: "Liquid" }).click();
   await dialog.getByRole("button", { name: /Mint and violet/ }).click();
   assert.equal((await vars()).done, "#7be0c0");
-  await dialog.getByRole("button", { name: "Black" }).click();
+  await dialog.getByRole("button", { name: "Black", exact: true }).click();
   await dialog.getByRole("button", { name: /^Theme$/ }).click();
   await dialog.getByRole("button", { name: "Paper" }).click();
   await page.keyboard.press("Escape");
@@ -900,8 +901,8 @@ async function columns() {
   await group("top").locator(".sections:not(.bystatus)").waitFor();
   await group("left").locator(".sections.bystatus").waitFor();
   // Type-anywhere opens one add box, in Parts.
-  await l('[aria-label="New section"]').fill("Build");
-  await l('[aria-label="New section"]').press("Enter");
+  await l('[aria-label="New part"]').fill("Build");
+  await l('[aria-label="New part"]').press("Enter");
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.type("x");
   assert.equal(await l(".addtask").count(), 1);

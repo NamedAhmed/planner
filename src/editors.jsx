@@ -5,6 +5,10 @@ import { MEMBER_COLORS, uid } from "./model";
 
 export const colors = MEMBER_COLORS;
 const backgrounds = ["#000000", "#161616", "#101823", "#0b0810", "#14201a"];
+const NAMES = {
+  "#5eb8ff": "Blue", "#f8be7e": "Peach", "#a5dfcd": "Mint", "#c3a8ff": "Lilac", "#ffabbc": "Pink",
+  "#000000": "Black", "#161616": "Graphite", "#101823": "Navy", "#0b0810": "Plum", "#14201a": "Forest",
+};
 
 function IconPicker({ value, onChange }) {
   const [open, toggle] = useState(false);
@@ -62,7 +66,7 @@ function Swatches({ label, list, value = list[0], onChange }) {
     <div className="swatchrow" role="group" aria-label={label}>
       <span>{label}</span>
       {list.map(c => (
-        <button key={c} type="button" title={label + " " + c}
+        <button key={c} type="button" title={NAMES[c] || c} aria-label={label + ": " + (NAMES[c] || c)}
           aria-pressed={value.toLowerCase() === c} onClick={() => onChange(c)}>
           <i style={{ background: c }}>{value.toLowerCase() === c && <Check />}</i>
         </button>
@@ -86,7 +90,7 @@ export function withEmails(members, text) {
   return next;
 }
 
-export function People({ p, patch, pending, changePending, compact = false }) {
+export function People({ p, patch, pending, changePending, inviteOnly = false, canInvite = true }) {
   const [draft, type] = useState("");
   const input = useRef(null);
   const value = pending ?? draft;
@@ -107,40 +111,45 @@ export function People({ p, patch, pending, changePending, compact = false }) {
       update.tasks = p.tasks.map(t => t.assignee === id ? { ...t, assignee: "" } : t);
     patch(update);
   }
+  const invite = canInvite ? (
+    <div className="addperson">
+      <input ref={input} className="field" type="email" name="people" multiple
+        autoComplete="off" aria-label="Invite by email" placeholder="Invite by email"
+        value={value} onChange={e => change(e.target.value)}
+        onKeyDown={e => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          add();
+        }} />
+      <button type="button" title="Invite" aria-label="Invite" disabled={!value.trim()} onClick={add}><Plus /></button>
+    </div>
+  ) : <small className="hint">Sign in to invite people by email.</small>;
+  if (inviteOnly) return <div className="people">{invite}</div>;
   return (
     <div className="people">
-      <div className="addperson">
-        <input ref={input} className="field" type="email" name="people" multiple
-          autoComplete="off" aria-label="Add by email" placeholder="Add by email"
-          value={value} onChange={e => change(e.target.value)}
-          onKeyDown={e => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            add();
-          }} />
-        <button type="button" title="Add people" disabled={!value.trim()} onClick={add}><Plus /></button>
-      </div>
+      {invite}
       {members.map(m => (
         <div className="person" key={m.id}>
-          <label className="dot" style={{ background: m.color }} title={"Color for " + m.name}>
-            {!compact && <input type="color" aria-label={"Color for " + m.name} value={m.color}
-              onChange={e => edit(m.id, { color: e.target.value })} />}
+          <label className="dot" style={{ background: m.color }} title={"Colour for " + (m.name || m.email)}>
+            <input type="color" aria-label={"Colour for " + (m.name || m.email)} value={m.color || "#888888"}
+              onChange={e => edit(m.id, { color: e.target.value })} />
           </label>
-          {compact ? <span>{m.email || m.name}</span> : (
-            <div>
-              <input aria-label={"Name of " + m.name} defaultValue={m.name} maxLength={40}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }}
-                onBlur={e => {
-                  const name = e.target.value.trim();
-                  if (name && name !== m.name) edit(m.id, { name });
-                  e.target.value = name || m.name;
-                }} />
-              {m.email && <small>{m.email}</small>}
-            </div>
-          )}
-          <button type="button" title={"Remove " + (m.email || m.name)} onClick={() => remove(m.id)}><X /></button>
+          <div>
+            <input aria-label={"Name of " + (m.name || m.email)} defaultValue={m.name} maxLength={40}
+              placeholder={m.email ? m.email.split("@")[0] : "Name"}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }}
+              onBlur={e => {
+                const name = e.target.value.trim();
+                if (name && name !== m.name) edit(m.id, { name });
+                e.target.value = name || m.name || "";
+              }} />
+            {m.email && <small>{m.email}</small>}
+          </div>
+          <button type="button" title={"Remove " + (m.name || m.email)} aria-label={"Remove " + (m.name || m.email)}
+            onClick={() => remove(m.id)}><X /></button>
         </div>
       ))}
+      {!members.length && <small className="hint">No one yet. Share the link or invite by email.</small>}
     </div>
   );
 }
@@ -149,7 +158,7 @@ export function BackgroundSwatches({ p, patch }) {
   return <Swatches label="Background" list={backgrounds} value={p.bg} onChange={bg => patch({ bg })} />;
 }
 
-export function ProjectFields({ p, patch, pending, changePending, children }) {
+export function ProjectFields({ p, patch, pending, changePending, children, people = true, canInvite = true }) {
   const [name, type] = useState(p.name);
   return (
     <div className="projectfields" style={{ "--tint": p.tint || colors[0] }}>
@@ -171,10 +180,9 @@ export function ProjectFields({ p, patch, pending, changePending, children }) {
         <details className="customize">
           <summary>Customize</summary>
           <BackgroundSwatches p={p} patch={patch} />
-          <h3>People</h3>
-          <People {...{ p, patch, pending, changePending }} />
+          {canInvite && <><h3>People</h3><People {...{ p, patch, pending, changePending, canInvite }} /></>}
         </details>
-      </> : <div><h3>People</h3><People {...{ p, patch, pending, changePending }} /></div>}
+      </> : people && <div><h3>People</h3><People {...{ p, patch, pending, changePending, canInvite }} /></div>}
     </div>
   );
 }

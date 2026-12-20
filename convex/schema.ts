@@ -13,6 +13,7 @@ export default defineSchema({
   // The share id (uuid) remains the capability for guests.
   projects: defineTable({
     owner: v.optional(v.string()), // Supabase user id
+    claim: v.optional(v.string()), // creator's private token, cleared once claimed
     shareId: v.string(),
     doc: v.any(),
     rev: v.number(),

@@ -3,11 +3,12 @@ import { convex, syncEnabled } from "./client.js";
 import { api } from "../../convex/_generated/api.js";
 import { canon, sharedDoc } from "./merge.js";
 import { normalize } from "../model.js";
-import { getGuest, shareUrl, isUuid } from "./join.js";
+import { claimFor, getGuest, shareUrl, isUuid } from "./join.js";
 
 const BATCH_MS = 65;
 const BEAT = 8000; // presence heartbeat
 const STALE = 25000; // a peer is gone after this long without a heartbeat
+const claimArg = (id) => { const claim = claimFor(id); return claim ? { claim } : {}; };
 const BIG = 800_000; // docs over this move large data: images to Convex file storage
 const cache = new Map(); // data URL -> "cvx:<storageId>"
 
@@ -42,10 +43,16 @@ export function useProjectSync(project, onRemote, opts = {}) {
   const [peers, setPeers] = useState([]);
   const [online, setOnline] = useState(true);
   const id = project?.id;
-  const me = useMemo(() => getGuest(), []);
+  // Signed-in people appear under their account id, so presence matches the people list.
+  const selfId = opts.self?.id;
+  const me = useMemo(() => {
+    const g = getGuest();
+    return selfId ? { ...g, id: selfId } : g;
+  }, [selfId]);
   const ref = useRef({ project, onRemote, viewing: "", beat: null });
   ref.current.project = project;
   ref.current.onRemote = onRemote;
+  ref.current.selfName = opts.self?.name;
 
   const queue = useMemo(() => ({ sent: "", pending: "", timer: null }), [id]);
   const [ready, setReady] = useState(null);
@@ -84,11 +91,17 @@ export function useProjectSync(project, onRemote, opts = {}) {
       let doc = JSON.parse(json);
       if (json.length > BIG) {
         if (!queue.sent && !(await convex.query(api.projects.get, { id }))) {
-          await convex.mutation(api.projects.save, { id, doc: { id, name: doc.name, updatedAt: 0 } });
+          await convex.mutation(api.projects.save, { id, doc: { id, name: doc.name, updatedAt: 0 }, ...claimArg(id) });
         }
         doc = await externalize(doc, id);
       }
-      await convex.mutation(api.projects.save, { id, doc });
+      try {
+        await convex.mutation(api.projects.save, { id, doc, ...claimArg(id) });
+      } catch (error) {
+        // A backend older than this client rejects the claim field. Save without it.
+        if (!String(error?.message).includes("claim")) throw error;
+        await convex.mutation(api.projects.save, { id, doc });
+      }
       if (ref.current.project?.id === id) {
         queue.sent = json;
         setStatus((s) => (s === "error" ? "live" : s));
@@ -130,7 +143,7 @@ export function useProjectSync(project, onRemote, opts = {}) {
     const beat = () => {
       const g = getGuest();
       convex.mutation(api.presence.heartbeat, {
-        room: id, peerId: me.id, name: g.name || "Guest", color: me.color, taskId: ref.current.viewing || "",
+        room: id, peerId: me.id, name: ref.current.selfName || g.name || "Guest", color: me.color, taskId: ref.current.viewing || "",
       }).catch(() => {});
     };
     ref.current.beat = beat;
@@ -158,6 +171,9 @@ export function useProjectSync(project, onRemote, opts = {}) {
     const saved = await publish(canon(sharedDoc(ref.current.project)));
     return saved ? shareUrl(id) : null;
   }, [id, active, publish]);
+
+  // Send a new name straight away instead of waiting for the next heartbeat.
+  useEffect(() => { ref.current.beat?.(); }, [opts.self?.name]);
 
   const setViewing = useCallback((taskId) => {
     ref.current.viewing = taskId || "";

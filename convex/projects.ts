@@ -36,8 +36,8 @@ export const get = query({
 });
 
 export const save = mutation({
-  args: { id: v.string(), doc: v.any() },
-  handler: async (ctx, { id, doc }) => {
+  args: { id: v.string(), doc: v.any(), claim: v.optional(v.string()) },
+  handler: async (ctx, { id, doc, claim }) => {
     if (bad(id) || !doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("bad project");
     const row = await ctx.db.query("projects").withIndex("by_share", (q) => q.eq("shareId", id)).unique();
     // Merge on the server so concurrent writers never overwrite each other.
@@ -46,21 +46,31 @@ export const save = mutation({
     const merged = pruneDeleted(row ? mergeProjects(clampStamps(row.doc, now), incoming) : incoming, now);
     if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
     const user = await viewer(ctx);
-    const emails = (members: any[]) => new Set((members || []).map(m =>
-      typeof m?.email === "string" ? m.email.trim().toLowerCase() : "").filter(Boolean));
-    const known = emails(row?.doc.members);
-    if ([...emails(merged.members)].some(email => !known.has(email)) &&
-        (!user || (row && !canAccess(row, user)))) throw Error("Only project members can invite by email");
+    // The creator's private token lets them claim a project they made before signing in.
+    const claimed = !!row && !row.owner && !!user && !!claim && row.claim === claim;
+    const owner = row ? row.owner ?? (claimed ? user!.id : undefined) : user?.id;
+    // Only the owner or a signed-in member can invite by email. Drop other new
+    // emails instead of failing the save, so a guest's edits still sync.
+    const mayInvite = !!user && (!row || claimed || canAccess(row, user));
+    if (!mayInvite) {
+      const known = new Set((row?.doc.members || []).map((m: any) =>
+        typeof m?.email === "string" ? m.email.trim().toLowerCase() : "").filter(Boolean));
+      if (Array.isArray(merged.members)) merged.members = merged.members.map((m: any) => {
+        const email = typeof m?.email === "string" ? m.email.trim().toLowerCase() : "";
+        if (!email || known.has(email)) return m;
+        const { email: _, ...rest } = m;
+        return rest;
+      });
+    }
     if (!row) {
       const rev = 1;
-      const owner = user?.id;
-      await ctx.db.insert("projects", { shareId: id, doc: merged, rev, owner });
+      await ctx.db.insert("projects", { shareId: id, doc: merged, rev, owner, ...(claim ? { claim } : {}) });
       await indexProject(ctx, id, merged, owner);
       return { rev };
     }
-    if (JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
-    await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1 });
-    await indexProject(ctx, id, merged, row.owner, row.doc);
+    if (!claimed && JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
+    await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1, ...(claimed ? { owner, claim: undefined } : {}) });
+    await indexProject(ctx, id, merged, owner, claimed ? undefined : row.doc);
     return { rev: row.rev + 1 };
   },
 });

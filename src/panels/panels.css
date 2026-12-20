@@ -33,7 +33,7 @@
 .slot .boardpages { position: relative; }
 .boardpages .on, .boardpages button[title] { max-width: 150px; overflow: hidden; text-overflow: ellipsis; display: block; flex-shrink: 0; }
 .boardpages button .lucide { display: block; }
-.attachments { display: flex; flex: none; gap: 6px; max-width: 100%; overflow-x: auto; scrollbar-width: thin; margin: 0 0 8px; }
+.attachments { display: flex; flex: none; gap: 6px; max-width: 100%; overflow-x: auto; margin: 0 0 8px; }
 .attachments > div { position: relative; flex: none; display: flex; align-items: center; background: var(--raised); border-radius: 8px; }
 .attachments span, .assetnode span { white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .attachments img { max-width: 170px; height: 76px; object-fit: contain; border-radius: 4px; }
@@ -182,7 +182,7 @@ body.tabdragging, body.tabdragging * { cursor: grabbing !important; user-select:
 
 /* ---------- Files ---------- */
 .files { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
-.fscroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.fscroll { flex: 1; min-height: 0; overflow: auto; }
 .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); grid-auto-rows: max-content; gap: 6px; }
 .flist { display: flex; flex-direction: column; gap: 1px; }
 .fitem { position: relative; display: flex; min-width: 0; border-radius: 10px; cursor: grab; }
@@ -206,14 +206,14 @@ body.tabdragging, body.tabdragging * { cursor: grabbing !important; user-select:
 .factions button:hover { color: var(--text); }
 .factions .lucide { width: 14px; height: 14px; }
 @media (hover: none) { .factions { opacity: 1; } .fgrid .factions { top: 4px; right: 4px; } .flist .factions { right: 40px; } }
-.fempty { flex: 1; display: grid; place-content: center; color: var(--faint); background: none; border-radius: 12px; }
+.fempty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--faint); background: none; border-radius: 12px; font-size: calc(13px * var(--fs, 1)); text-align: center; }
 .fempty:hover { color: var(--text); background: var(--subtle); }
 .fempty .lucide { width: 28px; height: 28px; }
 .fveil { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; pointer-events: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); border-radius: 12px; }
 .fveil .lucide { width: 30px; height: 30px; }
-.undobar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; font-size: 13px; border-radius: 10px; background: var(--text); color: var(--bg); }
+.undobar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; font-size: 13px; border-radius: 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); }
 .undobar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.undobar button { padding: 5px; border-radius: 6px; color: inherit; background: none; }
+.undobar button { padding: 5px; border-radius: 6px; color: var(--accent); background: none; }
 .undobar .lucide { width: 15px; height: 15px; }
 .inlineform { display: flex; gap: 6px; margin-bottom: 8px; }
 .inlineform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: var(--hover); font-size: 14px; }
@@ -233,7 +233,7 @@ body.tabdragging, body.tabdragging * { cursor: grabbing !important; user-select:
 .row > button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
 .row select { max-width: 120px; font-size: 12px; color: var(--faint); background: var(--subtle); border-radius: 8px; padding: 4px 6px; }
 .inlineform.stack { flex-direction: column; max-width: 280px; }
-.resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.resources { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 @media (pointer: coarse) {
   .fgrid .fitem > .resource-grip { position: absolute; right: 4px; bottom: 28px; width: 28px; height: 28px; background: var(--panel); border-radius: 6px; }
 }

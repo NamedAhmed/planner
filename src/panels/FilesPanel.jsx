@@ -280,15 +280,17 @@ export default function FilesPanel({ p, patch, say }) {
       ) : (
         <>
           <div className="pagebar">
-            <button title={grid ? "List view" : "Grid view"} onClick={() => { const v = grid ? "list" : "grid"; localStorage[viewKey] = v; setView(v); }}>
-              {grid ? <List /> : <LayoutGrid />}
-            </button>
-            <button title={"Sort: " + sorts[sort]} onClick={() => setSort(Object.keys(sorts)[(Object.keys(sorts).indexOf(sort) + 1) % 3])}>
-              <ArrowUpDown />
-            </button>
+            {items.length > 0 && <>
+              <button title={grid ? "List view" : "Grid view"} aria-label={grid ? "List view" : "Grid view"} onClick={() => { const v = grid ? "list" : "grid"; localStorage[viewKey] = v; setView(v); }}>
+                {grid ? <List /> : <LayoutGrid />}
+              </button>
+              <button title={"Sort: " + sorts[sort]} aria-label={"Sort: " + sorts[sort]} onClick={() => setSort(Object.keys(sorts)[(Object.keys(sorts).indexOf(sort) + 1) % 3])}>
+                <ArrowUpDown />
+              </button>
+            </>}
             <div className="spacer" />
-            <button title={adding ? "Cancel" : "Add link"} onClick={() => addLink(!adding)}><Link2 /></button>
-            <button title="Add files" onClick={() => input.current.click()}><Plus /></button>
+            <button title={adding ? "Cancel" : "Add link"} aria-label={adding ? "Cancel" : "Add link"} onClick={() => addLink(!adding)}><Link2 /></button>
+            <button title="Add files" aria-label="Add files" onClick={() => input.current.click()}><Plus /></button>
           </div>
           {adding && (
             <form className="inlineform" onSubmit={(e) => {
@@ -346,7 +348,10 @@ export default function FilesPanel({ p, patch, say }) {
               })}
             </div>
           ) : (
-            <button className="fempty" title="Add files" onClick={() => input.current.click()}><UploadCloud /></button>
+            <button className="fempty" onClick={() => input.current.click()}>
+              <UploadCloud />
+              <span>Drop files, paste a link or click to upload</span>
+            </button>
           )}
         </>
       )}
