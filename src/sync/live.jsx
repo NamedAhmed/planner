@@ -36,6 +36,7 @@ export function LiveProvider({ id, active, me, children }) {
 
   const send = useMemo(() => {
     const post = (event, payload) => {
+      if (document.hidden && event !== "leave") return;
       const m = self.current;
       channel.current?.send({ type: "broadcast", event, payload: { id: m.id, name: m.name, color: m.color, ...payload } });
     };
@@ -51,7 +52,7 @@ export function LiveProvider({ id, active, me, children }) {
       post,
       move(space, x, y) {
         const o = out.current;
-        o.pending = { space, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+        o.pending = { space, x, y };
         if (!o.timer) flush();
       },
       away(space) {
@@ -109,12 +110,18 @@ export function LiveProvider({ id, active, me, children }) {
         const keep = Object.entries(e).filter(([, x]) => x.t > now - EDIT_STALE);
         return keep.length === Object.keys(e).length ? e : Object.fromEntries(keep);
       });
-    }, 500);
+    }, 250);
     const beat = setInterval(() => {
       if (out.current.field) send.post("edit", { field: out.current.field });
     }, EDIT_BEAT);
-    const leave = () => send.post("leave", {});
-    const hidden = () => { if (document.visibilityState === "hidden") leave(); };
+    const leave = () => {
+      out.current.pending = null;
+      send.post("leave", {});
+    };
+    const hidden = () => {
+      if (document.hidden) leave();
+      else if (out.current.field) send.post("edit", { field: out.current.field });
+    };
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", hidden);
     return () => {
@@ -139,6 +146,7 @@ export function LiveProvider({ id, active, me, children }) {
     const fieldOf = el => el?.closest?.("[data-live-field]")?.dataset.liveField || null;
     const focus = e => send.edit(fieldOf(e.target));
     const blur = e => send.edit(fieldOf(e.relatedTarget));
+    send.edit(fieldOf(document.activeElement));
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", blur);
     return () => {
@@ -183,6 +191,17 @@ export function useCursorSpace(space, ref, toWorld) {
   }, [send, space, ref]);
 }
 
+// Vertical offsets belong to the content. The plan scrolls internally,
+// whereas the doc body moves inside its own scroll container.
+export function useContentSpace(space, ref) {
+  useCursorSpace(space, ref, (e, rect) => ({
+    x: (e.clientX - rect.left) / rect.width,
+    y: e.clientY - rect.top + ref.current.scrollTop,
+  }));
+}
+
+export const placeContent = (x, y) => ({ x: (x * 100) + "%", y });
+
 /** People editing `field` right now (excluding you). */
 export function useEditors(field) {
   const edits = useContext(Edits);
@@ -206,10 +225,11 @@ export function CursorLayer({ space, place }) {
         {list.map(c => {
           const at = place(c.x, c.y);
           if (!at) return null;
+          const position = typeof at.x === "string" ? { left: at.x, y: at.y } : at;
           return (
             <motion.div key={c.id} className="livecursor" style={{ "--who": c.color || "var(--accent)" }}
-              initial={{ opacity: 0, x: at.x, y: at.y }} animate={{ opacity: 1, x: at.x, y: at.y }}
-              exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={{ x: glide, y: glide, opacity: { duration: 0.15 } }}>
+              initial={{ opacity: 0, ...position }} animate={{ opacity: 1, ...position }}
+              exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={{ left: glide, x: glide, y: glide, opacity: { duration: 0.15 } }}>
               <svg width="16" height="18" viewBox="0 0 16 18">
                 <path d="M1.5 1.5 L1.5 14 L5 10.6 L7.6 16.4 L10 15.3 L7.5 9.6 L12.5 9.6 Z" />
               </svg>

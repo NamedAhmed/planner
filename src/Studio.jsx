@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { Ring } from "./Plan";
+import { LiveProvider } from "./sync/live.jsx";
 import Dock from "./panels/Dock";
 import useNarrow from "./panels/useNarrow";
 import { capture, sectionsOf } from "./model";
@@ -135,7 +136,9 @@ function First({ create, projects, update, select, setup, user, self, rename }) 
 }
 
 export default function Studio(props) {
-  const { p, patch, say, update } = props;
+  const { p, patch, say, update, self } = props;
+  const member = p?.members?.find(m => m.id === self.id || (self.email && self.email === m.email));
+  const me = { id: self.id, name: self.name || "Guest", color: member?.color || self.color || "var(--accent)" };
   const narrow = useNarrow();
   const [layout, setLayout] = useState(() => {
     try {
@@ -213,28 +216,29 @@ export default function Studio(props) {
         <Rail {...props} show={show} />
       )}
       <div className="stage" {...canvasBackdrop(p.backdrop)}>
-        <Dock
-          key={p.id}
-          p={p}
-          patch={patch}
-          say={say}
-          narrow={narrow}
-          quick={quick}
-          peers={props.sync?.peers}
-          setViewing={props.sync?.setViewing}
-          head={<Header p={p} update={update} sync={props.sync} share={props.share}
-            user={props.user} self={props.self} rename={props.rename} manage={() => show("Settings/People")}
-            menu={{ add: props.add, remove: props.remove, say, show }} />}
-          split={
-            <Split
-              vertical
-              label="Resize plan"
-              value={layout.top}
-              reset={52}
-              set={set("top", 30, 75)}
-            />
-          }
-        />
+        <LiveProvider key={p.id} id={p.id} active={props.sync?.status === "live"} me={me}>
+          <Dock
+            p={p}
+            patch={patch}
+            say={say}
+            narrow={narrow}
+            quick={quick}
+            peers={props.sync?.peers}
+            setViewing={props.sync?.setViewing}
+            head={<Header p={p} update={update} sync={props.sync} share={props.share}
+              user={props.user} self={props.self} rename={props.rename} manage={() => show("Settings/People")}
+              menu={{ add: props.add, remove: props.remove, say, show }} />}
+            split={
+              <Split
+                vertical
+                label="Resize plan"
+                value={layout.top}
+                reset={52}
+                set={set("top", 30, 75)}
+              />
+            }
+          />
+        </LiveProvider>
       </div>
       <nav className="phonebar glass">
         <button onClick={props.goHome}>
