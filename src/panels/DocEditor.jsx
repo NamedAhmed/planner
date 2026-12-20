@@ -1,4 +1,4 @@
-import { useContentSpace, placeContent, CursorLayer, EditorsTag } from "../sync/live.jsx";
+import { useContentSpace, EditorsTag } from "../sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
@@ -334,7 +334,6 @@ export default function DocEditor({ p, page, patch, say }) {
         <div className="docbody" ref={body} data-live-field={space}>
           <EditorsTag field={space} />
           <EditorContent editor={editor} className="doccontent" />
-          <CursorLayer space={space} place={placeContent} />
         </div>
       </div>
       {bubble && (

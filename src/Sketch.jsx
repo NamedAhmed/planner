@@ -1,4 +1,4 @@
-import { useCursorSpace, CursorLayer } from "./sync/live.jsx";
+import { useCursorSpace } from "./sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, Ellipsis, Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { uid } from "./model.js";
@@ -91,7 +91,10 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
   useCursorSpace(boardSpace, drawing, (e, rect) => ({
     x: (e.clientX - rect.left - cx) / view.zoom + view.x,
     y: (e.clientY - rect.top - cy) / view.zoom + view.y,
-  }));
+  }), (x, y) => ({
+        x: (x - view.x) * view.zoom + cx,
+        y: (y - view.y) * view.zoom + cy,
+      }));
   const focus = () => root.current?.focus({ preventScroll: true });
   const toggle = name => { show(menu === name ? "" : name); focus(); };
   function choose(next) { setTool(next); select([]); show(""); focus(); }
@@ -553,10 +556,6 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       <Button title="Whiteboard options" icon={Ellipsis} aria-expanded={more} onClick={() => toggle("more")} />
     </div>
     <div className="drawingview" ref={drawing}>
-      <CursorLayer space={boardSpace} place={(x, y) => ({
-        x: (x - view.x) * view.zoom + cx,
-        y: (y - view.y) * view.zoom + cy,
-      })} />
       <DotGrid x={size.w / 2 - view.x * view.zoom} y={(size.h - 46) / 2 - view.y * view.zoom} k={view.zoom} />
       <svg ref={svg} viewBox={viewport(view, size)} aria-label="Sketch area" className={tool === "select" ? "selecting" : ""}
         style={{ width: "100%", height: "100%", touchAction: "none", cursor: tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair" }}

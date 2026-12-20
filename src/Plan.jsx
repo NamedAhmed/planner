@@ -1,5 +1,5 @@
 import { Confirm } from "./panels/Confirm.jsx";
-import { useContentSpace, placeContent, CursorLayer, EditorsTag } from "./sync/live.jsx";
+import { useContentSpace, EditorsTag } from "./sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -1547,7 +1547,6 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
         onScroll={e => e.currentTarget.style.setProperty("--live-scroll", e.currentTarget.scrollTop + "px")}
         className={"sections" + (byStatus ? " bystatus" : "")}
       >
-        <CursorLayer space="plan" place={placeContent} />
         {lanes.map((lane, i) => (
           <Section
             key={(byStatus ? "status:" : "part:") + lane.name}
