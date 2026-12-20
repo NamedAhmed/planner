@@ -1145,3 +1145,33 @@ p {
   }
   ::-webkit-scrollbar-thumb:hover { background-color: var(--faint); }
 }
+
+.sections, .docbody { position: relative; }
+.doccontent { flex: 1; display: flex; flex-direction: column; }
+.livecursors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 25;
+}
+.sections > .livecursors { bottom: calc(-1 * var(--live-scroll, 0px)); }
+.livecursor { position: absolute; left: 0; top: 0; }
+.livecursor svg { display: block; fill: var(--who); stroke: color-mix(in srgb, var(--who), black 40%); stroke-width: 1; }
+.livecursor span, .livetag > span {
+  display: block;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--who);
+  color: #151515;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  padding: 1px 6px;
+  border-radius: 9px;
+}
+.livecursor span { margin: -3px 0 0 11px; }
+.livetag { display: inline-flex; gap: 3px; pointer-events: none; }
+.docbody > .livetag { position: absolute; top: 0; right: 4px; z-index: 2; }

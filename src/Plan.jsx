@@ -1,4 +1,5 @@
 import { Confirm } from "./panels/Confirm.jsx";
+import { useContentSpace, placeContent, CursorLayer, EditorsTag } from "./sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -673,7 +674,7 @@ function Prio({ t, change, className = "prio" }) {
 function Details({ t, change, close }) {
   return (
     <motion.div
-      className="details"
+      className="details" data-live-field={"task:" + t.id}
       initial={{ height: 0, opacity: 0 }}
       animate={{
         height: "auto",
@@ -739,7 +740,7 @@ function TaskTitle({ t, open, toggle, save }) {
       // flow-root: the field takes the width left beside the icons instead of dropping below them.
       <span className="titleedit">
       <input
-        className="inplace editing tasktitle"
+        className="inplace editing tasktitle" data-live-field={"task:" + t.id}
         aria-label={t.title}
         defaultValue={t.title}
         autoFocus
@@ -864,6 +865,7 @@ const Card = React.memo(
           <TaskTick t={t} change={change} />
           <div className="tasktext">
             <div className="taskside">
+              <EditorsTag field={"task:" + t.id} />
               {part && (
                 <span className="taskpart" title={"Part: " + part}>
                   {part}
@@ -1414,6 +1416,7 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
   const [open, setOpen] = useState("");
   const reducedMotion = useReduced();
   const root = useTaskDrops(p, patch, say, setOpen);
+  useContentSpace("plan", root);
   useEffect(() => {
     if (primary) setViewing?.(open);
   }, [open, primary]);
@@ -1541,8 +1544,10 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
       <motion.div
         ref={root}
         layoutScroll
+        onScroll={e => e.currentTarget.style.setProperty("--live-scroll", e.currentTarget.scrollTop + "px")}
         className={"sections" + (byStatus ? " bystatus" : "")}
       >
+        <CursorLayer space="plan" place={placeContent} />
         {lanes.map((lane, i) => (
           <Section
             key={(byStatus ? "status:" : "part:") + lane.name}

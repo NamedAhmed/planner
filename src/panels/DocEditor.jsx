@@ -1,3 +1,4 @@
+import { useContentSpace, placeContent, CursorLayer, EditorsTag } from "../sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
@@ -27,6 +28,9 @@ const httpsURL = (raw) => {
 
 /** One page in a ProseMirror editor (Tiptap). Keyed by page id by the panel. */
 export default function DocEditor({ p, page, patch, say }) {
+  const body = useRef();
+  const space = "doc:" + page.id;
+  useContentSpace(space, body);
   const wrap = useRef(), upload = useRef(), menuEl = useRef(), bubbleEl = useRef();
   const live = useRef();
   live.current = { p, page, patch, say };
@@ -327,7 +331,11 @@ export default function DocEditor({ p, page, patch, say }) {
       <input ref={upload} type="file" accept="image/*" multiple hidden aria-label="Add image"
         onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
       <div className="docscroll">
-        <EditorContent editor={editor} className="docbody" />
+        <div className="docbody" ref={body} data-live-field={space}>
+          <EditorsTag field={space} />
+          <EditorContent editor={editor} className="doccontent" />
+          <CursorLayer space={space} place={placeContent} />
+        </div>
       </div>
       {bubble && (
         <div ref={bubbleEl} className={"docbubble" + (bubble.below ? " below" : "")} role="toolbar" aria-label="Format"
