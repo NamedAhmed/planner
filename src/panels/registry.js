@@ -1,15 +1,17 @@
-import { createElement } from "react";
+import { createElement, lazy } from "react";
 import { FileText, Files, GitBranch, Kanban, ListChecks, Network, PencilRuler } from "lucide-react";
 import Plan from "../Plan.jsx";
 import SketchPanel from "./SketchPanel.jsx";
 import DocPanel from "./DocPanel.jsx";
 import FilesPanel from "./FilesPanel.jsx";
-import DiagramPanel from "./DiagramPanel.jsx";
+
 import RepoPanel from "./RepoPanel.jsx";
 import { layoutOf as layoutFor } from "./layoutModel.js";
 
 const PartsPanel = (props) => createElement(Plan, { ...props, view: "parts" });
 const StatusPanel = (props) => createElement(Plan, { ...props, view: "status" });
+
+const DiagramPanel = lazy(() => import("./DiagramPanel.jsx"));
 
 export const panels = {
   parts: { name: "Parts", icon: ListChecks, blurb: "Tasks grouped by part", Component: PartsPanel, plan: true },

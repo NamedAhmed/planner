@@ -56,7 +56,9 @@ export function PanelBody({ id, props, onPick, animate = true, own = false }) {
     <motion.div ref={box} className="panelbody" data-drop={id}
       initial={animate ? { opacity: 0, y: 4 } : false} animate={{ opacity: 1, y: 0 }}
       transition={fade}>
-      <Component {...props} />
+      <React.Suspense fallback={null}>
+        <Component {...props} />
+      </React.Suspense>
     </motion.div>
   );
 }

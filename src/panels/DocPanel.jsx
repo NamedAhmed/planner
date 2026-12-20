@@ -1,10 +1,9 @@
-import React, { useState } from "react";
+import React, { lazy, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { AssetImage, openAsset } from "./assets.jsx";
 import { startDrag } from "./drop.js";
 import { safeURL } from "./urls.js";
 import { addPage, openTask, pagesOf, removePage } from "./docModel.js";
-import DocEditor from "./DocEditor.jsx";
 import { Confirm } from "./Confirm.jsx";
 import "./ctrlHeld.js";
 import "./doc.css";
@@ -18,6 +17,8 @@ function TaskLabel({ task }) {
     <span className="refname">{task.title}</span>
   </>;
 }
+
+const DocEditor = lazy(() => import("./DocEditor.jsx"));
 
 export default function DocPanel({ p, patch, say }) {
   const pages = pagesOf(p);

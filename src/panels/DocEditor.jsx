@@ -40,6 +40,7 @@ export default function DocEditor({ p, page, patch, say }) {
 
   const extensions = useMemo(docExtensions, []);
   const editor = useEditor({
+    immediatelyRender: false,
     extensions,
     content: pageDoc(page),
     injectCSS: false,

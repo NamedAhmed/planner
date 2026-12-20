@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { lazy, useState } from "react";
 import { Maximize2, X } from "lucide-react";
-import Sketch from "../Sketch";
 import useNarrow from "./useNarrow";
 import { boardOf, layout } from "./boardModel.js";
 import BoardItems from "./BoardItems.jsx";
+
+const Sketch = lazy(() => import("../Sketch"));
 
 export default function SketchPanel(props) {
   const narrow = useNarrow();
