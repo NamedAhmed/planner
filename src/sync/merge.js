@@ -23,13 +23,6 @@ export function sharedDoc(project) {
 
 export function receiveProject(local, remote) {
   const merged = mergeProjects(sharedDoc(local), sharedDoc(remote));
-  // Older servers resolve the entire board using the project timestamp.
-  // If their newest snapshot missed local ink, publish the union as a
-  // new revision. Leave item timestamps alone so erasures still win.
-  if (merged.updatedAt === (remote.updatedAt ?? 0) &&
-      canon(merged.boards) !== canon(remote.boards)) {
-    merged.updatedAt++;
-  }
   for (const key of PRIVATE) if (key in local) merged[key] = local[key];
   return merged;
 }

@@ -48,11 +48,11 @@ test("rename, reorder, edit and page removal merge independently", () => {
   assert.equal(out.boards[0].items[1].x, 4);
 });
 
-test("reconnecting to a snapshot server republishes missing ink once", () => {
+test("reconnecting merges ink without creating a new revision", () => {
   const mine = paint(doc({}), [{ id: "mine" }], 1);
   const remote = paint(doc({}), [{ id: "other" }], 2);
   const repaired = receiveProject(mine, remote);
-  assert.ok(repaired.updatedAt > remote.updatedAt);
+  assert.equal(repaired.updatedAt, remote.updatedAt);
   assert.equal(repaired.boards[0].items.length, 2);
   assert.deepEqual(receiveProject(mine, repaired), repaired);
 });
