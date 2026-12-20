@@ -15,7 +15,8 @@ import { exportProject, importProject } from "./transfer";
 import { IconPicker, People, Swatches, colors } from "./editors";
 import { AppearancePanel } from "./AppearancePanel";
 import { Avatar } from "./Avatar";
-import { Look, ThemePicker, SHORTCUTS } from "./Shell";
+import { Look, ThemePicker, ThemeContext, SHORTCUTS } from "./Shell";
+import { change, loadAppearance, projectLook } from "./appearance";
 import { play, setSoundSettings, soundSettings } from "./sound";
 
 const spring = { type: "spring", stiffness: 420, damping: 38, mass: 0.9 };
@@ -161,6 +162,23 @@ function General({ p, set }) {
   );
 }
 
+/** The project's theme. Everyone in the project sees the same one. */
+function ProjectTheme({ p, update, user }) {
+  const look = projectLook(p, loadAppearance(user?.id), user?.id);
+  const save = patch => {
+    const next = change(look, patch);
+    update(p.id, { appearance: next, theme: next.theme });
+  };
+  const value = { appearance: look, update: save, choice: look.theme, select: theme => { play("tap"); save({ theme }); } };
+  return (
+    <Group title="Theme">
+      <ThemeContext.Provider value={value}>
+        <AppearancePanel picker={<ThemePicker />} />
+      </ThemeContext.Provider>
+    </Group>
+  );
+}
+
 const projectTabs = [["General", SlidersHorizontal], ["People", Users], ["Look", Palette], ["Data", Archive]];
 
 export function ProjectSettings({ p, update, add, remove, say, close, user, sync, paste, resetLayout, tab: initial }) {
@@ -181,6 +199,7 @@ export function ProjectSettings({ p, update, add, remove, say, close, user, sync
       )}
       {tab === "Look" && (
         <>
+          <ProjectTheme p={p} update={update} user={user} />
           <Group><Look p={p} patch={set} /></Group>
           <Group>
             <Row label="Reset look and layout" hint="Default colours, no backdrop, panels back where they started">
@@ -273,7 +292,7 @@ export function ProjectSettings({ p, update, add, remove, say, close, user, sync
   );
 }
 
-const youTabs = [["Account", UserRound], ["Appearance", Palette], ["Sound", Volume2], ["Shortcuts", Keyboard]];
+const youTabs = [["Account", UserRound], ["Sound", Volume2], ["Shortcuts", Keyboard]];
 
 export function YouSettings({ user, self, rename, close, tab: initial }) {
   const [tab, setTab] = useState(youTabs.some(t => t[0] === initial) ? initial : "Account");
@@ -315,17 +334,17 @@ export function YouSettings({ user, self, rename, close, tab: initial }) {
           </>
         )
       )}
-      {tab === "Appearance" && <Group><AppearancePanel picker={<ThemePicker />} /></Group>}
       {tab === "Sound" && (
         <Group>
           <Row label="Interface sounds" hint="Soft clicks when you open, switch and create">
-            <button role="switch" aria-checked={sound.on} className="switch" aria-label="Interface sounds"
+            <button role="switch" aria-checked={sound.on} className="toggle" aria-label="Interface sounds"
               onClick={() => { const next = setSoundSettings({ on: !sound.on }); setSound(next); if (next.on) play("toggle"); }}>
               <motion.i layout transition={spring} />
             </button>
           </Row>
           <Row label="Volume">
             <input type="range" min="0" max="1" step="0.05" value={sound.volume} disabled={!sound.on} aria-label="Volume"
+              style={{ "--v": sound.volume }}
               onChange={e => setSound(setSoundSettings({ volume: Number(e.target.value) }))}
               onPointerUp={() => play("pop")} />
           </Row>

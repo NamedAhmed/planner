@@ -5,11 +5,11 @@ import "./app.css";
 import "./reveal.js";
 import { DEFAULT_FEATURES, load, newProject, normalize, storageKey } from "./model";
 import { ConvexProviderWithAuth, useConvexAuth, useQuery } from "convex/react";
-import { useSupabaseAuth } from "./auth";
+import { supabase, useSupabaseAuth } from "./auth";
 import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
 import { Home, NewProjectDialog, ThemeContext, WelcomeDraft } from "./Shell";
-import { applyAppearance, change, loadAppearance, saveAppearance } from "./appearance";
+import { applyAppearance, change, loadAppearance, projectLook, saveAppearance } from "./appearance";
 import { canon, receiveProject, stampChanges } from "./sync/merge";
 import { clampStamps, pruneDeleted } from "./sync/stamps";
 import { applyChange } from "./sync/changes";
@@ -26,12 +26,13 @@ const readShared = (sharedKey) => {
 const clearJoinUrl = () => history.replaceState(null, "", location.pathname);
 import Studio from "./Studio";
 
-function AppearanceScope({ user, project, children }) {
+function AppearanceScope({ user, project, save, children }) {
   const userId = user?.id;
-  const scope = project ? (userId || "local") + ":project:" + project.id : userId;
-  const [appearance, setAppearance] = useState(() => project
-    ? loadAppearance(scope, change(loadAppearance(userId), { theme: project.theme }))
-    : loadAppearance(userId));
+  const [base, setBase] = useState(() => loadAppearance(userId));
+  // Inside a project its look is the project's own, shared with everyone in it.
+  const appearance = React.useMemo(() => project ? projectLook(project, base, userId) : base,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project?.id, project?.appearance, project?.theme, base, userId]);
   const [system, setSystem] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
   useLayoutEffect(() => {
     const query = matchMedia("(prefers-color-scheme: light)");
@@ -40,16 +41,17 @@ function AppearanceScope({ user, project, children }) {
     return () => query.removeEventListener("change", sync);
   }, []);
   useLayoutEffect(() => applyAppearance(appearance, system), [appearance, system]);
-  function update(patch) {
-    setAppearance((current) => {
-      const next = change(current, patch);
-      saveAppearance(scope, next);
-      return next;
-    });
-  }
-  const value = React.useMemo(() => ({
-    appearance, update, choice: appearance.theme, select: (theme) => update({ theme }),
-  }), [appearance]);
+  const value = React.useMemo(() => {
+    function update(patch) {
+      const next = change(appearance, patch);
+      if (project) save(project.id, { appearance: next, theme: next.theme });
+      else {
+        saveAppearance(userId, next);
+        setBase(next);
+      }
+    }
+    return { appearance, update, choice: appearance.theme, select: (theme) => update({ theme }) };
+  }, [appearance, project?.id]);
   return (
     <ThemeContext.Provider value={value}>
       {children}
@@ -360,10 +362,10 @@ function App({ user, directory }) {
       set(arr => arr.filter(a => a.id !== id));
     },
   };
-  const scoped = !home && p?.theme ? p : null;
+  const scoped = !home && p ? p : null;
   const setup = !home && !joinDialog && p?.linked === "todo" && (!p.setupComplete || setupId === p.id);
   return (
-    <AppearanceScope key={scoped?.id || "default"} user={user} project={scoped}>
+    <AppearanceScope user={user} project={scoped} save={update}>
       <WelcomeDraft.Provider value={[draft, setDraft]}>
         {setup ? (
           <NewProjectDialog key={p.id} existing={p} user={user}
@@ -421,7 +423,19 @@ function Connected() {
       convex.mutation(api.projects.save, { id: project.id, doc: project, ...(claim ? { claim } : {}) }).catch(() => {});
     }
   }, [user?.id]);
-  const signedIn = user && ready === user.id ? user : null;
+  // The Google photo comes with the Supabase session, so read it there too.
+  const [photo, setPhoto] = useState(null);
+  useEffect(() => {
+    if (!isAuthenticated) return setPhoto(null);
+    let live = true;
+    supabase().then(sb => sb?.auth.getUser()).then(res => {
+      const meta = res?.data?.user?.user_metadata || {};
+      const url = meta.avatar_url || meta.picture;
+      if (live && typeof url === "string" && url.startsWith("https://")) setPhoto(url);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [isAuthenticated, user?.id]);
+  const signedIn = user && ready === user.id ? (user.image || !photo ? user : { ...user, image: photo }) : null;
   const directory = useQuery(api.directory.mine, signedIn ? {} : "skip");
   return <App key={signedIn?.id || "local"} {...{ user: signedIn, directory }} />;
 }

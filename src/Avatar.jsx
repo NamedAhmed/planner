@@ -35,6 +35,7 @@ export function Avatar({ member, size = 24 }) {
         <img
           src={image}
           alt=""
+          referrerPolicy="no-referrer"
           width={size}
           height={size}
           draggable={false}

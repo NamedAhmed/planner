@@ -733,10 +733,10 @@ async function features() {
     assert.equal(await l(".task .issuechip").count(), 2);
   } else console.log("repo panel not in the panel list; issue flow skipped");
 
-  // Themes switch the root attribute; the rail icons stay readable on Paper.
-  await l(".rail .accountbutton").click();
-  const dialog = page.getByRole("dialog", { name: "Your settings" });
-  await dialog.getByRole("tab", { name: "Appearance" }).click();
+  // Themes belong to the project and switch the root attribute; the rail icons stay readable on Paper.
+  await title("Project settings").click();
+  const dialog = page.getByRole("dialog", { name: "Project settings" });
+  await dialog.getByRole("tab", { name: "Look" }).click();
   await dialog.getByRole("button", { name: "Liquid" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
   // Liquid is the to-do list's clear glass on a neutral near-black, not blue.
@@ -760,7 +760,7 @@ async function features() {
   const glassy = await vars();
   assert.equal(glassy.glass, "on");
   assert.notEqual(glassy.blur, glass0.blur);
-  assert.equal(glassy.stored.glass, 100);
+  // The look is saved in the project, not on the device.
   await dialog.getByRole("button", { name: /Coral and amber/ }).click();
   const coral = await vars();
   assert.equal(coral.done, "#b4402c");
@@ -797,8 +797,11 @@ async function features() {
   await page.keyboard.press("Escape");
   await l(".bigsheet").waitFor({ state: "detached" });
   // Old settings migrate: T3 is now Black, old option names map to the new ones.
+  // Your own look still applies outside projects, on Home.
   await page.evaluate(() => localStorage.setItem("planner-appearance", JSON.stringify({ theme: "t3", size: "S", density: "comfortable", font: "serif" })));
   await page.reload();
+  await title("Home").click();
+  await l(".projecthome").waitFor();
   await page.waitForFunction(() => document.documentElement.dataset.theme);
   assert.deepEqual(await page.evaluate(() => { const d = document.documentElement.dataset; return [d.theme, d.size, d.density, d.font]; }),
     ["black", "s", "normal", "instrument"]);

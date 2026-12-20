@@ -198,3 +198,11 @@ export function applyAppearance(a, system) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content",
     getComputedStyle(root).getPropertyValue("--bg").trim());
 }
+
+/** A project's look: its own if set, else last device-only look for it, else yours with its theme. */
+export function projectLook(project, base, userId) {
+  if (project.appearance) return clean(project.appearance);
+  const legacy = loadAppearance((userId || "local") + ":project:" + project.id, null);
+  if (legacy) return legacy;
+  return project.theme ? change(base, { theme: project.theme }) : base;
+}

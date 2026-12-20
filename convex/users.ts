@@ -10,8 +10,9 @@ export async function viewer(ctx: { auth: QueryCtx["auth"] }): Promise<Viewer | 
   const raw = identity as Record<string, unknown>;
   const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
   if (!email) return null;
+  const nested = raw.user_metadata && typeof raw.user_metadata === "object" ? raw.user_metadata as Record<string, unknown> : {};
   const meta = (key: string) => {
-    const value = raw["user_metadata." + key];
+    const value = raw["user_metadata." + key] ?? nested[key];
     return typeof value === "string" && value.trim() ? value.trim() : undefined;
   };
   const image = meta("avatar_url") ?? meta("picture");

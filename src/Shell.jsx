@@ -29,7 +29,7 @@ import { syncEnabled } from "./sync/client";
 import { authEnabled } from "./auth";
 import { ProjectSettings, YouSettings } from "./Sheets";
 import { play } from "./sound";
-import { newProject, progress, sectionsOf, uid } from "./model";
+import { newProject, progress, sectionProgress, sectionsOf, uid } from "./model";
 import { exportProject, importProject } from "./transfer";
 import { ProjectIcon } from "./icons";
 import { Avatar, Avatars } from "./Avatar";
@@ -275,7 +275,7 @@ function Burst() {
 }
 
 /** Right-click a project in the rail. */
-function ProjectContextMenu({ project: a, x, y, current, close, select, show, add, remove, update, say, sync }) {
+function ProjectContextMenu({ project: a, x, y, current, close, select, show, add, remove, update, say, sync, onSettings }) {
   const root = useRef(null);
   usePopover(true, close, root);
   const online = current ? sync && !["off", "local"].includes(sync.status) : !!a.shared;
@@ -285,7 +285,11 @@ function ProjectContextMenu({ project: a, x, y, current, close, select, show, ad
       style={{ left: Math.min(x, innerWidth - 248), top: Math.min(y, innerHeight - 300) }}>
       <div className="menutitle"><ProjectIcon name={a.icon} style={{ color: a.tint || colors[0] }} /><span>{a.name}</span></div>
       {!current && <button role="menuitem" onClick={go(() => { play("select"); select(a.id); })}><House />Open</button>}
-      <button role="menuitem" onClick={go(() => { if (!current) select(a.id); setTimeout(() => show("Settings"), current ? 0 : 60); })}><Settings2 />Settings</button>
+      <button role="menuitem" onClick={go(() => {
+        if (onSettings) return onSettings(a);
+        if (!current) select(a.id);
+        setTimeout(() => show("Settings"), current ? 0 : 60);
+      })}><Settings2 />Settings</button>
       <button role="menuitem" onClick={go(() => { add(copyOf(a, false)); play("create"); say("Duplicated"); })}><Copy />Duplicate</button>
       <hr />
       <DangerActions p={a} {...{ update, remove, say, online }} done={close} />
@@ -665,29 +669,24 @@ export function Home(props) {
   const all = [...entries.values()];
   const close = () => show("");
   const dialog = { ...props, show, close };
+  const [menu, openMenu] = useState(null);
+  const settingsFor = async a => { if (await open(a.id, true)) { play("open"); show("Settings"); } };
   function group(title, match) {
     const rows = all.filter(a => match(a) && a.name.toLowerCase().includes(search.trim().toLowerCase()));
     if (!rows.length) return null;
     return (
-      <section className="optionslist">
+      <section className="homegroup">
         <h2>{title}</h2>
-        {rows.map(a => (
-          <div className="projectentry" key={a.id}>
-            <button onClick={async () => {
+        <div className="homegrid">
+          {rows.map((a, i) => <ProjectCard key={a.id} a={a} i={i}
+            onOpen={async () => {
               if (a.archived) update(a.id, { archived: false });
+              play("select");
               await open(a.id);
-            }}>
-              <ProjectIcon name={a.icon} style={{ color: a.tint || colors[0] }} />
-              <span>{a.name}</span>
-              {a.members?.length > 0 && <Avatars members={a.members} max={3} size={20} />}
-              {a.tasks && <small className="homepct">{progress(a.tasks).percent}%</small>}
-              {a.archived && <ArchiveRestore aria-label="Restore" />}
-            </button>
-            {!a.archived && <button title={"Settings for " + a.name} aria-label={"Settings for " + a.name} onClick={async () => {
-              if (await open(a.id, true)) show("Settings");
-            }}><Settings2 /></button>}
-          </div>
-        ))}
+            }}
+            onSettings={a.archived ? null : () => settingsFor(a)}
+            onMenu={e => { e.preventDefault(); play("tap"); openMenu({ project: a, x: e.clientX, y: e.clientY }); }} />)}
+        </div>
       </section>
     );
   }
@@ -702,17 +701,54 @@ export function Home(props) {
         <h1>Projects</h1>
         <div className="spacer" />
         <AccountButton {...{ user, self, rename }} />
-        <button title="New project" aria-label="New project" className="primary" onClick={() => show("New project")}><Plus /></button>
+        <button title="New project" className="pill primary" onClick={() => show("New project")}><Plus />New project</button>
       </header>
       {(all.length > 6 || search) && <input type="search" className="field" placeholder="Find a project"
         aria-label="Find a project" value={search} onChange={e => filter(e.target.value)} />}
       {groups.map((section, i) => <React.Fragment key={i}>{section}</React.Fragment>)}
       {!groups.some(Boolean) && (search ? <p className="homeempty">No projects match “{search.trim()}”.</p> :
         <button className="homenew" onClick={() => show("New project")}><Plus />New project</button>)}
+      {menu && <ProjectContextMenu {...menu} current={false} close={() => openMenu(null)} onSettings={settingsFor}
+        select={id => open(id)} show={show} add={props.add} remove={props.remove} update={update} say={props.say} />}
       {modal === "New project" && <NewProjectDialog {...dialog} />}
       {modal === "Import project" && <ImportDialog {...dialog} />}
       {modal === "Settings" && p && <ProjectSettings {...dialog} resetLayout={() => localStorage.removeItem("planner-layout")} />}
     </main>
+  );
+}
+
+/** A project on Home: its colour, its parts filling up, who is in it. */
+function ProjectCard({ a, i, onOpen, onSettings, onMenu }) {
+  const tint = a.tint || colors[0];
+  const parts = a.tasks ? sectionProgress(a) : (a.sections || []).map(name => ({ name, percent: 0, total: 0 }));
+  const stats = a.tasks ? progress(a.tasks) : null;
+  return (
+    <motion.div className="homecard" style={{ "--tint": tint }} onContextMenu={onMenu}
+      initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 420, damping: 34, delay: Math.min(i, 8) * 0.03 }}>
+      <button className="homeopen" onClick={onOpen} aria-label={"Open " + a.name}>
+        <span className="cardhead">
+          <i><ProjectIcon name={a.icon} /></i>
+          <b>{a.name}</b>
+          {a.archived && <ArchiveRestore aria-label="Restore" />}
+        </span>
+        <span className="cardparts">
+          {parts.length ? parts.slice(0, 4).map(part => (
+            <span key={part.name} className="cardpart">
+              <small>{part.name}</small>
+              <em><u style={{ width: part.percent + "%" }} /></em>
+            </span>
+          )) : <span className="cardempty">No parts yet</span>}
+          {parts.length > 4 && <span className="cardmore">+{parts.length - 4} more</span>}
+        </span>
+        <span className="cardfoot">
+          {a.members?.length > 0 ? <Avatars members={a.members} max={4} size={22} /> : <span />}
+          {stats && <small>{stats.total ? stats.done + "/" + stats.total + " · " : ""}<b>{stats.percent}%</b></small>}
+        </span>
+      </button>
+      {onSettings && <button className="cardsettings" title={"Settings for " + a.name} aria-label={"Settings for " + a.name}
+        onClick={onSettings}><Settings2 /></button>}
+    </motion.div>
   );
 }
 
