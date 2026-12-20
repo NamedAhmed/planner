@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Layers, Plus, SlidersHorizontal } from "lucide-react";
+import { Layers, Plus, Settings2, SlidersHorizontal } from "lucide-react";
+import { ProjectSettings } from "./Sheets";
 import { Ring } from "./Plan";
 import { LiveProvider } from "./sync/live.jsx";
 import Dock from "./panels/Dock";
@@ -12,9 +13,7 @@ import {
   PasteDialog,
   ProjectsDialog,
   Rail,
-  SettingsDialog,
   Share,
-  ProjectMenu,
   AccountButton,
   ShortcutsDialog,
   JoinDialog,
@@ -65,7 +64,7 @@ function Split({ vertical = false, value, set, reset, label }) {
   );
 }
 
-function Header({ p, update, sync, share, user, self, rename, manage, menu }) {
+function Header({ p, update, sync, share, user, self, rename, manage, settings }) {
   const [naming, name] = useState(false);
   return (
     <div className="planhead">
@@ -92,11 +91,18 @@ function Header({ p, update, sync, share, user, self, rename, manage, menu }) {
             }}
           />
         ) : (
-          <ProjectMenu p={p} update={update} sync={sync} startRename={() => name(true)} {...menu} />
+          <h1>
+            <button title="Rename project" onClick={() => name(true)}>
+              {p.name}
+            </button>
+          </h1>
         )}
       </div>
       <div className="spacer" />
       {sync && share && <Share key={p.id} {...{ p, update, sync, share, user, self, rename, manage }} />}
+      <button className="gear" title="Project settings" aria-label="Project settings" onClick={settings}>
+        <Settings2 />
+      </button>
     </div>
   );
 }
@@ -227,7 +233,7 @@ export default function Studio(props) {
             setViewing={props.sync?.setViewing}
             head={<Header p={p} update={update} sync={props.sync} share={props.share}
               user={props.user} self={props.self} rename={props.rename} manage={() => show("Settings/People")}
-              menu={{ add: props.add, remove: props.remove, say, show }} />}
+              settings={() => show("Settings")} />}
             split={
               <Split
                 vertical
@@ -260,8 +266,9 @@ export default function Studio(props) {
       {props.join && <JoinDialog {...props.join} />}
       {modal === "Projects" && <ProjectsDialog {...dialog} />}
       {modal.startsWith("Settings") && (
-        <SettingsDialog
+        <ProjectSettings
           {...dialog}
+          paste={paste}
           tab={modal.split("/")[1]}
           resetLayout={() => setLayout({ top: 52 })}
         />

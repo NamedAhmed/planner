@@ -49,9 +49,9 @@ async function run(width) {
 
   assert.equal(await l("[name=project]").inputValue(), "2D game");
   await click(text("Icon, colour and parts"));
-  await click(l(".sheet").getByRole("button", { name: "Create" }));
+  await click(l(".sheet").getByRole("button", { name: "Create project" }));
   await text("What are the parts?").waitFor();
-  assert.equal(await l(".projectmenu h1 button span").textContent(), "2D game");
+  assert.equal(await title("Rename project").textContent(), "2D game");
   assert.equal(await l("[data-section]").count(), 0);
   assert.equal(await l(".starter button").count(), 0);
   assert.equal(await l('[type="date"]').count(), 0);
@@ -275,18 +275,14 @@ async function run(width) {
   assert.equal(await section("Research").locator("[data-task]").count(), 1);
   await click(l('button[data-drop="sketch"]'));
 
-  // The title opens the project menu; it reaches the same settings as the desktop rail.
-  await click(title("Project menu"));
-  await text("Export file").waitFor();
-  await click(page.getByRole("menuitem", { name: "Settings" }));
-  await page.getByRole("dialog", { name: "Project settings" }).getByText("Accent").waitFor();
+  // The gear by the title opens the project settings sheet, with its tabs.
+  await click(title("Project settings"));
+  const settings = page.getByRole("dialog", { name: "Project settings" });
+  await settings.getByRole("group", { name: "Accent" }).waitFor();
+  await settings.getByRole("tab", { name: "Data" }).click();
+  await settings.getByRole("button", { name: "Export" }).waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await l(".sheet").count(), 0);
-  if (!phone) {
-    await click(title("Project settings"));
-    await text("Accent").waitFor();
-    await page.keyboard.press("Escape");
-  }
+  await l(".bigsheet").waitFor({ state: "detached" });
 
   // Whiteboard: on a phone it is a thumbnail that opens full screen.
   if (phone) await click(title("Open whiteboard"));
@@ -350,19 +346,22 @@ async function run(width) {
   assert.equal(await sheet.getByRole("switch", { name: "Doc" }).count(), 0);
   // Email invites need an account when sync is on; signed out, the link is the way in.
   assert.equal(await sheet.getByLabel("Invite by email").count(), 0);
-  await click(sheet.getByRole("button", { name: "Create" }));
+  await click(sheet.getByRole("button", { name: "Create project" }));
   await text("What are the parts?").waitFor();
   assert.equal(await l(".ring").count(), 1);
   const activePanels = () => l(".dock .slot .switcher span").allTextContents();
   assert.deepEqual(await activePanels(), phone ? ["Whiteboard"] : ["Whiteboard", "Doc"]);
 
-  await click(title("Project menu"));
-  await click(page.getByRole("menuitem", { name: "Settings" }));
+  await click(title("Project settings"));
+  const big = l(".bigsheet");
+  await big.getByRole("tab", { name: "Look" }).click();
   await click(title("Plum"));
   assert.equal(await page.evaluate(() => document.body.style.background), "rgb(11, 8, 16)");
-  assert.doesNotMatch(await sheet.innerText(), /\bslots?\b/i);
-  await sheet.getByText("Sign in to invite people by email.").waitFor();
+  assert.doesNotMatch(await big.innerText(), /\bslots?\b/i);
+  await big.getByRole("tab", { name: "People" }).click();
+  await big.getByText("Sign in to invite people by email.").waitFor();
   await page.keyboard.press("Escape");
+  await big.waitFor({ state: "detached" });
   await click(l('.dock button[data-tab="doc"]'));
   assert.ok((await activePanels()).includes("Doc"));
   await click(title("Share"));
@@ -664,6 +663,7 @@ async function features() {
   }));
   await title("Project settings").click();
   await page.keyboard.press("Escape");
+  await l(".bigsheet").waitFor({ state: "detached" });
   const repoBtn = l('button[data-drop="repo"]');
   assert.equal(await repoBtn.count(), 1, "GitHub is always a tab");
   if (await repoBtn.count()) {
@@ -691,8 +691,8 @@ async function features() {
 
   // Themes switch the root attribute; the rail icons stay readable on Paper.
   await l(".rail .accountbutton").click();
-  await page.getByRole("button", { name: "Theme and text" }).click();
-  const dialog = page.getByRole("dialog", { name: "Theme and text" });
+  const dialog = page.getByRole("dialog", { name: "Your settings" });
+  await dialog.getByRole("tab", { name: "Appearance" }).click();
   await dialog.getByRole("button", { name: "Liquid" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "liquid");
   // Liquid is the to-do list's clear glass on a neutral near-black, not blue.
@@ -732,6 +732,7 @@ async function features() {
   await dialog.getByRole("button", { name: /^Theme$/ }).click();
   await dialog.getByRole("button", { name: "Paper" }).click();
   await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
   const contrast = await page.evaluate(() => {
     const ch = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
     const lum = (s) => { const m = s.match(/[\d.]+/g).map(Number).slice(0, 3).map((n) => (s.startsWith("color(") ? n * 255 : n)); return 0.2126 * ch(m[0]) + 0.7152 * ch(m[1]) + 0.0722 * ch(m[2]); };
@@ -744,11 +745,13 @@ async function features() {
 
   // Project backdrop applies to the canvas only.
   await title("Project settings").click();
+  await page.getByRole("tab", { name: "Look" }).click();
   await page.getByRole("button", { name: "Dots", exact: true }).click();
   assert.equal(await l(".stage").getAttribute("data-backdrop"), "dots");
   await page.getByRole("button", { name: "None", exact: true }).click();
   assert.equal(await l(".stage").getAttribute("data-backdrop"), null);
   await page.keyboard.press("Escape");
+  await l(".bigsheet").waitFor({ state: "detached" });
   // Old settings migrate: T3 is now Black, old option names map to the new ones.
   await page.evaluate(() => localStorage.setItem("planner-appearance", JSON.stringify({ theme: "t3", size: "S", density: "comfortable", font: "serif" })));
   await page.reload();

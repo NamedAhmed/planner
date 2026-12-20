@@ -10,7 +10,7 @@ const NAMES = {
   "#000000": "Black", "#161616": "Graphite", "#101823": "Navy", "#0b0810": "Plum", "#14201a": "Forest",
 };
 
-function IconPicker({ value, onChange }) {
+export function IconPicker({ value, onChange }) {
   const [open, toggle] = useState(false);
   const [search, filter] = useState("");
   const button = useRef(null);
@@ -60,7 +60,7 @@ function IconPicker({ value, onChange }) {
   );
 }
 
-function Swatches({ label, list, value = list[0], onChange }) {
+export function Swatches({ label, list, value = list[0], onChange }) {
   const custom = !list.includes(value.toLowerCase());
   return (
     <div className="swatchrow" role="group" aria-label={label}>
