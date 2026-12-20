@@ -139,3 +139,7 @@
   color: color-mix(in srgb, var(--faint) 75%, transparent);
 }
 .wb .drawingview > svg:not(.dotgrid) { position: relative; }
+
+.wb .wb-dock.wb-transform { bottom: auto; flex-wrap: nowrap; }
+.wb .wb-transform button { touch-action: none; cursor: grab; min-width: 33px; }
+.wb .wb-transform button:active { cursor: grabbing; }

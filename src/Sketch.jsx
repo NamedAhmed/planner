@@ -1,6 +1,6 @@
 import { useCursorSpace } from "./sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Download, Ellipsis, Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Ellipsis, Maximize, Maximize2, Move, RotateCw, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { uid } from "./model.js";
 import { exportSketch } from "./drawing.js";
 import { between, boardPoint, center, changeBoard, cloneItems, contains, endpoints,
@@ -92,9 +92,9 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
     x: (e.clientX - rect.left - cx) / view.zoom + view.x,
     y: (e.clientY - rect.top - cy) / view.zoom + view.y,
   }), (x, y) => ({
-        x: (x - view.x) * view.zoom + cx,
-        y: (y - view.y) * view.zoom + cy,
-      }));
+    x: (x - view.x) * view.zoom + cx,
+    y: (y - view.y) * view.zoom + cy,
+  }));
   const focus = () => root.current?.focus({ preventScroll: true });
   const toggle = name => { show(menu === name ? "" : name); focus(); };
   function choose(next) { setTool(next); select([]); show(""); focus(); }
@@ -336,6 +336,17 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       if (map.has(a.id)) d.nodes.get(a.id)?.firstChild.setAttribute("points", connector(map.get(a.id), map));
     }
   }
+  function startTransform(e, control) {
+    if (gesture.current || e.button !== 0) return;
+    e.preventDefault();
+    focus();
+    const point = boardPoint(svg.current, e.clientX, e.clientY);
+    const d = { id: e.pointerId, point, control, item: selected[0], clientX: e.clientX, clientY: e.clientY };
+    prepareMove(d, picked);
+    d.payload = null;
+    gesture.current = d;
+    svg.current.setPointerCapture(e.pointerId);
+  }
   function begin(e) {
     if (![0, 1].includes(e.button) || label) return;
     e.preventDefault();
@@ -408,7 +419,18 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       d.preview.set(next.id, next);
       draw({ ends: endpoints(next, d.preview), target: boxes.get(target.id) });
     } else {
-      if (d.resize) {
+      let degrees = 0;
+      const origin = d.control ? center(b) : b;
+      if (d.control === "Rotate" || d.control === "Scale") {
+        const x = d.point.x - origin.x, y = d.point.y - origin.y;
+        if (d.control === "Rotate") {
+          degrees = (Math.atan2(y + dy, x + dx) - Math.atan2(y, x)) * 180 / Math.PI;
+          if (e.shiftKey) degrees = Math.round(degrees / 15) * 15;
+        } else {
+          scale = Math.max(.08, Math.hypot(x + dx, y + dy) / Math.max(1, Math.hypot(x, y)));
+        }
+        dx = dy = 0;
+      } else if (d.resize) {
         scale = Math.max(.08, 1 + (dx * b.width + dy * b.height) / Math.max(1, b.width ** 2 + b.height ** 2));
         dx = dy = 0;
       } else if (!e.altKey && !d.outside) {
@@ -419,9 +441,12 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
           const [start, end] = endpoints(a, index);
           a = { ...a, start, end };
         }
-        d.preview.set(a.id, moveItem(a, dx, dy, scale, b));
+        d.preview.set(a.id, moveItem(a, dx, dy, scale, origin, degrees));
       }
-      draw({ guides, box: { x: b.x + dx, y: b.y + dy, width: b.width * scale, height: b.height * scale } });
+      if (d.control) {
+        const { area } = layout(d.list.map(id => d.preview.get(id)));
+        draw({ guides, box: area });
+      } else draw({ guides, box: { x: b.x + dx, y: b.y + dy, width: b.width * scale, height: b.height * scale } });
     }
     renderMove(d, d.preview);
   }
@@ -500,7 +525,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       } else if (!cancelled && d.moved) {
         const moving = new Set(d.moving.map(a => a.id));
         commit(items.map(a => moving.has(a.id) ? d.preview.get(a.id) : a), d.list);
-      } else if (!cancelled && !d.shift && !d.resize && !d.endpoint && d.item.kind === "task") {
+      } else if (!cancelled && !d.control && !d.shift && !d.resize && !d.endpoint && d.item.kind === "task") {
         const id = d.item.taskId;
         if (d.status) {
           patch({ tasks: p.tasks.map(t => t.id === id ? { ...t, status: ((t.status || 0) + 1) % 3 } : t) });
@@ -543,6 +568,9 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
   const ends = overlay?.ends || (!overlay && single?.kind === "arrow" && endpoints(single, index));
   const unit = 1 / view.zoom;
   const more = menu === "more";
+  const below = b && (b.y + b.height - view.y) * view.zoom + cy + 12;
+  const above = b && (b.y - view.y) * view.zoom + cy - 52;
+  const stripTop = below + 96 <= size.h ? below : above;
   return <div className="sketchpad wb" tabIndex={0} ref={root} onKeyDown={keyDown}
     onKeyUp={e => { if (e.key === " ") space.current = false; }}
     onBlur={() => { space.current = false; }}
@@ -586,6 +614,15 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
             r={6 * unit} pointerEvents="all" fill="var(--panel)" style={{ cursor: "crosshair" }} />)}
         </g>
       </svg>
+      {b && !label && !menu && selected.length > 0 && (
+        <div className="wb-dock wb-transform" role="toolbar" aria-label="Transform selection"
+          style={{ left: clamp((center(b).x - view.x) * view.zoom + cx, 62, size.w - 62),
+            top: clamp(stripTop, 5, size.h - 96) }}>
+          {[[Move, "Move"], [RotateCw, "Rotate"], [Maximize2, "Scale"]].map(([Icon, name]) =>
+            <button key={name} type="button" aria-label={name} title={name}
+              onPointerDown={e => startTransform(e, name)}><Icon /></button>)}
+        </div>
+      )}
       {!items.length && !label && !overlay && !menu && <span>Double-click to type or drop an image</span>}
       {label ? <TextEditor item={label} view={view} size={size} submit={submit} cancel={reset} /> :
         <Dock p={p} tool={tool} choose={choose} selected={selected} clear={reset} menu={menu} toggle={toggle}

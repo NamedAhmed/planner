@@ -90,7 +90,7 @@ export function textLines(text, size, width = Infinity) {
   return { lines, longest };
 }
 
-export function bounds(a) {
+function unrotated(a) {
   if (cache.has(a)) return cache.get(a);
   let { x = 0, y = 0, width, height, sx = 1, sy = 1 } = a;
   if (a.kind === "stroke") {
@@ -113,12 +113,31 @@ export function bounds(a) {
   return box;
 }
 
+function rotate(p, origin, degrees) {
+  if (!degrees) return p;
+  const r = degrees * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
+  const x = p.x - origin.x, y = p.y - origin.y;
+  return { x: origin.x + x * cos - y * sin, y: origin.y + x * sin + y * cos };
+}
+
+const anchor = a => ({ x: a.x || 0, y: a.y || 0 });
+export function bounds(a) {
+  const b = unrotated(a);
+  if (!a.rotation) return b;
+  const c = rotate(center(b), anchor(a), a.rotation);
+  const r = a.rotation * Math.PI / 180;
+  const cos = Math.abs(Math.cos(r)), sin = Math.abs(Math.sin(r));
+  const width = b.width * cos + b.height * sin, height = b.width * sin + b.height * cos;
+  return { x: c.x - width / 2, y: c.y - height / 2, width, height };
+}
+
 // Intersect the center-to-center ray with each object's actual boundary.
 function boundary(item, towards, fallback) {
   if (!item) return fallback;
-  const b = bounds(item), c = center(b);
+  const b = unrotated(item), c = center(bounds(item));
   const dx = towards.x - c.x, dy = towards.y - c.y;
-  const u = 2 * Math.abs(dx) / b.width, v = 2 * Math.abs(dy) / b.height;
+  const local = rotate(towards, c, -item.rotation);
+  const u = 2 * Math.abs(local.x - c.x) / b.width, v = 2 * Math.abs(local.y - c.y) / b.height;
   const divisor = item.kind === "ellipse" ? Math.hypot(u, v) : item.kind === "diamond" ? u + v : Math.max(u, v);
   if (!divisor) return c;
   const scale = 1 / divisor + 4 / Math.hypot(dx, dy);
@@ -137,10 +156,11 @@ export function layout(items) {
   return { index, boxes, area: union([...boxes.values()]) };
 }
 export function targetAt(items, point, padding, exclude) {
+  const inside = (a, pad) => contains(unrotated(a), rotate(point, anchor(a), -a.rotation), pad);
   const hit = a => a.id !== exclude && a.kind !== "arrow" && a.kind !== "stroke" &&
-    contains(bounds(a), point, padding);
+    inside(a, padding);
   const target = items.findLast(a => a.kind !== "frame" && hit(a)) ||
-    items.findLast(a => a.kind === "frame" && hit(a) && !contains(bounds(a), point, -padding));
+    items.findLast(a => a.kind === "frame" && hit(a) && !inside(a, -padding));
   return target ? { ...point, id: target.id } : point;
 }
 
@@ -156,12 +176,13 @@ export function expand(items, ids, boxes, frames = false) {
   return [...set];
 }
 
-export function moveItem(a, dx, dy, scale = 1, origin = { x: 0, y: 0 }) {
-  const map = p => ({
+export function moveItem(a, dx, dy, scale = 1, origin = { x: 0, y: 0 }, degrees = 0) {
+  const map = p => rotate({
     x: origin.x + ((p.x || 0) - origin.x) * scale + dx,
     y: origin.y + ((p.y || 0) - origin.y) * scale + dy,
-  });
+  }, origin, degrees);
   if (a.kind === "arrow") return { ...a, start: { ...a.start, ...map(a.start) }, end: { ...a.end, ...map(a.end) } };
+  if (degrees) a = { ...a, rotation: (a.rotation || 0) + degrees };
   return { ...a, ...map(a), sx: (a.sx || 1) * scale, sy: (a.sy || 1) * scale };
 }
 export function cloneItems(items, dx, dy) {
