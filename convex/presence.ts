@@ -6,6 +6,8 @@ const STALE = 5 * 60_000;
 export const heartbeat = mutation({
   args: { room: v.string(), peerId: v.string(), name: v.string(), color: v.string(), taskId: v.string() },
   handler: async (ctx, a) => {
+    if (!a.room || !a.peerId || a.room.length > 64 || a.peerId.length > 64 ||
+        a.color.length > 32 || a.taskId.length > 128) throw Error("Invalid presence");
     const now = Date.now();
     const row = await ctx.db
       .query("presence")

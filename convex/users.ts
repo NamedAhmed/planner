@@ -3,10 +3,10 @@ import type { QueryCtx } from "./_generated/server";
 
 export type Viewer = { id: string; email: string; name: string; image?: string };
 
-/** The signed-in person, from the Supabase token. Only verified emails count. */
+/** The signed-in person, from the Supabase token. Supabase requires email confirmation (mailer_autoconfirm=false). */
 export async function viewer(ctx: { auth: QueryCtx["auth"] }): Promise<Viewer | null> {
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity) return null;
+  if (!identity || identity.emailVerified === false || identity.email_verified === false) return null;
   const raw = identity as Record<string, unknown>;
   const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
   if (!email) return null;

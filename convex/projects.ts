@@ -1,7 +1,10 @@
-import { mutation, query } from "./_generated/server";
+import { action, internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { clampStamps, pruneDeleted } from "../src/sync/stamps.js";
 import { mergeProjects } from "../src/sync/merge.js";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { canAccess, isUuid } from "../src/sync/link.js";
 import { viewer } from "./users";
 import { indexProject } from "./directory";
 
@@ -42,23 +45,39 @@ export const save = mutation({
     const incoming = clampStamps({ ...doc, id }, now);
     const merged = pruneDeleted(row ? mergeProjects(clampStamps(row.doc, now), incoming) : incoming, now);
     if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
+    const user = await viewer(ctx);
+    const emails = (members: any[]) => new Set((members || []).map(m =>
+      typeof m?.email === "string" ? m.email.trim().toLowerCase() : "").filter(Boolean));
+    const known = emails(row?.doc.members);
+    if ([...emails(merged.members)].some(email => !known.has(email)) &&
+        (!user || (row && !canAccess(row, user)))) throw Error("Only project members can invite by email");
     if (!row) {
       const rev = 1;
-      const owner = (await viewer(ctx))?.id;
+      const owner = user?.id;
       await ctx.db.insert("projects", { shareId: id, doc: merged, rev, owner });
       await indexProject(ctx, id, merged, owner);
       return { rev };
     }
-    // A project made before signing in becomes the signer's on their first save.
-    const claim = row.owner ? undefined : (await viewer(ctx))?.id;
-    if (!claim && JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
-    await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1, ...(claim ? { owner: claim } : {}) });
-    await indexProject(ctx, id, merged, row.owner ?? claim, claim ? undefined : row.doc);
+    if (JSON.stringify(merged) === JSON.stringify(row.doc)) return { rev: row.rev };
+    await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1 });
+    await indexProject(ctx, id, merged, row.owner, row.doc);
     return { rev: row.rev + 1 };
   },
 });
 
-export const generateUploadUrl = mutation({
-  args: {},
-  handler: async (ctx) => ctx.storage.generateUploadUrl(),
+export const exists = internalQuery({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => !!(await ctx.db.query("projects")
+    .withIndex("by_share", q => q.eq("shareId", id)).first()),
+});
+
+// A signed upload URL cannot enforce the byte limit before storage.
+export const upload = action({
+  args: { id: v.string(), bytes: v.bytes(), type: v.string() },
+  handler: async (ctx, { id, bytes, type }): Promise<Id<"_storage">> => {
+    if (!isUuid(id) || !bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024 ||
+        !/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) throw Error("Invalid image or size");
+    if (!(await ctx.runQuery(internal.projects.exists, { id }))) throw Error("Unknown project");
+    return ctx.storage.store(new Blob([bytes], { type }));
+  },
 });

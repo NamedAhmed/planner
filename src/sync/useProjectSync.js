@@ -12,21 +12,20 @@ const BIG = 800_000; // docs over this move large data: images to Convex file st
 const cache = new Map(); // data URL -> "cvx:<storageId>"
 
 /** Upload big inline images so the stored doc stays under the 1 MiB row limit. */
-async function externalize(x) {
+async function externalize(x, id) {
   if (typeof x === "string") {
     if (!x.startsWith("data:") || x.length < 50_000) return x;
     if (cache.has(x)) return cache.get(x);
-    const url = await convex.mutation(api.projects.generateUploadUrl, {});
     const blob = await (await fetch(x)).blob();
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
-    const { storageId } = await res.json();
+    if (blob.size > 4 * 1024 * 1024) throw Error("Image exceeds 4 MiB");
+    const storageId = await convex.action(api.projects.upload, { id, type: blob.type, bytes: await blob.arrayBuffer() });
     cache.set(x, "cvx:" + storageId);
     return "cvx:" + storageId;
   }
-  if (Array.isArray(x)) return Promise.all(x.map(externalize));
+  if (Array.isArray(x)) return Promise.all(x.map(y => externalize(y, id)));
   if (x && typeof x === "object") {
     const out = {};
-    for (const [k, y] of Object.entries(x)) out[k] = await externalize(y);
+    for (const [k, y] of Object.entries(x)) out[k] = await externalize(y, id);
     return out;
   }
   return x;
@@ -83,7 +82,12 @@ export function useProjectSync(project, onRemote, opts = {}) {
     if (queue.sent === json) return true;
     try {
       let doc = JSON.parse(json);
-      if (json.length > BIG) doc = await externalize(doc);
+      if (json.length > BIG) {
+        if (!queue.sent && !(await convex.query(api.projects.get, { id }))) {
+          await convex.mutation(api.projects.save, { id, doc: { id, name: doc.name, updatedAt: 0 } });
+        }
+        doc = await externalize(doc, id);
+      }
       await convex.mutation(api.projects.save, { id, doc });
       if (ref.current.project?.id === id) {
         queue.sent = json;
