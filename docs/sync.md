@@ -1,21 +1,25 @@
-# Sync (Convex, no accounts)
+# Planner sync
 
-## Setup
-1. `npx convex dev --once` pushes `convex/` to your dev deployment and writes `VITE_CONVEX_URL` to `.env.local`.
-2. Set `VITE_CONVEX_URL` in Vercel env vars for the prod deployment (`npx convex deploy`).
-3. Without the URL, `syncEnabled` is false and everything stays local.
+Planner saves projects in browser storage. Without `VITE_CONVEX_URL`, edits stay on the device. With Convex configured, signed-in projects and shared guest projects sync while open.
 
-The unguessable project uuid in `?p=<id>` is the capability. There is no "list projects" query.
+## Access
 
-## Pieces
-- `convex/projects.ts`: `get(id)` (reactive), `save(id, doc)` merges server-side with `src/sync/merge.js`, so concurrent saves never clobber. `generateUploadUrl` for file storage.
-- `convex/presence.ts`: heartbeat table (`heartbeat`, `leave`, `list`). Clients hide peers after 25s without a beat.
-- `src/sync/client.js`: `syncEnabled`, `convex` (null when off).
-- `src/sync/join.js`: `parseJoinId`, `fetchProject`, `getGuest`, `setGuestName`, `guestMember`.
-- `src/sync/useProjectSync.js`: `useProjectSync(project, onRemote, { active })` returns `{ status, peers, share, setViewing }`. Saves are debounced 600ms; remote docs are applied with `mergeProjects`, so unsaved local edits win per item.
-- `src/sync/merge.js`: `mergeProjects`, `stampChanges`. Every local edit must go through `stampChanges`.
+A share link contains the project UUID in `?p=<id>`. Anyone with the link can read and edit the plan. Keep links private. Supabase signs users in through Google. The project requires email confirmation. Leave automatic email confirmation off because the directory and To-do integration rely on verified addresses.
 
-## Notes
-- Convex rows max 1 MiB. Above ~800KB the client uploads inline `data:` images to file storage and saves `cvx:<id>` refs; `get` swaps them for URLs.
-- Tombstones are never pruned.
-- Test: `npx vite --port 3027`, then `node tests/collab.mjs`.
+A signed-in creator owns the project. Saving an existing guest project leaves it unowned. Only owners and signed-in members can add email invitations to an existing project. Guests can join by name. The directory lists owned and invited projects for the signed-in user.
+
+## Edits and live drawing
+
+The client batches pending changes every 65 ms and flushes on project changes and page hide. Convex subscriptions return the latest saved document. The server merges tasks, pages, boards and board items by ID. When two people change the same item, its latest timestamp wins. The server caps future timestamps at its own clock. Tabs, panel layout, selected pages and diagram focus stay local.
+
+While peers are present, drawing sends a preview to `ink` at most once every 120 ms. Only viewers of that board subscribe. Releasing the pointer commits one stroke to the project. Cancelling clears the preview. Presence updates every eight seconds. Clients hide peers after 25 seconds without a heartbeat.
+
+Saves remove deletion records older than 30 days and markers superseded by a newer restoration. Fresh records keep offline copies from restoring erased items. A copy offline longer than the retention window can bring old items back.
+
+## Images and limits
+
+Above 800,000 serialized characters the client moves large inline images to Convex storage. The upload action checks the project ID, declared image type and 4 MiB limit before storage. The saved document uses `cvx:` references. Reads resolve them to URLs. The save handler rejects documents over 900,000 serialized characters. Convex also applies its own byte limits.
+
+## Local checks
+
+Use an isolated Convex deployment with the current schema and functions. Point Vite at that deployment. Run `npm test`, then `node tests/collab.mjs` with Chrome installed. The browser test defaults to `http://localhost:3027`. Set `$env:PLANNER_URL` in PowerShell to test another preview. The test creates a shared project.
