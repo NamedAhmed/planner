@@ -1,4 +1,4 @@
-import { useCursorSpace, CursorLayer } from "../sync/live.jsx";
+import { useCursorSpace } from "../sync/live.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Eye, Flag, LayoutGrid, LockKeyhole, Maximize, Plus, X } from "lucide-react";
 import { PRIORITIES, sectionOf, sectionsOf, taskFraction, toggleTask, uid } from "../model.js";
@@ -41,7 +41,7 @@ export default function DiagramPanel({ p, patch, say }) {
   useCursorSpace("diagram", viewport, (e, rect) => ({
     x: (e.clientX - rect.left - v.x) / v.k,
     y: (e.clientY - rect.top - v.y) / v.k,
-  }));
+  }), (x, y) => ({ x: x * v.k + v.x, y: y * v.k + v.y }));
   const offCount = hidden.filter((id) => p.tasks.some((t) => t.id === id)).length;
   live.current = { v, g, size, p, patch };
   const world = (e) => {
@@ -304,7 +304,6 @@ export default function DiagramPanel({ p, patch, say }) {
           const w = world(e);
           startDraft({ x: w.x - nodeWidth / 2, y: w.y - nodeHeight / 2 });
         }}>
-        <CursorLayer space="diagram" place={(x, y) => ({ x: x * v.k + v.x, y: y * v.k + v.y })} />
         <DotGrid x={v.x} y={v.y} k={v.k} />
         <div className="canvas" data-k={v.k} style={{ "--k": v.k, transform: `translate(${v.x}px,${v.y}px) scale(${v.k})` }}>
           <svg width="1" height="1">

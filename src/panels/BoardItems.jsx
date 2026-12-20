@@ -8,7 +8,7 @@ export const legacyImage = {
   width: 900, height: 460, x: 0, y: 0, ratio: 460 / 900,
 };
 export const transform = (a) =>
-  "translate(" + (a.x || 0) + " " + (a.y || 0) + ") scale(" + (a.sx || 1) + " " + (a.sy || 1) + ")";
+  "translate(" + (a.x || 0) + " " + (a.y || 0) + ") rotate(" + (a.rotation || 0) + ") scale(" + (a.sx || 1) + " " + (a.sy || 1) + ")";
 
 function Picture({ project, item }) {
   const src = useAsset(project, item);

@@ -1149,13 +1149,12 @@ p {
 .sections, .docbody { position: relative; }
 .doccontent { flex: 1; display: flex; flex-direction: column; }
 .livecursors {
-  position: absolute;
+  position: fixed;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  z-index: 25;
+  z-index: 2147483647;
 }
-.sections > .livecursors { bottom: calc(-1 * var(--live-scroll, 0px)); }
 .livecursor { position: absolute; left: 0; top: 0; }
 .livecursor svg { display: block; fill: var(--who); stroke: color-mix(in srgb, var(--who), black 40%); stroke-width: 1; }
 .livecursor span, .livetag > span {

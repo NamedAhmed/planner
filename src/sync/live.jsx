@@ -3,7 +3,8 @@
 // a second per person at most, and only while the pointer moves. Document data
 // keeps syncing through Convex.
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useSpring } from "motion/react";
 import { supabase } from "../auth.jsx";
 
 const RATE = 100; // ms between cursor messages
@@ -12,7 +13,7 @@ const EDIT_BEAT = 4000; // "still editing" heartbeat
 const EDIT_STALE = 10000;
 
 const Send = createContext(null);
-const Cursors = createContext({});
+
 const Edits = createContext({});
 
 const without = (map, id) => {
@@ -49,16 +50,12 @@ export function LiveProvider({ id, active, me, children }) {
       o.timer = setTimeout(flush, RATE);
     };
     return {
+      spaces: new Map(),
       post,
       move(space, x, y) {
         const o = out.current;
         o.pending = { space, x, y };
         if (!o.timer) flush();
-      },
-      away(space) {
-        const o = out.current;
-        if (o.pending?.space === space) o.pending = null;
-        post("away", { space });
       },
       edit(field) {
         if (out.current.field === field) return;
@@ -122,6 +119,7 @@ export function LiveProvider({ id, active, me, children }) {
       if (document.hidden) leave();
       else if (out.current.field) send.post("edit", { field: out.current.field });
     };
+    document.documentElement.addEventListener("pointerleave", leave);
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", hidden);
     return () => {
@@ -131,6 +129,7 @@ export function LiveProvider({ id, active, me, children }) {
       clearInterval(beat);
       clearTimeout(out.current.timer);
       out.current = { pending: null, timer: null, field: null };
+      document.documentElement.removeEventListener("pointerleave", leave);
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", hidden);
       channel.current = null;
@@ -158,9 +157,13 @@ export function LiveProvider({ id, active, me, children }) {
 
   return (
     <Send.Provider value={active ? send : null}>
-      <Cursors.Provider value={cursors}>
-        <Edits.Provider value={edits}>{children}</Edits.Provider>
-      </Cursors.Provider>
+      <Edits.Provider value={edits}>{children}</Edits.Provider>
+      {active && createPortal(
+        <div className="livecursors" aria-hidden="true">
+          <AnimatePresence>
+            {Object.values(cursors).map(c => <Peer key={c.id} c={c} spaces={send.spaces} />)}
+          </AnimatePresence>
+        </div>, document.body)}
     </Send.Provider>
   );
 }
@@ -169,8 +172,10 @@ export function LiveProvider({ id, active, me, children }) {
  * Broadcast the pointer over `ref` in `space`. `toWorld(event, rect)` turns a
  * pointer event into this space's coordinates (board units, or content-relative).
  */
-export function useCursorSpace(space, ref, toWorld) {
+export function useCursorSpace(space, ref, toWorld, place) {
   const send = useContext(Send);
+  const project = useRef(place);
+  project.current = place;
   const convert = useRef(toWorld);
   convert.current = toWorld;
   useEffect(() => {
@@ -180,13 +185,17 @@ export function useCursorSpace(space, ref, toWorld) {
       const at = convert.current(e, el.getBoundingClientRect());
       if (at) send.move(space, at.x, at.y);
     };
-    const leave = () => send.away(space);
+    send.spaces.set(space, c => {
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height || el.checkVisibility?.({ visibilityProperty: true }) === false) return;
+      const p = project.current(c.x, c.y, rect, el);
+      const x = rect.left + p.x, y = rect.top + p.y;
+      if (x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight) return { x, y };
+    });
     el.addEventListener("pointermove", move);
-    el.addEventListener("pointerleave", leave);
     return () => {
       el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerleave", leave);
-      leave();
+      send.spaces.delete(space);
     };
   }, [send, space, ref]);
 }
@@ -197,10 +206,8 @@ export function useContentSpace(space, ref) {
   useCursorSpace(space, ref, (e, rect) => ({
     x: (e.clientX - rect.left) / rect.width,
     y: e.clientY - rect.top + ref.current.scrollTop,
-  }));
+  }), (x, y, rect, el) => ({ x: x * rect.width, y: y - el.scrollTop }));
 }
-
-export const placeContent = (x, y) => ({ x: (x * 100) + "%", y });
 
 /** People editing `field` right now (excluding you). */
 export function useEditors(field) {
@@ -208,37 +215,41 @@ export function useEditors(field) {
   return useMemo(() => Object.values(edits).filter(x => x.field === field), [edits, field]);
 }
 
-const glide = { type: "tween", ease: "linear", duration: RATE / 1000 };
+const glide = { stiffness: 720, damping: 52 };
 
-/**
- * Peers' cursors in `space`. `place(x, y)` turns stored coordinates into pixels
- * inside this layer, or null when off screen. Re-renders on its own, so the
- * panel underneath doesn't redraw for every message.
- */
-export function CursorLayer({ space, place }) {
-  const cursors = useContext(Cursors);
-  const list = Object.values(cursors).filter(c => c.space === space);
-  if (!list.length) return null;
-  return (
-    <div className="livecursors" aria-hidden="true">
-      <AnimatePresence>
-        {list.map(c => {
-          const at = place(c.x, c.y);
-          if (!at) return null;
-          const position = typeof at.x === "string" ? { left: at.x, y: at.y } : at;
-          return (
-            <motion.div key={c.id} className="livecursor" style={{ "--who": c.color || "var(--accent)" }}
-              initial={{ opacity: 0, ...position }} animate={{ opacity: 1, ...position }}
-              exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={{ left: glide, x: glide, y: glide, opacity: { duration: 0.15 } }}>
-              <svg width="16" height="18" viewBox="0 0 16 18">
-                <path d="M1.5 1.5 L1.5 14 L5 10.6 L7.6 16.4 L10 15.3 L7.5 9.6 L12.5 9.6 Z" />
-              </svg>
-              <span>{c.name || "Guest"}</span>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
-    </div>
+// Only sample geometry while a peer is present. Scrolling, panel resizing and
+// camera changes can move the target even between broadcast packets.
+function Peer({ c, spaces }) {
+  const x = useSpring(0, glide), y = useSpring(0, glide);
+  const last = useRef(null);
+  const [visible, show] = useState(false);
+  useLayoutEffect(() => {
+    let frame;
+    function track() {
+      const p = spaces.get(c.space)?.(c);
+      if (p && !last.current) {
+        x.jump(p.x);
+        y.jump(p.y);
+        show(true);
+      } else if (p && (p.x !== last.current.x || p.y !== last.current.y)) {
+        x.set(p.x);
+        y.set(p.y);
+      }
+      if (p) last.current = p;
+      frame = requestAnimationFrame(track);
+    }
+    track();
+    return () => cancelAnimationFrame(frame);
+  }, [c, spaces, x, y]);
+
+  return visible && (
+    <motion.div className="livecursor" style={{ x, y, "--who": c.color || "var(--accent)" }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .15 }}>
+      <svg width="16" height="18" viewBox="0 0 16 18">
+        <path d="M1.5 1.5 L1.5 14 L5 10.6 L7.6 16.4 L10 15.3 L7.5 9.6 L12.5 9.6 Z" />
+      </svg>
+      <span>{c.name || "Guest"}</span>
+    </motion.div>
   );
 }
 

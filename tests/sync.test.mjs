@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeProjects as m, stampChanges, receiveProject, sharedDoc } from "../src/sync/merge.js";
+import { bounds, center, moveItem, targetAt } from "../src/panels/boardModel.js";
 import { applyChange } from "../src/sync/changes.js";
 import { parseJoinId, isUuid, getGuest, setGuestName } from "../src/sync/join.js";
 
@@ -11,6 +12,21 @@ const titles = (d) => d.tasks.map((t) => t.title);
 const board = (items, name = "One") => ({ id: "home", name, items });
 const paint = (prev, items, time, name) =>
   stampChanges(prev, { ...prev, boards: [board(items, name)] }, time);
+
+test("group transforms preserve the pivot and rotated item geometry through sync", () => {
+  const notes = [0, 80].map(x => ({ id: String(x), kind: "sticky", x, y: 0, width: 40, height: 20 }));
+  const start = paint(doc({}), notes, 100);
+  const pivot = { x: 60, y: 10 };
+  const changed = notes.map(a => moveItem(a, 0, 0, 2, pivot, 90));
+  const items = m(start, paint(start, changed, 200)).boards[0].items;
+  assert.deepEqual(items.map(a => a.rotation), [90, 90]);
+  for (const [i, item] of items.entries()) {
+    const c = center(bounds(item));
+    assert.ok(Math.hypot(c.x - 60, c.y - (i ? 90 : -70)) < 1e-6);
+    assert.equal(targetAt(items, { x: 60, y: c.y + 35 }, 0).id, item.id);
+    assert.equal(targetAt(items, { x: 90, y: c.y }, 0).id, undefined);
+  }
+});
 
 test("navigation stays private even when bundled with content changes", () => {
   const view = { layout: { left: "sketch" }, enabled: ["doc"], panels: ["sketch"],

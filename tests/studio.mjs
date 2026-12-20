@@ -455,7 +455,51 @@ async function features() {
   await page.mouse.click(r.x + r.width / 3, r.y + r.height / 3);
   await page.getByLabel("Whiteboard label").fill("Gamma idea");
   await page.keyboard.press("Enter");
-  await area.locator('[data-kind="sticky"]').waitFor();
+  const sticky = area.locator('[data-kind="sticky"]');
+  await sticky.waitFor();
+  const strip = page.getByRole("toolbar", { name: "Transform selection" });
+  await strip.waitFor();
+  assert.equal(await strip.locator("button").count(), 3);
+  const geometry = () => sticky.evaluate(el => {
+    const m = el.getScreenCTM(), r = el.getBoundingClientRect();
+    return { angle: Math.atan2(m.b, m.a) * 180 / Math.PI, scale: Math.hypot(m.a, m.b),
+      x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  async function transform(name, dx, dy) {
+    const r = await strip.getByRole("button", { name }).boundingBox();
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (name === "Move") {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      const touch = (type, touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await touch("touchStart", [{ x, y }]);
+      await touch("touchMove", [{ x: x + dx, y: y + dy }]);
+      await touch("touchEnd", []);
+      await session.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await session.detach();
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 5 });
+      await page.mouse.up();
+    }
+    return geometry();
+  }
+  const initial = await geometry();
+  await page.keyboard.down("Shift");
+  const rotated = await transform("Rotate", 48, 0);
+  await page.keyboard.up("Shift");
+  assert.ok(Math.abs(rotated.angle) >= 14 && Math.abs(rotated.angle / 15 - Math.round(rotated.angle / 15)) < .001);
+  const scaled = await transform("Scale", 60, 0);
+  assert.ok(scaled.scale > initial.scale);
+  assert.ok(Math.hypot(initial.x - scaled.x, initial.y - scaled.y) < 2);
+  const translatedNote = await transform("Move", 32, 12);
+  assert.ok(Math.abs(translatedNote.x - scaled.x - 32) < 2);
+  for (const expected of [scaled, rotated, initial]) {
+    await page.keyboard.press("Control+z");
+    const actual = await geometry();
+    for (const key of Object.keys(expected)) assert.ok(Math.abs(actual[key] - expected[key]) < .01, key);
+  }
   const before = await area.locator("[data-item]").count();
   if (await title("Deselect").count()) await title("Deselect").click();
   await title("Templates").click();

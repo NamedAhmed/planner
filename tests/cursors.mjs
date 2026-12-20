@@ -43,7 +43,7 @@ try {
   await shareMenu(A).getByText("Live", { exact: true }).waitFor({ timeout: 8000 });
   await shareMenu(A).getByTitle("Bob", { exact: true }).waitFor({ timeout: 8000 });
   await A.keyboard.press("Escape");
-  const cursor = space => A.locator(space + " .livecursor").filter({ hasText: "Bob" });
+  const cursor = A.locator("body > .livecursors .livecursor").filter({ hasText: "Bob" });
   const show = async space => {
     const box = await B.locator(space).boundingBox();
     const x = Math.round(box.x + box.width * .42), y = Math.round(box.y + box.height * .48);
@@ -51,9 +51,9 @@ try {
     for (let i = 0; i < 15; i++) {
       await B.mouse.move(x - 1, y);
       await B.mouse.move(x, y);
-      if (await cursor(space).waitFor({ timeout: 300 }).then(() => true, () => false)) break;
+      if (await cursor.waitFor({ timeout: 300 }).then(() => true, () => false)) break;
     }
-    await cursor(space).waitFor({ timeout: 500 });
+    await cursor.waitFor({ timeout: 500 });
     return { x, y };
   };
   const board = ".drawingview";
@@ -61,18 +61,32 @@ try {
     const { x, y } = new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM().inverse());
     return { x, y };
   }, point);
+  await show(".sections");
+  await A.waitForFunction(() => getComputedStyle(document.querySelector(".livecursor")).opacity === "1");
+  await cursor.evaluate(node => {
+    window.blinked = false;
+    function sample() {
+      if (!node.isConnected || Number(getComputedStyle(node).opacity) === 0) window.blinked = true;
+      window.sampleFrame = requestAnimationFrame(sample);
+    }
+    sample();
+  });
   const point = await show(board);
   const target = await world(B, point);
   const check = async () => {
     await A.waitForFunction(target => {
       const svg = document.querySelector('[aria-label="Sketch area"]');
-      const rect = document.querySelector(".drawingview .livecursor")?.getBoundingClientRect();
+      const rect = document.querySelector(".livecursor")?.getBoundingClientRect();
       if (!rect) return false;
       const p = new DOMPoint(rect.x, rect.y).matrixTransform(svg.getScreenCTM().inverse());
       return Math.hypot(p.x - target.x, p.y - target.y) <= 2;
     }, target, { timeout: 1500 });
   };
   await check();
+  assert.equal(await A.evaluate(() => {
+    cancelAnimationFrame(window.sampleFrame);
+    return window.blinked;
+  }), false);
   await A.mouse.move(point.x, point.y);
   await A.mouse.down({ button: "middle" });
   await A.mouse.move(point.x + 36, point.y + 25, { steps: 4 });
@@ -83,17 +97,16 @@ try {
   await A.mouse.wheel(0, -140);
   await A.waitForFunction(k => document.querySelector('[aria-label="Sketch area"]').getScreenCTM().a !== k, before);
   await check();
-  await cursor(board).waitFor({ state: "hidden", timeout: 3500 });
+  await cursor.waitFor({ state: "hidden", timeout: 3500 });
   await show(board);
-  await B.mouse.move(1, 1);
-  await cursor(board).waitFor({ state: "hidden", timeout: 1000 });
+  await B.mouse.move(-1, -1);
+  await cursor.waitFor({ state: "hidden", timeout: 1000 });
   await show(board);
-  // Activate without moving the mouse so only a space change can clear the cursor.
+  // A page the receiver cannot see keeps the previous position until expiry.
   await B.getByTitle("New whiteboard page").press("Enter");
-  await cursor(board).waitFor({ state: "hidden", timeout: 1000 });
   await B.mouse.move(point.x + 10, point.y);
   await A.waitForTimeout(300);
-  assert.equal(await cursor(board).count(), 0);
+  assert.equal(await cursor.count(), 1);
   await show(".sections");
   const task = page => page.locator("[data-task]").filter({ hasText: "From Alice" });
   await task(B).locator(".tasktitle").dblclick();
