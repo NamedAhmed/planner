@@ -68,7 +68,7 @@ export function useProjectSync(project, onRemote, opts = {}) {
       if (r?.doc) {
         const remote = normalize({ ...r.doc, id });
         queue.sent = canon(sharedDoc(remote));
-        ref.current.onRemote(remote);
+        ref.current.onRemote(remote, r.serverTime);
       }
       // Recheck unsent work even when the merge kept our exact local copy.
       setReady({ queue, rev: r?.rev });

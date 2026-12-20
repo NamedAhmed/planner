@@ -3,6 +3,7 @@
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
+import { clampStamps } from "../src/sync/stamps.js";
 import { mergeProjects } from "../src/sync/merge.js";
 import { canAccess, isUuid, linkedDoc, taskView, withNewTask, withTask } from "../src/sync/link.js";
 import { viewer } from "./users";
@@ -25,7 +26,8 @@ async function allowed(ctx: QueryCtx | MutationCtx, id: string) {
 
 /** Write through the same merge as projects.save, so open Planner tabs keep their edits. */
 async function write(ctx: MutationCtx, row: any, next: any) {
-  const merged = mergeProjects(row.doc, next);
+  const now = Date.now();
+  const merged = mergeProjects(clampStamps(row.doc, now), clampStamps(next, now));
   if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
   await ctx.db.patch(row._id, { doc: merged, rev: row.rev + 1 });
   return row.rev + 1;

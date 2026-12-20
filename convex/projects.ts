@@ -1,5 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { clampStamps } from "../src/sync/stamps.js";
 import { mergeProjects } from "../src/sync/merge.js";
 import { viewer } from "./users";
 import { indexProject } from "./directory";
@@ -27,7 +28,7 @@ export const get = query({
     if (bad(id)) return null;
     const row = await ctx.db.query("projects").withIndex("by_share", (q) => q.eq("shareId", id)).unique();
     if (!row) return null;
-    return { doc: await resolveRefs(ctx, row.doc), rev: row.rev };
+    return { doc: await resolveRefs(ctx, row.doc), rev: row.rev, serverTime: Date.now() };
   },
 });
 
@@ -37,7 +38,9 @@ export const save = mutation({
     if (bad(id) || !doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("bad project");
     const row = await ctx.db.query("projects").withIndex("by_share", (q) => q.eq("shareId", id)).unique();
     // Merge on the server so concurrent writers never overwrite each other.
-    const merged = row ? mergeProjects(row.doc, { ...doc, id }) : { ...doc, id };
+    const now = Date.now();
+    const incoming = clampStamps({ ...doc, id }, now);
+    const merged = row ? mergeProjects(clampStamps(row.doc, now), incoming) : incoming;
     if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
     if (!row) {
       const rev = 1;

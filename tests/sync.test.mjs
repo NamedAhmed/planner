@@ -179,3 +179,18 @@ test("join: guest name storage", () => {
   assert.equal(getGuest(st).name, "Sam");
   assert.equal(getGuest(st).id, g.id);
 });
+
+import { clampStamps } from "../src/sync/stamps.js";
+
+test("a clock one hour ahead cannot lock a stroke, deletion or section", () => {
+  const now = 1700000000000, fast = now + 3600000;
+  const incoming = doc({ updatedAt: fast, deleted: { "task:t": fast }, sectionStamps: { x: fast },
+    boards: [{ id: "home", updatedAt: fast, orderAt: fast, items: [{ id: "ink", updatedAt: fast }] }] });
+  const saved = clampStamps(incoming, now);
+  assert.equal(saved.updatedAt, now);
+  assert.equal(saved.sectionStamps.x, now);
+  assert.equal(saved.boards[0].orderAt, now);
+  assert.equal(saved.boards[0].items[0].updatedAt, now);
+  assert.equal(m(saved, doc({ tasks: [{ id: "t", updatedAt: now + 1 }] })).tasks.length, 1);
+  assert.equal(incoming.updatedAt, fast);
+});
