@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { clampStamps } from "../src/sync/stamps.js";
+import { clampStamps, pruneDeleted } from "../src/sync/stamps.js";
 import { mergeProjects } from "../src/sync/merge.js";
 import { viewer } from "./users";
 import { indexProject } from "./directory";
@@ -40,7 +40,7 @@ export const save = mutation({
     // Merge on the server so concurrent writers never overwrite each other.
     const now = Date.now();
     const incoming = clampStamps({ ...doc, id }, now);
-    const merged = row ? mergeProjects(clampStamps(row.doc, now), incoming) : incoming;
+    const merged = pruneDeleted(row ? mergeProjects(clampStamps(row.doc, now), incoming) : incoming, now);
     if (JSON.stringify(merged).length > MAX_BYTES) throw new Error("project too large");
     if (!row) {
       const rev = 1;

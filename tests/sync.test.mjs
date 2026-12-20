@@ -194,3 +194,14 @@ test("a clock one hour ahead cannot lock a stroke, deletion or section", () => {
   assert.equal(m(saved, doc({ tasks: [{ id: "t", updatedAt: now + 1 }] })).tasks.length, 1);
   assert.equal(incoming.updatedAt, fast);
 });
+
+import { pruneDeleted } from "../src/sync/stamps.js";
+
+test("compact expired and superseded markers but protect recent erasures from offline edits", () => {
+  const now = 1700000000000;
+  const compact = pruneDeleted(doc({ deleted: { "item:home:x": now - 31 * 86400000,
+    "task:restored": now - 100, "task:gone": now - 100 },
+    tasks: [{ id: "restored", updatedAt: now }] }), now);
+  assert.deepEqual(compact.deleted, { "task:gone": now - 100 });
+  assert.equal(m(compact, doc({ tasks: [{ id: "gone", updatedAt: now - 200 }] })).tasks.length, 1);
+});

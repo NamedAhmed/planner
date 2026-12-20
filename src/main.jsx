@@ -12,7 +12,7 @@ import { convex, syncEnabled } from "./sync/client";
 import { Home, NewProjectDialog, ThemeContext, WelcomeDraft } from "./Shell";
 import { applyAppearance, change, loadAppearance, saveAppearance } from "./appearance";
 import { canon, receiveProject, stampChanges } from "./sync/merge";
-import { clampStamps } from "./sync/stamps";
+import { clampStamps, pruneDeleted } from "./sync/stamps";
 import { applyChange } from "./sync/changes";
 import { useProjectSync } from "./sync/useProjectSync";
 import { fetchProject, getGuest, guestMember, parseJoinId, setGuestName } from "./sync/join";
@@ -113,7 +113,7 @@ function App({ user, account, directory }) {
       if (!local) return arr;
       // Avoid publishing a fast device's rejected future timestamps again.
       const current = local.updatedAt > serverTime + 10000 ? clampStamps(local, serverTime) : local;
-      const merged = normalize(receiveProject(current, remote));
+      const merged = normalize(pruneDeleted(receiveProject(current, remote), serverTime));
       return canon(merged) === canon(local) ? arr : arr.map(a => a === local ? merged : a);
     }),
     { active: !!p && (!!user || shared.has(p.id)) },

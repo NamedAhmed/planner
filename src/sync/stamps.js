@@ -17,3 +17,25 @@ export function clampStamps(doc, now) {
   }
   return out;
 }
+
+const retention = 30 * 86400000;
+// Absence from the current snapshot does not establish absence on offline clients.
+// Keep fresh markers until expiry or a newer edit has restored the same id.
+export function pruneDeleted(doc, now) {
+  if (!doc.deleted || !Number.isFinite(now)) return doc;
+  const deleted = Object.fromEntries(Object.entries(doc.deleted).filter(([, t]) => t >= now - retention));
+  const restored = (key, t) => { if (t > deleted[key]) delete deleted[key]; };
+  for (const [field, prefix] of [["boards", "board"], ["tasks", "task"], ["members", "member"],
+    ["bookmarks", "bookmark"], ["pages", "page"], ["diagramAssets", "asset"]]) {
+    for (const el of doc[field] || []) restored(prefix + ":" + el.id, el.updatedAt);
+  }
+  for (const b of doc.boards || []) for (const item of b.items || [])
+    restored("item:" + b.id + ":" + item.id, item.updatedAt);
+  for (const s of doc.sections || []) {
+    const key = typeof s === "string" ? s : s.id ?? s.name;
+    restored("section:" + key, s.updatedAt ?? doc.sectionStamps?.[key]);
+  }
+  const out = { ...doc, deleted };
+  if (!Object.keys(deleted).length) delete out.deleted;
+  return out;
+}
