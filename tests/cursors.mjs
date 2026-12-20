@@ -102,6 +102,30 @@ try {
   await B.mouse.move(-1, -1);
   await cursor.waitFor({ state: "hidden", timeout: 1000 });
   await show(board);
+  // Hold the pointer down until Bob sees movement, before Convex can save it.
+  await A.getByTitle("Sticky note", { exact: true }).click();
+  await A.mouse.click(point.x, point.y);
+  await A.getByLabel("Whiteboard label").fill("Moving note");
+  await A.keyboard.press("Enter");
+  const sticky = '[data-artwork] [data-kind="sticky"]';
+  await B.locator(sticky).waitFor();
+  const start = await B.locator(sticky).evaluate(el => el.getCTM().e);
+  const handle = await A.getByRole("toolbar", { name: "Transform selection" })
+    .getByRole("button", { name: "Move" }).boundingBox();
+  const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
+  await A.mouse.move(x, y);
+  await A.mouse.down();
+  await A.mouse.move(x + 70, y, { steps: 24 });
+  await B.waitForFunction(({ sticky, start }) => document.querySelector(sticky).getCTM().e > start + 10,
+    { sticky, start }, { timeout: 1400 });
+  await A.mouse.move(x + 100, y, { steps: 6 });
+  await A.mouse.up();
+  const finalPose = await A.locator(sticky).getAttribute("transform");
+  await B.waitForFunction(({ sticky, finalPose }) =>
+    document.querySelector(sticky).getAttribute("transform") === finalPose, { sticky, finalPose });
+  await B.waitForTimeout(1600);
+  assert.equal(await B.locator(sticky).getAttribute("transform"), finalPose);
+  await show(board);
   // A page the receiver cannot see keeps the previous position until expiry.
   await B.getByTitle("New whiteboard page").press("Enter");
   await B.mouse.move(point.x + 10, point.y);

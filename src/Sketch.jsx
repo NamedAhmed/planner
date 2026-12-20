@@ -5,7 +5,7 @@ import { uid } from "./model.js";
 import { exportSketch } from "./drawing.js";
 import { between, boardPoint, center, changeBoard, cloneItems, contains, endpoints,
   expand, layout, moveItem, placeItems, snap, targetAt, union } from "./panels/boardModel.js";
-import BoardItems, { connector, legacyImage, transform } from "./panels/BoardItems.jsx";
+import BoardItems, { connector, legacyImage } from "./panels/BoardItems.jsx";
 import BoardPages, { Button, Dock } from "./panels/BoardPages.jsx";
 import { emit, imageType, prepareDrop } from "./panels/drop.js";
 import { openAsset, useAsset } from "./panels/assets.jsx";
@@ -13,6 +13,7 @@ import { safeURL } from "./panels/urls.js";
 import { wheelHandler, zoomAround } from "./panels/viewport.js";
 import DotGrid from "./panels/DotGrid.jsx";
 import "./whiteboard.css";
+import { captureMove, renderMove, useBoardDrag } from "./sync/useBoardDrag";
 import { useInk } from "./sync/useInk";
 import { applyChange } from "./sync/changes";
 
@@ -78,6 +79,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
   const legacy = useAsset(p.id, board.id === "home" && !board.legacyEdited ? legacyImage : null);
   const items = useMemo(() => legacy ? [legacyImage, ...board.items] : board.items, [board.items, legacy]);
   const { index, boxes, area } = useMemo(() => layout(items), [items]);
+  const sendDrag = useBoardDrag(board.id, svg, index, gesture);
   const selected = picked.map(id => index.get(id)).filter(Boolean);
   const boxFor = list => union(list.map(id => boxes.get(id)).filter(Boolean));
   const selection = boxFor(picked);
@@ -320,21 +322,10 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
   // and any connectors attached to them. Persist one edit on release.
   function prepareMove(d, list, resize, endpoint) {
     const moving = new Set(expand(items, list, boxes, true));
-    const nodes = new Map(Array.from(svg.current.querySelectorAll("[data-item]"), n => [n.dataset.item, n]));
-    const arrows = items.filter(a => a.kind === "arrow" &&
-      (moving.has(a.id) || moving.has(a.start.id) || moving.has(a.end.id)));
     const others = items.filter(a => !moving.has(a.id) && a.kind !== "arrow").map(a => boxes.get(a.id));
-    Object.assign(d, { mode: "move", list, resize, endpoint, nodes, arrows, others, box: boxFor(list),
-      moving: items.filter(a => moving.has(a.id)), preview: new Map(index),
+    Object.assign(d, { mode: "move", list, resize, endpoint, others, box: boxFor(list),
+      ...captureMove(svg.current, items, moving), preview: new Map(index),
       payload: !resize && !endpoint && list.length === 1 && payloadFor(d.item, p) });
-  }
-  function renderMove(d, map) {
-    for (const a of d.moving) {
-      if (a.kind !== "arrow" && map.has(a.id)) d.nodes.get(a.id)?.setAttribute("transform", transform(map.get(a.id)));
-    }
-    for (const a of d.arrows) {
-      if (map.has(a.id)) d.nodes.get(a.id)?.firstChild.setAttribute("points", connector(map.get(a.id), map));
-    }
   }
   function startTransform(e, control) {
     if (gesture.current || e.button !== 0) return;
@@ -436,6 +427,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       } else if (!e.altKey && !d.outside) {
         ({ dx, dy, guides } = snap(b, d.others, dx, dy, 5 / view.zoom));
       }
+      sendDrag(d, origin, dx, dy, scale, degrees);
       for (let a of d.moving) {
         if (a.kind === "arrow" && d.moving.length === 1) {
           const [start, end] = endpoints(a, index);

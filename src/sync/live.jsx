@@ -1,7 +1,5 @@
 // Live cursors and "who's editing" over Supabase Realtime Broadcast.
-// Nothing here is stored: one broadcast channel per shared project, ~10 messages
-// a second per person at most, and only while the pointer moves. Document data
-// keeps syncing through Convex.
+// Cursor and board previews share one channel. Only Convex persists edits.
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useSpring } from "motion/react";
@@ -13,6 +11,7 @@ const EDIT_BEAT = 4000; // "still editing" heartbeat
 const EDIT_STALE = 10000;
 
 const Send = createContext(null);
+export const useLive = () => useContext(Send);
 
 const Edits = createContext({});
 
@@ -51,6 +50,7 @@ export function LiveProvider({ id, active, me, children }) {
     };
     return {
       spaces: new Map(),
+      drags: new Set(),
       post,
       move(space, x, y) {
         const o = out.current;
@@ -72,6 +72,9 @@ export function LiveProvider({ id, active, me, children }) {
       if (!sb || dead) return;
       client = sb;
       ch = sb.channel("planner-live:" + id, { config: { broadcast: { self: false } } });
+      ch.on("broadcast", { event: "drag" }, ({ payload }) => {
+        if (!dead && typeof payload?.id === "string") send.drags.forEach(receive => receive(payload));
+      });
       ch.on("broadcast", { event: "cursor" }, ({ payload: m }) => {
         if (typeof m?.id === "string") setCursors(c => ({ ...c, [m.id]: { ...m, t: Date.now() } }));
       });
