@@ -108,9 +108,12 @@ try {
   // Hold the pen down past the sample interval.
   await C.waitForTimeout(150);
   await C.mouse.move(x + 20, y + 20);
-  await strokes(B).nth(3).waitFor({ timeout: 2000 });
+  await area(B).locator("[data-preview]").waitFor({ timeout: 3000 });
+  assert.equal(await strokes(B).count(), 3, "previews are not saved artwork");
   await C.mouse.move(x + 45, y + 10);
   await C.mouse.up();
+  await strokes(B).nth(3).waitFor();
+  await area(B).locator("[data-preview]").waitFor({ state: "detached" });
   await C.getByTitle("Undo", { exact: true }).click();
   await strokes(B).nth(3).waitFor({ state: "detached" });
   assert.equal(await strokes(B).count(), 3);

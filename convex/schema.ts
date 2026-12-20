@@ -18,6 +18,10 @@ export default defineSchema({
     rev: v.number(),
   }).index("by_share", ["shareId"]),
   // Heartbeat rows. The client treats a row as gone after ~25s without a heartbeat.
+  ink: defineTable({
+    room: v.string(), page: v.string(), peerId: v.string(), strokeId: v.string(),
+    points: v.string(), color: v.string(), seen: v.number(),
+  }).index("by_page", ["room", "page", "peerId"]).index("by_seen", ["seen"]),
   presence: defineTable({
     room: v.string(),
     peerId: v.string(),

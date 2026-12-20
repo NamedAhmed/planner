@@ -12,6 +12,7 @@ import { safeURL } from "./panels/urls.js";
 import { wheelHandler, zoomAround } from "./panels/viewport.js";
 import DotGrid from "./panels/DotGrid.jsx";
 import "./whiteboard.css";
+import { useInk } from "./sync/useInk";
 import { applyChange } from "./sync/changes";
 
 const editable = a => ["text", "sticky", "box", "ellipse", "diamond", "frame"].includes(a?.kind);
@@ -60,6 +61,7 @@ function TextEditor({ item, view, size, submit, cancel }) {
 }
 
 export default function Sketch({ p, patch, say, board, close, peers }) {
+  const [previews, sendInk] = useInk(p.id, board.id, !!peers?.length);
   const [tool, setTool] = useState("select");
   const [color, ink] = useState("var(--accent)");
   const [label, edit] = useState(null);
@@ -444,7 +446,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       if (peers?.length && performance.now() - d.lastSample >= 120) {
         d.lastSample = performance.now();
         d.sent = true;
-        save({ ...board, items: withStroke(d) });
+        sendInk(d.strokeId, d.points, color);
       }
     } else if (d.mode === "arrow") {
       const end = targetAt(items, point, 12 / view.zoom, d.start.id);
@@ -462,7 +464,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
     return index.has(d.strokeId) ? items.map(a => a.id === d.strokeId ? stroke : a) : [...items, stroke];
   }
   function cancelStroke(d) {
-    save({ ...board, items: board.items.filter(a => a.id !== d.strokeId) });
+    sendInk(d.strokeId, "", color);
   }
   function finish(e, cancelled = false) {
     touches.current.delete(e.pointerId);
@@ -506,8 +508,8 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
         select(expand(items, [...d.base, ...ids(hits)], boxes));
       }
     } else if (d.points) {
-      const before = d.sent ? { ...board, items: board.items.filter(a => a.id !== d.strokeId) } : board;
-      commit(withStroke(d), [], undefined, before);
+      commit(withStroke(d));
+      if (d.sent) setTimeout(() => cancelStroke(d), 180);
     } else if (d.next) insert([{ ...d.next, id: uid() }]);
     else if (d.mode !== "arrow") {
       const frame = d.mode === "frame";
@@ -551,6 +553,9 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
         onDoubleClick={doubleClick}>
         <g data-artwork=""><BoardItems p={p} board={board} /></g>
         <g data-editor="" stroke="var(--accent)" fill="none" pointerEvents="none" strokeWidth={1.5 * unit}>
+          {previews.map(r => !index.has(r.strokeId) && !p.deleted?.[`item:${board.id}:${r.strokeId}`] &&
+            <polyline key={r.peerId} data-preview="" points={r.points} stroke={r.color} strokeWidth={5}
+              strokeLinecap="round" strokeLinejoin="round" />)}
           {overlay?.points && <polyline points={overlay.points} stroke={color} strokeWidth={tool === "arrow" ? 3 : 5}
             strokeLinecap="round" strokeLinejoin="round" />}
           {overlay?.shape && <g stroke="none"><BoardItems p={p} board={{ items: [{ ...overlay.shape, id: "preview" }] }} /></g>}
