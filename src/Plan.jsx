@@ -1544,7 +1544,6 @@ export default function Plan({ p, patch, say, quick, peers, setViewing, view = "
       <motion.div
         ref={root}
         layoutScroll
-        onScroll={e => e.currentTarget.style.setProperty("--live-scroll", e.currentTarget.scrollTop + "px")}
         className={"sections" + (byStatus ? " bystatus" : "")}
       >
         {lanes.map((lane, i) => (
