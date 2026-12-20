@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convex, syncEnabled } from "./client.js";
 import { api } from "../../convex/_generated/api.js";
-import { mergeProjects } from "./merge.js";
+import { canon, sharedDoc } from "./merge.js";
+import { normalize } from "../model.js";
 import { getGuest, shareUrl, isUuid } from "./join.js";
 
-const DEBOUNCE = 600;
+const BATCH_MS = 65;
 const BEAT = 8000; // presence heartbeat
 const STALE = 25000; // a peer is gone after this long without a heartbeat
 const BIG = 800_000; // docs over this move large data: images to Convex file storage
@@ -34,7 +35,7 @@ async function externalize(x) {
 /**
  * useProjectSync(project, onRemote, opts)
  *  - project: current doc. share() publishes it once, opts.active keeps it in sync.
- *  - onRemote(merged): called with the merged doc when a remote change changes local state.
+ *  - onRemote(remote): the owner merges against the latest React state.
  * Returns { status: "off"|"local"|"connecting"|"live"|"offline"|"error", peers, share, setViewing }.
  */
 export function useProjectSync(project, onRemote, opts = {}) {
@@ -43,21 +44,12 @@ export function useProjectSync(project, onRemote, opts = {}) {
   const [online, setOnline] = useState(true);
   const id = project?.id;
   const me = useMemo(() => getGuest(), []);
-  const ref = useRef({ project, onRemote, lastSent: "", viewing: "", beat: null });
+  const ref = useRef({ project, onRemote, viewing: "", beat: null });
   ref.current.project = project;
   ref.current.onRemote = onRemote;
 
-  // Merge a remote doc into the current local one. Local newer edits always survive.
-  const merge = useCallback((remote) => {
-    const cur = ref.current.project;
-    if (!cur || !remote) return;
-    const merged = mergeProjects(cur, { ...remote, id: cur.id });
-    if (JSON.stringify(merged) !== JSON.stringify(cur)) {
-      const m = JSON.stringify(merged);
-      if (m === JSON.stringify({ ...remote, id: cur.id })) ref.current.lastSent = m; // remote already has it all
-      ref.current.onRemote?.(merged);
-    }
-  }, []);
+  const queue = useMemo(() => ({ sent: "", pending: "", timer: null }), [id]);
+  const [ready, setReady] = useState(null);
 
   const active = syncEnabled && opts.active && isUuid(id);
 
@@ -66,31 +58,35 @@ export function useProjectSync(project, onRemote, opts = {}) {
     if (!active) return;
     let dead = false;
     setStatus("connecting");
+    setOnline(convex.connectionState().isWebSocketConnected);
     const w = convex.watchQuery(api.projects.get, { id });
-    const stop = w.onUpdate(() => {
+    const read = () => {
       let r;
       try { r = w.localQueryResult(); } catch { setStatus("error"); return; }
       if (dead || r === undefined) return;
-      setStatus((s) => (s === "connecting" || s === "error" ? "live" : s));
-      if (r?.doc) merge(r.doc);
-    });
+      setStatus(s => s === "connecting" ? "live" : s);
+      if (r?.doc) {
+        const remote = normalize({ ...r.doc, id });
+        queue.sent = canon(sharedDoc(remote));
+        ref.current.onRemote(remote);
+      }
+      // Recheck unsent work even when the merge kept our exact local copy.
+      setReady({ queue, rev: r?.rev });
+    };
+    const stop = w.onUpdate(read);
+    read();
     const unConn = convex.subscribeToConnectionState((s) => setOnline(s.isWebSocketConnected));
     return () => { dead = true; stop(); unConn(); setPeers([]); };
-  }, [id, active, merge]);
-
-  useEffect(() => {
-    if (!active) return;
-    setStatus((s) => (s === "local" ? s : online ? (s === "offline" ? "live" : s) : "offline"));
-  }, [online, active]);
+  }, [id, active, queue]);
 
   const publish = useCallback(async (json) => {
-    if (ref.current.lastSent === json) return true;
+    if (queue.sent === json) return true;
     try {
       let doc = JSON.parse(json);
       if (json.length > BIG) doc = await externalize(doc);
       await convex.mutation(api.projects.save, { id, doc });
       if (ref.current.project?.id === id) {
-        ref.current.lastSent = json;
+        queue.sent = json;
         setStatus((s) => (s === "error" ? "live" : s));
       }
       return true;
@@ -98,16 +94,27 @@ export function useProjectSync(project, onRemote, opts = {}) {
       if (ref.current.project?.id === id) setStatus("error");
       return false;
     }
-  }, [id]);
+  }, [id, queue]);
 
-  // Debounce edits. The server merges, so there is no revision to chase.
+  // Send the latest state on a bounded interval even during continuous input.
+  const flush = useCallback(() => {
+    clearTimeout(queue.timer);
+    queue.timer = null;
+    const json = queue.pending;
+    queue.pending = "";
+    if (json) void publish(json);
+  }, [queue, publish]);
   useEffect(() => {
-    if (!active || !project) return;
-    const json = JSON.stringify(project);
-    if (json === ref.current.lastSent) return;
-    const t = setTimeout(() => publish(json), DEBOUNCE);
-    return () => clearTimeout(t);
-  }, [project, active, publish]);
+    if (!active || ready?.queue !== queue) return;
+    const json = canon(sharedDoc(project));
+    queue.pending = json === queue.sent ? "" : json;
+    if (queue.pending && !queue.timer) queue.timer = setTimeout(flush, BATCH_MS);
+  }, [project, active, ready, queue, flush]);
+  useEffect(() => {
+    if (!active) return;
+    window.addEventListener("pagehide", flush);
+    return () => { window.removeEventListener("pagehide", flush); flush(); };
+  }, [active, flush]);
 
   // presence: heartbeat + list, expiring peers locally
   useEffect(() => {
@@ -125,7 +132,9 @@ export function useProjectSync(project, onRemote, opts = {}) {
     ref.current.beat = beat;
     beat();
     const w = convex.watchQuery(api.presence.list, { room: id });
-    const stop = w.onUpdate(() => { try { raw = w.localQueryResult() || []; show(); } catch {} });
+    const readPeers = () => { try { raw = w.localQueryResult() || []; show(); } catch {} };
+    const stop = w.onUpdate(readPeers);
+    readPeers();
     const t1 = setInterval(beat, BEAT);
     const t2 = setInterval(show, 5000);
     const leave = () => { convex.mutation(api.presence.leave, { room: id, peerId: me.id }).catch(() => {}); };
@@ -142,7 +151,7 @@ export function useProjectSync(project, onRemote, opts = {}) {
     if (!syncEnabled || !isUuid(id)) return null;
     // A guest can open the link immediately, even before the next autosave.
     if (!active) setStatus("connecting");
-    const saved = await publish(JSON.stringify(ref.current.project));
+    const saved = await publish(canon(sharedDoc(ref.current.project)));
     return saved ? shareUrl(id) : null;
   }, [id, active, publish]);
 
@@ -151,5 +160,6 @@ export function useProjectSync(project, onRemote, opts = {}) {
     ref.current.beat?.();
   }, []);
 
-  return { status, peers, share, setViewing };
+  const state = !active ? (syncEnabled ? "local" : "off") : !online ? "offline" : status;
+  return { status: state, peers, share, setViewing };
 }

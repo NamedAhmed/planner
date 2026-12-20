@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { canDrop, dropPoint, mime, prepareDrop, readDrag, receive } from "./drop.js";
 import { nodeHeight, nodeWidth } from "./diagramModel.js";
 import { pipPointerDown } from "./popout.js";
+import { boardOf } from "./boardModel.js";
 
 /**
  * Deliver drag-bus drops (window `planner:dragmove/drop/dragend`) and native
@@ -58,7 +59,16 @@ export function useDropBus(root, { p, say, onPick }) {
         const assets = await prepareDrop(p.id, dest, payloads);
         if (!active) return;
         const latest = current.current;
-        latest.onPick(dest, receive(latest.p, dest, assets, point));
+        const change = receive(latest.p, dest, assets, point);
+        if (dest === "sketch") {
+          // Only a local drop belongs in this editor's undo history.
+          const before = boardOf(latest.p);
+          const after = change.boards.find(b => b.id === before.id);
+          window.dispatchEvent(new CustomEvent("planner:boarddrop", {
+            detail: { project: latest.p.id, before, after },
+          }));
+        }
+        latest.onPick(dest, change);
       } catch (error) {
         say(error.message || "Couldn’t add this item");
       }

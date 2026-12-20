@@ -1,11 +1,77 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeProjects as m, stampChanges } from "../src/sync/merge.js";
+import { mergeProjects as m, stampChanges, receiveProject, sharedDoc } from "../src/sync/merge.js";
+import { applyChange } from "../src/sync/changes.js";
 import { parseJoinId, isUuid, getGuest, setGuestName } from "../src/sync/join.js";
 
 const T = (id, title, updatedAt) => ({ id, title, updatedAt });
 const doc = (o) => ({ id: "p", name: "n", tasks: [], members: [], sections: [], updatedAt: 0, ...o });
 const titles = (d) => d.tasks.map((t) => t.title);
+
+const board = (items, name = "One") => ({ id: "home", name, items });
+const paint = (prev, items, time, name) =>
+  stampChanges(prev, { ...prev, boards: [board(items, name)] }, time);
+
+test("navigation stays private even when bundled with content changes", () => {
+  const view = { layout: { left: "sketch" }, enabled: ["doc"], panels: ["sketch"],
+    activeBoard: "home", activeDoc: "notes", diagramFocus: "a" };
+  const a = stampChanges(doc({}), doc(view), 100);
+  assert.deepEqual(sharedDoc(a), doc({}));
+  const b = doc({ updatedAt: 10, activeBoard: "two", layout: {}, name: "Renamed" });
+  assert.deepEqual(receiveProject(a, b), doc({ ...view, updatedAt: 10, name: "Renamed" }));
+  assert.equal(receiveProject(doc({}), b).activeBoard, undefined);
+});
+
+test("concurrent first strokes and offline edits converge without reviving erasures", () => {
+  const start = doc({});
+  const a = paint(start, [{ id: "a" }], 10);
+  const b = paint(start, [{ id: "b" }], 10);
+  const both = m(a, b);
+  assert.deepEqual(both, m(b, a));
+  assert.deepEqual(both.boards[0].items.map(x => x.id).sort(), ["a", "b"]);
+  const erase = paint(both, [{ id: "b" }], 20);
+  const draw = paint(both, [{ id: "a" }, { id: "b", x: 2 }, { id: "c" }], 21);
+  const merged = m(erase, draw);
+  assert.deepEqual(merged, m(draw, erase));
+  assert.deepEqual(merged.boards[0].items.map(x => x.id), ["b", "c"]);
+  assert.equal(merged.boards[0].items[0].x, 2);
+  assert.deepEqual(m(merged, both), merged);
+});
+
+test("rename, reorder, edit and page removal merge independently", () => {
+  const start = doc({ boards: [board([{ id: "a" }, { id: "b" }]), { id: "extra", items: [] }] });
+  const left = paint(start, [{ id: "b" }, { id: "a" }], 5, "Renamed");
+  const right = stampChanges(start, { ...start, boards: [board([{ id: "a", x: 4 }, { id: "b" }]), start.boards[1]] }, 6);
+  const out = m(left, right);
+  assert.equal(out.boards.length, 1);
+  assert.equal(out.boards[0].name, "Renamed");
+  assert.equal(out.boards[0].items[1].x, 4);
+});
+
+test("reconnecting to a snapshot server republishes missing ink once", () => {
+  const mine = paint(doc({}), [{ id: "mine" }], 1);
+  const remote = paint(doc({}), [{ id: "other" }], 2);
+  const repaired = receiveProject(mine, remote);
+  assert.ok(repaired.updatedAt > remote.updatedAt);
+  assert.equal(repaired.boards[0].items.length, 2);
+  assert.deepEqual(receiveProject(mine, repaired), repaired);
+});
+
+test("local undo keeps later peer edits, additions and removals", () => {
+  const before = [{ id: "a", x: 1 }, { id: "b" }];
+  const after = [{ id: "a", x: 2 }, { id: "b" }, { id: "mine" }];
+  const live = [{ id: "a", x: 2, color: "red" }, { id: "mine", updatedAt: 7 }, { id: "theirs" }];
+  const undone = applyChange(live, after, before);
+  assert.deepEqual(undone, [{ id: "a", x: 1, color: "red" }, { id: "theirs" }]);
+  assert.deepEqual(applyChange(undone, before, after).map(x => x.id), ["a", "theirs", "mine"]);
+});
+
+test("batched editor input keeps the latest typed text without replacing another page", () => {
+  const a = { id: "home", doc: "[]" }, b = { id: "other" };
+  const next = { ...a, doc: "[] first" };
+  assert.deepEqual(applyChange([a, b], [], [next], true), [next, b]);
+  assert.deepEqual(applyChange([{ ...a, doc: "[] " }, b], [a], [next], true), [next, b]);
+});
 
 test("union of distinct tasks", () => {
   const r = m(doc({ tasks: [T("a", "A", 1)] }), doc({ tasks: [T("b", "B", 1)] }));

@@ -6,6 +6,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  CloudOff,
   ClipboardList,
   Copy,
   Download,
@@ -693,6 +694,10 @@ export function Share({ p, update, sync, share }) {
     };
   }, [open]);
   const live = sync.status === "live";
+  const stalled = sync.status === "offline" || sync.status === "error";
+  const detail = sync.status === "error" ? "Couldn’t sync. Your changes are on this device."
+    : sync.status === "offline" ? "Offline. Changes will sync when you reconnect."
+    : live ? "Live" : "Connecting";
   return (
     <div className="sharebox" ref={root}>
       <button className="gear" title="Share" aria-label="Share" aria-expanded={open} ref={button}
@@ -703,7 +708,8 @@ export function Share({ p, update, sync, share }) {
             mark(true);
           }
         }}>
-        <Share2 />{sync.peers.length > 0 && <i />}
+        {stalled ? <CloudOff aria-label={detail} /> : <Share2 />}
+        {live && sync.peers.length > 0 && <i />}
       </button>
       {open && (
         <section role="dialog" aria-label="Share project" className="sharemenu glass">
@@ -717,8 +723,10 @@ export function Share({ p, update, sync, share }) {
           <small>{syncEnabled ? "Anyone with the link can edit." : "Saved on this device. Link sharing is off."}</small>
           {syncEnabled && (
             <div className="presence">
-              <small className={live ? "live" : ""}>{live ? "Live" : sync.status === "connecting" ? "Connecting" : "Offline"}</small>
-              {sync.peers.map(peer => <span key={peer.id} title={peer.name} style={{ color: peer.color }}>
+              <small role="status" className={live ? "live" : ""}>
+                {detail}
+              </small>
+              {live && sync.peers.map(peer => <span key={peer.id} title={peer.name} style={{ color: peer.color }}>
                 {peer.name.slice(0, 1).toUpperCase()}
               </span>)}
             </div>

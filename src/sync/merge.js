@@ -9,14 +9,41 @@ const LISTS = [
   ["members", "member"],
   // Doc pages merge by id, so two people editing different pages both keep their work.
   ["pages", "page"],
+  ["bookmarks", "bookmark"],
+  ["diagramAssets", "asset"],
 ];
+
+// Device state is persisted locally, but never votes in a shared conflict.
+const PRIVATE = ["layout", "enabled", "panels", "activeBoard", "activeDoc", "diagramFocus", "diagramHidden"];
+export function sharedDoc(project) {
+  const doc = { ...project };
+  for (const key of PRIVATE) delete doc[key];
+  return doc;
+}
+
+export function receiveProject(local, remote) {
+  const merged = mergeProjects(sharedDoc(local), sharedDoc(remote));
+  // Older servers resolve the entire board using the project timestamp.
+  // If their newest snapshot missed local ink, publish the union as a
+  // new revision. Leave item timestamps alone so erasures still win.
+  if (merged.updatedAt === (remote.updatedAt ?? 0) &&
+      canon(merged.boards) !== canon(remote.boards)) {
+    merged.updatedAt++;
+  }
+  for (const key of PRIVATE) if (key in local) merged[key] = local[key];
+  return merged;
+}
 
 const keyOf = (x) => (typeof x === "string" ? x : x?.id ?? x?.name);
 const stampOf = (x, doc) =>
   typeof x === "string" ? doc.sectionStamps?.[x] ?? 0 : x?.updatedAt ?? 0;
-const canon = (x) => JSON.stringify(x);
+// Convex and browsers can return object properties in different orders.
+export const canon = (x) => JSON.stringify(x, (_, value) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value);
 
 function pick(a, b, stamp) {
+  if (a === b) return a;
   const sa = stamp(a), sb = stamp(b);
   if (sa !== sb) return sa > sb ? a : b;
   return canon(a) >= canon(b) ? a : b; // deterministic on ties, order independent
@@ -59,6 +86,20 @@ export function mergeProjects(local, remote) {
   const base = pick(local, remote, (d) => d.updatedAt ?? 0);
   const out = { ...base };
 
+  if (local.boards || remote.boards) {
+    const first = base.boards || [], second = (base === local ? remote : local).boards || [];
+    const left = new Map(first.map(b => [b.id, b]));
+    const right = new Map(second.map(b => [b.id, b]));
+    out.boards = mergeList(first, second, "board", local, remote, deleted).map(board => {
+      const a = left.get(board.id), b = right.get(board.id);
+      // A page rename and an edit to a stroke are independent operations.
+      const order = !a ? b : !b ? a : pick(a, b, x => x.orderAt ?? x.updatedAt ?? 0);
+      const other = order === a ? b : a;
+      const items = mergeList(order.items, other?.items, "item:" + board.id, local, remote, deleted);
+      return { ...board, ...(order.orderAt && { orderAt: order.orderAt }), items };
+    });
+  }
+
   for (const [field, prefix] of LISTS) {
     if (!local[field] && !remote[field]) continue;
     const merged = mergeList(local[field], remote[field], prefix, local, remote, deleted);
@@ -88,17 +129,19 @@ export function mergeProjects(local, remote) {
  */
 export function stampChanges(prev, next, now = Date.now()) {
   if (!prev || prev === next) return next;
+  now = Math.max(now, (prev.updatedAt || 0) + 1);
   const out = { ...next };
   const deleted = { ...(next.deleted || prev.deleted || {}) };
   let changed = false;
-  for (const [field, prefix] of LISTS) {
-    if (!prev[field] && !next[field]) continue;
-    const before = new Map((prev[field] || []).map((x) => [x.id, x]));
+  function stampList(oldList, newList, prefix) {
+    const before = new Map((oldList || []).map((x) => [x.id, x]));
     const seen = new Set();
-    out[field] = (next[field] || []).map((x) => {
+    const result = (newList || []).map((x) => {
       seen.add(x.id);
       const old = before.get(x.id);
-      if (old && canon({ ...old, updatedAt: 0 }) === canon({ ...x, updatedAt: 0 })) return x;
+      if (old === x) return x;
+      if (old && canon({ ...old, updatedAt: 0 }) === canon({ ...x, updatedAt: 0 }))
+        return old.updatedAt === x.updatedAt ? x : old;
       changed = true;
       delete deleted[`${prefix}:${x.id}`];
       return { ...x, updatedAt: now };
@@ -108,6 +151,25 @@ export function stampChanges(prev, next, now = Date.now()) {
         deleted[`${prefix}:${id}`] = now;
         changed = true;
       }
+    if (!changed && oldList?.some((x, i) => x.id !== result[i]?.id)) changed = true;
+    return result;
+  }
+  for (const [field, prefix] of LISTS) {
+    if (prev[field] === next[field]) continue;
+    out[field] = stampList(prev[field], next[field], prefix);
+  }
+  if (next.boards && prev.boards !== next.boards) {
+    const byId = new Map(prev.boards?.map(b => [b.id, b]));
+    const metadata = ({ items, orderAt, ...meta }) => meta;
+    const meta = stampList(prev.boards?.map(metadata), next.boards.map(metadata), "board");
+    out.boards = next.boards.map((board, i) => {
+      const old = byId.get(board.id);
+      if (old === board) return old;
+      const items = stampList(old?.items, board.items, "item:" + board.id);
+      const reordered = old?.items.length !== items.length || items.some((x, j) => old.items[j].id !== x.id);
+      const orderAt = reordered ? now : old?.orderAt;
+      return { ...meta[i], ...(orderAt && { orderAt }), items };
+    });
   }
   const stamps = { ...(next.sectionStamps || prev.sectionStamps || {}) };
   const ps = new Set((prev.sections || []).map(keyOf));
@@ -116,12 +178,12 @@ export function stampChanges(prev, next, now = Date.now()) {
   for (const s of ps) if (!ns.has(s)) { deleted[`section:${s}`] = now; changed = true; }
   if (Object.keys(stamps).length) out.sectionStamps = stamps;
   if (Object.keys(deleted).length) out.deleted = deleted;
-  // anything else (name, note, sketch, panels...) changed?
+  // Other shared fields such as the name or repository.
   const strip = (d) => {
-    const { tasks, members, sections, deleted, sectionStamps, updatedAt, ...rest } = d;
+    const { tasks, members, sections, boards, deleted, sectionStamps, updatedAt, ...rest } = sharedDoc(d);
     return canon(rest);
   };
-  if (strip(prev) !== strip(next)) changed = true;
+  if (!changed && strip(prev) !== strip(next)) changed = true;
   if (!changed) return next;
   out.updatedAt = now;
   return out;

@@ -11,7 +11,8 @@ import { api } from "../convex/_generated/api";
 import { convex, syncEnabled } from "./sync/client";
 import { Home, NewProjectDialog, ThemeContext, WelcomeDraft } from "./Shell";
 import { applyAppearance, change, loadAppearance, saveAppearance } from "./appearance";
-import { stampChanges } from "./sync/merge";
+import { canon, receiveProject, stampChanges } from "./sync/merge";
+import { applyChange } from "./sync/changes";
 import { useProjectSync } from "./sync/useProjectSync";
 import { fetchProject, getGuest, guestMember, parseJoinId, setGuestName } from "./sync/join";
 
@@ -106,13 +107,29 @@ function App({ user, account, directory }) {
     });
   const sync = useProjectSync(
     p,
-    (merged) => set((arr) => arr.map((a) => (a.id === merged.id ? normalize(merged) : a))),
+    (remote) => set(arr => {
+      const local = arr.find(a => a.id === remote.id);
+      if (!local) return arr;
+      const merged = normalize(receiveProject(local, remote));
+      return canon(merged) === canon(local) ? arr : arr.map(a => a === local ? merged : a);
+    }),
     { active: !!p && (!!user || shared.has(p.id)) },
   );
 
   function update(id, obj) {
     if (syncEnabled && obj.members?.some(m => m.email) && !shared.has(id)) markShared(id);
-    set((arr) => arr.map((a) => (a.id === id ? stampChanges(a, { ...a, ...obj }) : a)));
+    const base = projects.find(a => a.id === id);
+    set(arr => arr.map(a => {
+      if (a.id !== id) return a;
+      const next = { ...a, ...obj };
+      // React may batch this event with a subscription update.
+      if (base && a !== base) {
+        for (const k of ["tasks", "members", "sections", "boards", "pages", "bookmarks", "diagramAssets"]) {
+          if (obj[k] && a[k] !== base[k]) next[k] = applyChange(a[k] || [], base[k] || [], obj[k], true);
+        }
+      }
+      return stampChanges(a, next);
+    }));
   }
   async function share() {
     if (!p) return;
@@ -185,8 +202,16 @@ function App({ user, account, directory }) {
       const h = history.current.get(now.id) || { past: [], future: [] };
       const fresh = !key || h.key !== key || Date.now() - h.at > 1500;
       if (fresh) {
-        h.past.push({ tasks: now.tasks, sections: now.sections });
+        const before = { tasks: now.tasks, sections: now.sections };
+        h.past.push({ before, after: before });
         if (h.past.length > 50) h.past.shift();
+      }
+      const entry = h.past.at(-1);
+      for (const field of ["tasks", "sections"]) {
+        if (obj[field]) {
+          const value = fresh ? obj[field] : applyChange(entry.after[field], now[field], obj[field], true);
+          entry.after = { ...entry.after, [field]: value };
+        }
       }
       h.future = [];
       h.key = key;
@@ -201,9 +226,14 @@ function App({ user, account, directory }) {
     if (!h) return;
     const [from, to] = redo ? [h.future, h.past] : [h.past, h.future];
     if (!from.length) return;
-    to.push({ tasks: now.tasks, sections: now.sections });
+    const entry = from.pop();
+    to.push(entry);
+    const [before, after] = redo ? [entry.before, entry.after] : [entry.after, entry.before];
     h.key = null;
-    update(now.id, from.pop());
+    update(now.id, {
+      tasks: applyChange(now.tasks, before.tasks, after.tasks),
+      sections: applyChange(now.sections, before.sections, after.sections),
+    });
     say(redo ? "Redone" : "Undone");
   }
   function add(project) {
@@ -232,8 +262,21 @@ function App({ user, account, directory }) {
   useEffect(() => {
     function sync(e) {
       if (e.key !== key || !e.newValue) return;
-      history.current.clear();
-      set(load(e.newValue));
+      const incoming = load(e.newValue);
+      const old = load(e.oldValue);
+      set(arr => {
+        const docs = new Map(arr.map(a => [a.id, a]));
+        const present = new Set(incoming.map(a => a.id));
+        for (const a of old) {
+          if (!present.has(a.id) && canon(docs.get(a.id)) === canon(a)) docs.delete(a.id);
+        }
+        for (const remote of incoming) {
+          const a = docs.get(remote.id);
+          docs.set(remote.id, a ? normalize(receiveProject(a, remote)) : remote);
+        }
+        const next = [...docs.values()];
+        return canon(next) === canon(arr) ? arr : next;
+      });
     }
     function keys(e) {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;

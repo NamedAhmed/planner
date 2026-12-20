@@ -812,6 +812,10 @@ async function columns() {
   const had = await boardItems();
   await l(".fitem[data-kind=file]").dragTo(l('.panelbody[data-drop="sketch"]'));
   await page.waitForFunction((n) => document.querySelectorAll('[aria-label="Sketch area"] [data-item]').length > n, had);
+  await title("Undo").click();
+  assert.equal(await boardItems(), had);
+  await title("Redo").click();
+  assert.equal(await boardItems(), had + 1);
   assert.equal(await l(".fitem[data-kind=file]").count(), 1);
 
   // Pasting a link adds a link row; rename, remove, undo.

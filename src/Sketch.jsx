@@ -12,6 +12,7 @@ import { safeURL } from "./panels/urls.js";
 import { wheelHandler, zoomAround } from "./panels/viewport.js";
 import DotGrid from "./panels/DotGrid.jsx";
 import "./whiteboard.css";
+import { applyChange } from "./sync/changes";
 
 const editable = a => ["text", "sticky", "box", "ellipse", "diamond", "frame"].includes(a?.kind);
 const shortcuts = { v: "select", h: "pan", p: "pen", e: "erase", t: "text", n: "sticky",
@@ -58,7 +59,7 @@ function TextEditor({ item, view, size, submit, cancel }) {
     }} />;
 }
 
-export default function Sketch({ p, patch, say, board, close }) {
+export default function Sketch({ p, patch, say, board, close, peers }) {
   const [tool, setTool] = useState("select");
   const [color, ink] = useState("var(--accent)");
   const [label, edit] = useState(null);
@@ -70,7 +71,7 @@ export default function Sketch({ p, patch, say, board, close }) {
   const [past, record] = useState([]);
   const [redo, future] = useState([]);
   const root = useRef(), svg = useRef(), file = useRef(), gesture = useRef(), space = useRef(false);
-  const touches = useRef(new Map()), previous = useRef(board), own = useRef(), latest = useRef();
+  const touches = useRef(new Map()), latest = useRef();
   const legacy = useAsset(p.id, board.id === "home" && !board.legacyEdited ? legacyImage : null);
   const items = useMemo(() => legacy ? [legacyImage, ...board.items] : board.items, [board.items, legacy]);
   const { index, boxes, area } = useMemo(() => layout(items), [items]);
@@ -78,7 +79,9 @@ export default function Sketch({ p, patch, say, board, close }) {
   const boxFor = list => union(list.map(id => boxes.get(id)).filter(Boolean));
   const selection = boxFor(picked);
   const single = selected.length === 1 && selected[0];
-  const view = camera || fit(area, size);
+  // A distant stroke from a peer must not move the camera.
+  const initialArea = useRef(area);
+  const view = camera || fit(initialArea.current, size);
   const focus = () => root.current?.focus({ preventScroll: true });
   const toggle = name => { show(menu === name ? "" : name); focus(); };
   function choose(next) { setTool(next); select([]); show(""); focus(); }
@@ -110,32 +113,27 @@ export default function Sketch({ p, patch, say, board, close }) {
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
-    latest.current = { p, view, size, label };
+    latest.current = { p, view, size, label, patch };
     return () => { latest.current = null; };
   });
-  useLayoutEffect(() => {
-    const before = previous.current;
-    previous.current = board;
-    if (board.items === own.current || before.items === board.items) return;
-    if (board.items.length > before.items.length) {
-      record(h => [...h.slice(-49), { before, after: board }]);
+
+  useEffect(() => {
+    function dropped({ detail: { project, before, after } }) {
+      if (project !== p.id || before.id !== board.id) return;
+      record(h => [...h.slice(-49), { before, after }]);
       future([]); select([]); setTool("select");
     }
-  }, [board]);
-  useEffect(() => {
-    const clear = () => { record([]); future([]); select([]); edit(null); };
-    window.addEventListener("storage", clear);
-    return () => window.removeEventListener("storage", clear);
-  }, []);
+    window.addEventListener("planner:boarddrop", dropped);
+    return () => window.removeEventListener("planner:boarddrop", dropped);
+  }, [p.id, board.id]);
 
   function save(next, tasks) {
-    own.current = next.items;
     patch({ ...changeBoard(p, { items: next.items, legacyEdited: !!next.legacyEdited }),
       ...(tasks && { tasks }) });
   }
-  function commit(next, selection = [], created) {
+  function commit(next, selection = [], created, before = board) {
     const after = { items: next, legacyEdited: !!legacy || board.legacyEdited };
-    record(h => [...h.slice(-49), { before: board, after, created }]);
+    record(h => [...h.slice(-49), { before, after, created }]);
     future([]); select(selection); show("");
     if (!camera) pan(view);
     save(after, created && [...p.tasks, ...created]);
@@ -147,13 +145,13 @@ export default function Sketch({ p, patch, say, board, close }) {
     let tasks;
     if (created) {
       // Keep tasks that were subsequently edited in the plan.
-      const byId = new Map(created.map(t => [t.id, t]));
       tasks = forward ? [...p.tasks, ...created.filter(t => !p.tasks.some(s => s.id === t.id))]
-        : p.tasks.filter(t => JSON.stringify(t) !== JSON.stringify(byId.get(t.id)));
+        : applyChange(p.tasks, created, []);
     }
     record(forward ? [...past, entry] : past.slice(0, -1));
     future(forward ? redo.slice(0, -1) : [...redo, entry]);
-    save(forward ? after : before, tasks);
+    const [from, to] = forward ? [before, after] : [after, before];
+    save({ ...to, items: applyChange(board.items, from.items, to.items) }, tasks);
     reset();
   }
   function erase(list = picked) {
@@ -226,7 +224,13 @@ export default function Sketch({ p, patch, say, board, close }) {
     try {
       const assets = await prepareDrop(p.id, "sketch", images.map(file => ({ kind: "file", file })));
       if (!latest.current) return;
-      patch(placeItems(latest.current.p, assets, latest.current.view));
+      const current = latest.current;
+      const change = placeItems(current.p, assets, current.view);
+      const before = current.p.boards?.find(b => b.id === board.id) || board;
+      const after = change.boards.find(b => b.id === board.id);
+      record(h => [...h.slice(-49), { before, after }]);
+      future([]);
+      current.patch(change);
       reset();
     } catch { say("Couldn't load that image"); }
   }
@@ -313,10 +317,10 @@ export default function Sketch({ p, patch, say, board, close }) {
   }
   function renderMove(d, map) {
     for (const a of d.moving) {
-      if (a.kind !== "arrow") d.nodes.get(a.id)?.setAttribute("transform", transform(map.get(a.id)));
+      if (a.kind !== "arrow" && map.has(a.id)) d.nodes.get(a.id)?.setAttribute("transform", transform(map.get(a.id)));
     }
     for (const a of d.arrows) {
-      d.nodes.get(a.id)?.firstChild.setAttribute("points", connector(map.get(a.id), map));
+      if (map.has(a.id)) d.nodes.get(a.id)?.firstChild.setAttribute("points", connector(map.get(a.id), map));
     }
   }
   function begin(e) {
@@ -333,6 +337,7 @@ export default function Sketch({ p, patch, say, board, close }) {
         const mid = center(between(a, b));
         const old = gesture.current;
         if (old?.mode === "move") renderMove(old, index);
+        if (old?.sent) cancelStroke(old);
         if (old?.outside) emit("dragend", e);
         draw(null);
         gesture.current = { mode: "pinch", mid, view, anchor: boardPoint(el, mid.x, mid.y),
@@ -368,6 +373,8 @@ export default function Sketch({ p, patch, say, board, close }) {
     } else if (mode === "arrow") {
       d.start = targetAt(items, point, 10 / view.zoom);
     } else if (mode === "pen" || mode === "line") {
+      d.strokeId = uid();
+      d.lastSample = performance.now();
       d.points = [[point.x, point.y], [point.x + .25, point.y]].join(" ");
     }
     el.setPointerCapture(e.pointerId);
@@ -432,6 +439,13 @@ export default function Sketch({ p, patch, say, board, close }) {
     } else if (d.mode === "pen" || d.mode === "line") {
       d.points = (d.mode === "pen" ? d.points : [d.point.x, d.point.y]) + " " + [point.x, point.y];
       draw({ points: d.points });
+      // Sample long gestures under one id. Release always sends the last
+      // point and records a single local undo entry.
+      if (peers?.length && performance.now() - d.lastSample >= 120) {
+        d.lastSample = performance.now();
+        d.sent = true;
+        save({ ...board, items: withStroke(d) });
+      }
     } else if (d.mode === "arrow") {
       const end = targetAt(items, point, 12 / view.zoom, d.start.id);
       d.next = { kind: "arrow", color, start: d.start, end };
@@ -443,6 +457,13 @@ export default function Sketch({ p, patch, say, board, close }) {
     }
   }
 
+  function withStroke(d) {
+    const stroke = { id: d.strokeId, kind: "stroke", points: d.points, color };
+    return index.has(d.strokeId) ? items.map(a => a.id === d.strokeId ? stroke : a) : [...items, stroke];
+  }
+  function cancelStroke(d) {
+    save({ ...board, items: board.items.filter(a => a.id !== d.strokeId) });
+  }
   function finish(e, cancelled = false) {
     touches.current.delete(e.pointerId);
     const d = gesture.current;
@@ -464,7 +485,8 @@ export default function Sketch({ p, patch, say, board, close }) {
         } else if (!cancelled && target && target.dataset.drop !== "sketch") emit("drop", e, d.payload);
         emit("dragend", e);
       } else if (!cancelled && d.moved) {
-        commit(items.map(a => d.preview.get(a.id) || a), d.list);
+        const moving = new Set(d.moving.map(a => a.id));
+        commit(items.map(a => moving.has(a.id) ? d.preview.get(a.id) : a), d.list);
       } else if (!cancelled && !d.shift && !d.resize && !d.endpoint && d.item.kind === "task") {
         const id = d.item.taskId;
         if (d.status) {
@@ -476,6 +498,7 @@ export default function Sketch({ p, patch, say, board, close }) {
       }
       return;
     }
+    if (cancelled && d.sent) cancelStroke(d);
     if (cancelled || d.mode === "pan") return;
     if (d.mode === "marquee") {
       if (d.region) {
@@ -483,7 +506,8 @@ export default function Sketch({ p, patch, say, board, close }) {
         select(expand(items, [...d.base, ...ids(hits)], boxes));
       }
     } else if (d.points) {
-      commit([...items, { id: uid(), kind: "stroke", points: d.points, color }]);
+      const before = d.sent ? { ...board, items: board.items.filter(a => a.id !== d.strokeId) } : board;
+      commit(withStroke(d), [], undefined, before);
     } else if (d.next) insert([{ ...d.next, id: uid() }]);
     else if (d.mode !== "arrow") {
       const frame = d.mode === "frame";

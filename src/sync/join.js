@@ -1,4 +1,5 @@
 import { convex, syncEnabled } from "./client.js";
+import { sharedDoc } from "./merge.js";
 import { api } from "../../convex/_generated/api.js";
 
 const NAME_KEY = "planner-guest-name";
@@ -32,7 +33,7 @@ export async function fetchProject(id) {
   if (!syncEnabled || !isUuid(id)) return null;
   try {
     const row = await convex.query(api.projects.get, { id });
-    return row ? { id, data: { ...row.doc, id }, rev: row.rev } : null;
+    return row ? { id, data: { ...sharedDoc(row.doc), id }, rev: row.rev } : null;
   } catch {
     return null;
   }
