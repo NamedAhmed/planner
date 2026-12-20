@@ -291,7 +291,7 @@ export default function DocEditor({ p, page, patch, say }) {
       if (r.pages) now.patch(r);
       if (assets.some((a) => a.kind === "file")) now.say("Added " + (list.length > 1 ? list.length + " files" : list[0].name || "file"));
     } catch (error) {
-      live.current.say(error.message || "Couldn't add this image");
+      live.current.say(error.message || "Couldn’t add this image");
     }
   }
 

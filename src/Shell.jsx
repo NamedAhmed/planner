@@ -180,7 +180,7 @@ function Look({ p, patch }) {
       const data = await readBackdrop(photo);
       if (file.current) patch({ backdrop: data });
     } catch {
-      fail("Couldn't use this image. Try a smaller JPEG or PNG.");
+      fail("Couldn’t use this image. Try a smaller JPEG or PNG.");
     } finally {
       loading(false);
     }

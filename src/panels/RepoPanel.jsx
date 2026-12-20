@@ -67,7 +67,7 @@ export default function RepoPanel({ p, patch, say }) {
         req.signal.aborted
           ? "The request timed out."
           : err instanceof TypeError
-            ? "Couldn't reach GitHub."
+            ? "Couldn’t reach GitHub."
             : err.message,
       );
     } finally {

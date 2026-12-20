@@ -157,6 +157,20 @@ export default function Studio(props) {
   useEffect(() => {
     show("");
   }, [p?.id]);
+  // Say when someone opens the shared project, once per person per visit.
+  const met = useRef(null);
+  const peers = props.sync?.peers;
+  useEffect(() => {
+    if (!peers) return;
+    if (!met.current || met.current.id !== p?.id) {
+      met.current = { id: p?.id, seen: new Set(peers.map(x => x.id)) };
+      return;
+    }
+    const fresh = peers.filter(x => !met.current.seen.has(x.id));
+    for (const x of fresh) met.current.seen.add(x.id);
+    if (fresh.length === 1) say(fresh[0].name + " joined");
+    else if (fresh.length > 1) say(fresh.length + " people joined");
+  }, [peers, p?.id]);
   const canvas = p?.bg && p.bg !== "#000000" ? p.bg : "var(--bg)";
   useEffect(() => {
     // Match the exposed canvas during overscroll, then restore the personal theme.

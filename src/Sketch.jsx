@@ -222,7 +222,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
   }
   async function upload(files) {
     const images = Array.from(files).filter(a => imageType.test(a.type));
-    if (!images.length) return say("Choose a PNG, JPEG, GIF, WebP or AVIF image.");
+    if (!images.length) return say("Choose a PNG, JPEG, GIF, WebP or AVIF image");
     try {
       const assets = await prepareDrop(p.id, "sketch", images.map(file => ({ kind: "file", file })));
       if (!latest.current) return;
@@ -234,7 +234,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
       future([]);
       current.patch(change);
       reset();
-    } catch { say("Couldn't load that image"); }
+    } catch { say("Couldn’t load that image"); }
   }
 
   function copy(e, cut) {
@@ -592,7 +592,7 @@ export default function Sketch({ p, patch, say, board, close, peers }) {
         <Button title="Download whiteboard" icon={Download} onClick={async () => {
           show("");
           try { await exportSketch(svg.current, p.name); }
-          catch { say("Couldn't export this drawing"); }
+          catch { say("Couldn’t export this drawing"); }
         }} />
       </div>}
       <input hidden type="file" multiple ref={file} accept="image/png,image/jpeg,image/webp,image/avif,image/gif"

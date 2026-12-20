@@ -145,7 +145,7 @@ export default function FilesPanel({ p, patch, say }) {
       set(await localFiles(p.id, action, payload));
       if (!keep) select("");
     } catch {
-      say("Couldn't reach file storage.");
+      say("Couldn’t reach file storage");
     }
   }
   useEffect(() => {
@@ -199,7 +199,7 @@ export default function FilesPanel({ p, patch, say }) {
   function saveLink(raw, name) {
     const url = safeURL(raw);
     const now = latest.current;
-    if (!url || !now) return say("Enter an https link.");
+    if (!url || !now) return say("Enter an https link");
     if ((now.p.bookmarks || []).some((b) => b.url === url)) return say("Already saved");
     now.patch({ bookmarks: [...(now.p.bookmarks || []), { id: uid(), name: name || new URL(url).hostname, url, added: Date.now() }] });
   }

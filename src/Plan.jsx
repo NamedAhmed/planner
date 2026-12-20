@@ -1094,7 +1094,7 @@ function Section({
             value={name}
             save={(v) => {
               if (sectionsOf(p).includes(v))
-                return say("That part already exists.");
+                return say("That part already exists");
               patch(moveSection(p, name, v));
             }}
           />
@@ -1270,7 +1270,7 @@ function SectionInput({ p, patch, say, placeholder = "Add a part" }) {
         if (!names.length) return;
         const current = sectionsOf(p);
         const fresh = names.filter((n) => !current.includes(n));
-        if (!fresh.length) return say("That part already exists.");
+        if (!fresh.length) return say("That part already exists");
         patch({ sections: [...current, ...fresh] });
         e.target.value = "";
       }}
@@ -1334,7 +1334,7 @@ function useTaskDrops(p, patch, say, setOpen) {
         setOpen(id);
       } catch (error) {
         if (active)
-          latest.current.say(error.message || "Couldn't attach this item.");
+          latest.current.say(error.message || "Couldn’t attach this item.");
       }
     }
     function bus({ type, detail: { payload, x, y } }) {
@@ -1372,7 +1372,7 @@ function useTaskDrops(p, patch, say, setOpen) {
           attach(row, readDrag(e.dataTransfer));
         } catch {
           clear();
-          latest.current.say("Couldn't read this item.");
+          latest.current.say("Couldn’t read this item");
         }
       }
     }
